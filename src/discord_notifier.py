@@ -214,7 +214,18 @@ class DiscordNotifier:
         unrealized = summary.get("unrealized_pnl", 0.0)
         unrealized_pct = (unrealized / invested * 100.0) if invested > 0 else 0.0
         pnl_symbol = "🟢" if unrealized >= 0 else "🔴"
-        pnl_sign = "+" if unrealized >= 0 else ""
+        unrealized_amt_str = f"+₹{unrealized:,.0f}" if unrealized >= 0 else f"-₹{abs(unrealized):,.0f}"
+
+        day_pnl = summary.get("day_pnl")
+        day_pnl_pct = summary.get("day_pnl_pct")
+        day_line = ""
+        if day_pnl is not None:
+            day_symbol = "🟢" if day_pnl >= 0 else "🔴"
+            day_amt_str = f"+₹{day_pnl:,.0f}" if day_pnl >= 0 else f"-₹{abs(day_pnl):,.0f}"
+            if day_pnl_pct is None:
+                prev_equity = total_val - day_pnl
+                day_pnl_pct = (day_pnl / prev_equity * 100.0) if prev_equity > 0 else 0.0
+            day_line = f"\n📅 **Day's P&L:** {day_symbol} {day_amt_str} ({day_pnl_pct:+.1f}%)"
 
         positions = summary.get("positions", [])
         if positions:
@@ -227,7 +238,7 @@ class DiscordNotifier:
                 title=f"PORTFOLIO ({active_count}/{max_pos} SLOTS)",
                 col_header=f"{'TICKER':<9} {'QTY':>4} {'P&L %':>8}",
                 rows=rows,
-                footer=f"P&L: {pnl_sign}{unrealized_pct:.1f}% (Rs {int(unrealized):+,})",
+                footer=f"P&L: {unrealized_pct:+.1f}% (Rs {int(unrealized):+,})",
             )
             table_part = f"```text\n{box}\n```"
         else:
@@ -235,7 +246,8 @@ class DiscordNotifier:
 
         stats = (
             f"💼 **Equity:** ₹{total_val:,.0f}  |  💵 **Cash:** ₹{cash:,.0f}\n"
-            f"📦 **Invested:** ₹{invested:,.0f}  |  📈 **Unrealized:** {pnl_symbol} {pnl_sign}₹{unrealized:,.0f} ({pnl_sign}{unrealized_pct:.1f}%)"
+            f"📦 **Invested:** ₹{invested:,.0f}  |  📈 **Unrealized:** {pnl_symbol} {unrealized_amt_str} ({unrealized_pct:+.1f}%)"
+            f"{day_line}"
         )
 
         desc = f"{table_part}\n{stats}"

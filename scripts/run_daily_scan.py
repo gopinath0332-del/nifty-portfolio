@@ -113,8 +113,9 @@ def main() -> None:
             max_stocks_to_scan=args.limit,
         )
 
-        # 5. Fetch live CMPs from exchange for active positions to compute summary
+        # 5. Fetch live CMPs and previous closes from exchange for active positions to compute summary
         current_prices = {}
+        previous_prices = {}
         if portfolio.positions:
             try:
                 q_syms = [f"NSE:{s}" for s in portfolio.positions.keys()]
@@ -122,7 +123,11 @@ def main() -> None:
                 for s in portfolio.positions.keys():
                     q_key = f"NSE:{s}"
                     if q_key in quotes:
-                        current_prices[s] = float(quotes[q_key].get("last_price", 0.0))
+                        q_data = quotes[q_key]
+                        current_prices[s] = float(q_data.get("last_price", 0.0))
+                        ohlc = q_data.get("ohlc") or {}
+                        if ohlc.get("close"):
+                            previous_prices[s] = float(ohlc["close"])
             except Exception as e:
                 logger.warning("Could not fetch batch quotes from Kite: %s. Falling back to candle close.", e)
                 for sym in portfolio.positions.keys():
@@ -131,8 +136,13 @@ def main() -> None:
                         df = fetcher.fetch_daily_candles(token, sym, days=10, use_cache=True)
                         if df is not None and not df.empty:
                             current_prices[sym] = float(df["close"].iloc[-1])
+                            if len(df) >= 2:
+                                previous_prices[sym] = float(df["close"].iloc[-2])
 
-        summary = portfolio.get_portfolio_summary(current_prices=current_prices)
+        summary = portfolio.get_portfolio_summary(
+            current_prices=current_prices,
+            previous_prices=previous_prices,
+        )
 
         # 6. Console Output
         print("\n" + "=" * 60)
@@ -161,6 +171,8 @@ def main() -> None:
         print(f"  • Portfolio Value: ₹{summary['total_portfolio_value']:,.2f}")
         print(f"  • Cash Balance:    ₹{summary['cash_balance']:,.2f}")
         print(f"  • Holdings:        {summary['active_count']}/{summary['max_positions']} stocks ({summary['open_slots']} open slots)")
+        if summary.get("day_pnl") is not None:
+            print(f"  • Day's P&L:       ₹{summary['day_pnl']:+,.2f} ({summary['day_pnl_pct']:+.2f}%)")
         print(f"  • Unrealized P&L:  ₹{summary['unrealized_pnl']:+,.2f}")
         print("=" * 60 + "\n")
 

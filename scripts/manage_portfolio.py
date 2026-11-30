@@ -41,8 +41,9 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
     if kite:
         sync_res = portfolio.sync_with_exchange(kite)
 
-    # 2. Fetch live CMP quotes from exchange for all tracked positions
+    # 2. Fetch live CMP quotes and previous closes from exchange for all tracked positions
     current_prices = {}
+    previous_prices = {}
     if kite and sync_res.get("authenticated") and portfolio.positions:
         try:
             symbols = [f"NSE:{s}" for s in portfolio.positions.keys()]
@@ -50,11 +51,18 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
             for s in portfolio.positions.keys():
                 q_key = f"NSE:{s}"
                 if q_key in quotes:
-                    current_prices[s] = float(quotes[q_key].get("last_price", 0.0))
-        except Exception as e:
+                    q_data = quotes[q_key]
+                    current_prices[s] = float(q_data.get("last_price", 0.0))
+                    ohlc = q_data.get("ohlc") or {}
+                    if ohlc.get("close"):
+                        previous_prices[s] = float(ohlc["close"])
+        except Exception:
             pass
 
-    summary = portfolio.get_portfolio_summary(current_prices)
+    summary = portfolio.get_portfolio_summary(
+        current_prices,
+        previous_prices=previous_prices if previous_prices else None,
+    )
 
     print("\n" + "=" * 75)
     print("🏛️ ZERODHA KITE & NIFTY 500 PORTFOLIO STATUS")
@@ -81,6 +89,8 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
     print(f"Total Invested:  ₹{summary['total_invested']:,.2f}")
     print(f"Strategy Cash:   ₹{summary['cash_balance']:,.2f} (Available for new entries)")
     print(f"Strategy Slots:  {summary['active_count']}/{summary['max_positions']} stocks active ({summary['open_slots']} open slots)")
+    if summary.get("day_pnl") is not None:
+        print(f"Day's P&L:       ₹{summary['day_pnl']:+,.2f} ({summary['day_pnl_pct']:+.2f}%)")
     print(f"Unrealized P&L:  ₹{summary['unrealized_pnl']:+,.2f}")
     print(f"Realized P&L:    ₹{summary['realized_pnl']:+,.2f}")
     print("=" * 75)

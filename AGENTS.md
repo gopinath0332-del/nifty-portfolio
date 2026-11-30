@@ -216,7 +216,7 @@ The daily alerts (`src/discord_notifier.py`) use a retro Bloomberg Terminal rece
    - Technical indicators (Breakout %, Pivot, RVOL, Composite Momentum Score) render as concise bullet notes directly beneath the receipt box.
    - Runners-up are placed in a subtle subtext watchlist (`-# Watchlist: ...`).
 3. **📊 Minimalist Portfolio Summary Card**:
-   - Replaced multi-box embed fields with a unified single-card view: narrow 27-character holdings receipt sorted by **P&L% descending** accompanied by key equity, cash, and P&L metrics.
+   - Replaced multi-box embed fields with a unified single-card view: narrow 27-character holdings receipt sorted by **P&L% descending** accompanied by key equity, cash, invested, unrealized P&L, and **Day's P&L** (computed from Kite `ohlc.close` previous closes / candle fallback, or entry price for same-day buys).
 
 ---
 

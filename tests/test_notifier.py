@@ -148,3 +148,35 @@ def test_notify_scan_results_dispatches_embeds(mock_notifier):
 
         mock_notifier.notify_scan_results(scan_res, summary)
         assert mock_send.call_count == 3
+
+
+def test_notify_portfolio_summary_includes_days_pnl(mock_notifier):
+    summary = {
+        "total_portfolio_value": 212226.0,
+        "total_invested": 201860.0,
+        "cash_balance": 31.0,
+        "unrealized_pnl": 10335.0,
+        "realized_pnl": 0.0,
+        "day_pnl": 2450.0,
+        "day_pnl_pct": 1.17,
+        "active_count": 1,
+        "max_positions": 10,
+        "open_slots": 9,
+        "positions": [
+            {"symbol": "PNB", "quantity": 85, "cmp": 150.0, "pnl": 1500.0, "pnl_pct": 21.1, "invested": 11250.0}
+        ],
+    }
+
+    with patch.object(mock_notifier, "send_embed", return_value=True) as mock_send:
+        mock_notifier.notify_portfolio_summary(summary, scan_date="2026-11-30")
+        assert mock_send.call_count == 1
+        desc = mock_send.call_args.kwargs["description"]
+        assert "Day's P&L:" in desc
+        assert "🟢 +₹2,450 (+1.2%)" in desc
+
+    summary["day_pnl"] = -1250.0
+    summary["day_pnl_pct"] = -0.59
+    with patch.object(mock_notifier, "send_embed", return_value=True) as mock_send:
+        mock_notifier.notify_portfolio_summary(summary, scan_date="2026-11-30")
+        desc = mock_send.call_args.kwargs["description"]
+        assert "🔴 -₹1,250 (-0.6%)" in desc

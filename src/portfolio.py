@@ -571,11 +571,18 @@ class PortfolioManager:
         )
         return trade
 
-    def get_portfolio_summary(self, current_prices: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
-        """Generate current portfolio summary including unrealized PnL."""
+    def get_portfolio_summary(
+        self,
+        current_prices: Optional[Dict[str, float]] = None,
+        previous_prices: Optional[Dict[str, float]] = None,
+    ) -> Dict[str, Any]:
+        """Generate current portfolio summary including unrealized and day's PnL."""
         prices = current_prices or {}
         total_invested = sum(p.invested_amount for p in self.positions.values())
         current_market_value = 0.0
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        has_prev = previous_prices is not None
+        total_day_pnl = 0.0
 
         position_details = []
         for sym, pos in self.positions.items():
@@ -584,6 +591,18 @@ class PortfolioManager:
             current_market_value += mkt_val
             unrealized_pnl = round(mkt_val - pos.invested_amount, 2)
             unrealized_pnl_pct = round((unrealized_pnl / pos.invested_amount) * 100.0, 2) if pos.invested_amount > 0 else 0.0
+
+            pos_day_pnl: Optional[float] = None
+            pos_day_pnl_pct: Optional[float] = None
+            if has_prev:
+                if pos.entry_date == today_str:
+                    ref_px = pos.entry_price
+                else:
+                    prev_px = previous_prices.get(sym)
+                    ref_px = prev_px if (prev_px is not None and prev_px > 0) else cmp
+                pos_day_pnl = round((cmp - ref_px) * pos.quantity, 2)
+                pos_day_pnl_pct = round(((cmp - ref_px) / ref_px) * 100.0, 2) if ref_px > 0 else 0.0
+                total_day_pnl += pos_day_pnl
 
             position_details.append({
                 "symbol": sym,
@@ -595,12 +614,21 @@ class PortfolioManager:
                 "current_value": mkt_val,
                 "pnl": unrealized_pnl,
                 "pnl_pct": unrealized_pnl_pct,
+                "day_pnl": pos_day_pnl,
+                "day_pnl_pct": pos_day_pnl_pct,
                 "stop_exit_level": pos.stop_exit_level,
             })
 
         total_value = round(self.cash_balance + current_market_value, 2)
         total_unrealized_pnl = round(current_market_value - total_invested, 2)
         total_realized_pnl = sum(t.pnl for t in self.trade_history)
+
+        day_pnl: Optional[float] = None
+        day_pnl_pct: Optional[float] = None
+        if has_prev or not self.positions:
+            day_pnl = round(total_day_pnl, 2)
+            prev_equity = total_value - day_pnl
+            day_pnl_pct = round((day_pnl / prev_equity) * 100.0, 2) if prev_equity > 0 else 0.0
 
         return {
             "total_capital": self.total_capital,
@@ -609,6 +637,8 @@ class PortfolioManager:
             "total_invested": round(total_invested, 2),
             "unrealized_pnl": total_unrealized_pnl,
             "realized_pnl": round(total_realized_pnl, 2),
+            "day_pnl": day_pnl,
+            "day_pnl_pct": day_pnl_pct,
             "active_count": len(self.positions),
             "open_slots": self.open_slots,
             "max_positions": self.max_positions,

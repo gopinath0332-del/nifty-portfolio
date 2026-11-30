@@ -706,6 +706,34 @@ def test_max_stock_price_filter():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def test_portfolio_summary_days_pnl():
+    """Verify get_portfolio_summary computes Day's P&L from previous closes (and entry_price for today's buys)."""
+    from datetime import datetime
+    temp_dir = tempfile.mkdtemp()
+    try:
+        state_file = os.path.join(temp_dir, "state_day_pnl.json")
+        cfg = AppConfig(
+            capital=CapitalConfig(total_capital=200000.0, position_size=20000.0, max_positions=10),
+            files=FilesConfig(state_file=state_file),
+        )
+        pm = PortfolioManager(cfg)
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        pm.add_position("PNB", entry_price=100.0, quantity=100, entry_date="2026-11-01")
+        pm.add_position("CIPLA", entry_price=500.0, quantity=20, entry_date=today_str)
+
+        # PNB prev close = 110, cmp = 115 -> day_pnl = +500
+        # CIPLA entered today at 500, cmp = 510 -> day_pnl = +200 (ignores prev close)
+        summary = pm.get_portfolio_summary(
+            current_prices={"PNB": 115.0, "CIPLA": 510.0},
+            previous_prices={"PNB": 110.0, "CIPLA": 495.0},
+        )
+        assert summary["day_pnl"] == 700.0
+        # prev_equity = total_value (200000 - 10000 - 10000 + 11500 + 10200 = 201700) - 700 = 201000
+        assert summary["day_pnl_pct"] == pytest.approx(700.0 / 201000.0 * 100.0, abs=0.01)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 
 
 

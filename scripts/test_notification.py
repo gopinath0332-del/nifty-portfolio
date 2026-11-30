@@ -144,6 +144,8 @@ def main() -> None:
         "cash_balance": 111679.27,
         "unrealized_pnl": 5480.75,
         "realized_pnl": 0.0,
+        "day_pnl": 1425.50,
+        "day_pnl_pct": 0.76,
         "active_count": 7,
         "max_positions": 10,
         "open_slots": 3,
