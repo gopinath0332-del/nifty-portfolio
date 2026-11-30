@@ -37,7 +37,7 @@ The system runs an optimized **Turtle System 2** trend-following model with stri
 | **Ranking Score** | **$\text{Breakout } \% \times \text{RVOL}$** | Breaks ties by prioritizing the strongest price momentum backed by volume. |
 | **Market Regime Filter** | **Nifty 500 Index $\ge 50\text{ EMA}$** | Prevents opening new long positions when the broad market is in a downtrend. |
 | **Profit-Lock Exit (Tier 1)**| **Unrealized Gain $\ge +25\%$ & Close $< 20\text{ EMA}$** (`profit_lock_threshold_pct: 25.0`) | Locks in profits on mature winners at trend exhaustion rather than round-tripping gains. |
-| **Partial Profit-Taking**  | **Book 50% at Unrealized Gain $\ge +30\%$** (`partial_tp_enabled: true`, `partial_tp_threshold_pct: 30.0`, `partial_tp_fraction: 0.5`) | De-risks mature winners and recycles cash into fresh breakouts without closing the slot; improves Sharpe and compresses drawdowns across all horizons. |
+| **Partial Profit-Taking**  | **Disabled** (`partial_tp_enabled: false`, `partial_tp_threshold_pct: 30.0`, `partial_tp_fraction: 0.5`) | Disabled for permanent multi-year compounding (+422.40% / 39.89% CAGR vs +336.90% / 34.91% CAGR over 5Y); lets full-sized Stage 2 winners run unclipped while Tier-1 (`>= +25%` & `< 20 EMA`) and Tier-2 (`< 50 EMA`) exits protect gains. |
 | **Stage 2 Exit (Tier 2)**   | **Close $< 50\text{ EMA}$** (`exit_on_stage2_break: true`) | Systematic structural exit when intermediate Stage 2 uptrend is broken. |
 | **Tenure Loss Cut**        | **Held $\ge 20$ Trading Days & $P\&L < 0$** (`max_loss_holding_days: 20`) | Prunes stagnant positions that fail to ignite after 1 month, recycling capital into fresh leaders. |
 | **Channel Exit Fallback**  | **20-Day Donchian Low** (`exit_len: 20`) | Fallback trailing exit for channel preservation. |
@@ -84,6 +84,7 @@ nifty-portfolio/
 │   ├── test_rsi_ema_gap_up.py # RSI(14) on EMA < 10 Gap-Up strategy benchmark
 │   ├── test_vcp.py            # Volatility Contraction Pattern (VCP) multi-horizon benchmark
 │   ├── test_ema200_rsi30.py   # 200 EMA + RSI(30) crossover multi-horizon benchmark
+│   ├── test_min_price_1000.py # Baseline (>= ₹100) vs. High-Price (>= ₹1,000) multi-horizon benchmark
 │   └── test_notification.py   # Discord webhook layout test & live alert dispatcher
 ├── tests/
 │   ├── test_strategy.py       # Pytest unit tests for strategy modules
@@ -172,6 +173,10 @@ nifty-portfolio/
 16. **Run 200 EMA + RSI(30) Crossover Multi-Horizon Benchmark:**
    ```powershell
    python scripts/test_ema200_rsi30.py
+   ```
+17. **Run Baseline (>= ₹100) vs. Stocks Above ₹1,000 Benchmark:**
+   ```powershell
+   python scripts/test_min_price_1000.py
    ```
 
 ---
