@@ -85,6 +85,7 @@ nifty-portfolio/
 │   ├── test_vcp.py            # Volatility Contraction Pattern (VCP) multi-horizon benchmark
 │   ├── test_ema200_rsi30.py   # 200 EMA + RSI(30) crossover multi-horizon benchmark
 │   ├── test_min_price_1000.py # Baseline (>= ₹100) vs. High-Price (>= ₹1,000) multi-horizon benchmark
+│   ├── test_weekly_donchian_2020.py # Native Weekly (22/20 & 5/5) vs Daily Baseline (2020-Present)
 │   └── test_notification.py   # Discord webhook layout test & live alert dispatcher
 ├── tests/
 │   ├── test_strategy.py       # Pytest unit tests for strategy modules
@@ -177,6 +178,10 @@ nifty-portfolio/
 17. **Run Baseline (>= ₹100) vs. Stocks Above ₹1,000 Benchmark:**
    ```powershell
    python scripts/test_min_price_1000.py
+   ```
+18. **Run Native Weekly Donchian (22/20 & 5/5) vs. Daily Baseline (2020–Present):**
+   ```powershell
+   python scripts/test_weekly_donchian_2020.py
    ```
 
 ---
@@ -1083,6 +1088,29 @@ A multi-horizon backtest (`scripts/test_ema200_rsi30.py`) was conducted across t
 4. **Volume Confirmation (`RVOL >= 1.2x / 1.5x`)**:
    - On `RSI(14)` Latched `50->30`, adding `RVOL >= 1.2x` cuts 5Y Max Drawdown sharply from **-43.83% to -28.12%** and improves 5Y Win Rate (`16.6%` $\to$ `21.1%`) and Profit Factor (`1.08` $\to$ `1.32`), though total returns drop slightly (`+39.11%` vs `+42.41%` over 5Y; `+6.78%` vs `+17.48%` YTD) due to fewer entries (`133` vs `199` trades over 5Y).
    - On `RSI(2)` Latched `50->30`, `RVOL >= 1.2x` cuts 5Y Max DD (`-30.02%` $\to$ `-24.22%`) and edges 5Y return up (`+129.08%` $\to$ `+130.26%`), but hurts 2026 YTD (`+23.37%` $\to$ `-2.05%`) and 12M (`+18.78%` $\to$ `-0.35%`).
+
+---
+
+### 🔬 NATIVE WEEKLY DONCHIAN (22/20 & 5/5) vs. DAILY BASELINE (2020–PRESENT)
+
+A full 2020–present backtest (`scripts/test_weekly_donchian_2020.py`) was run using **native exchange weekly candles** (`interval="week"`, fetched directly from Kite without daily-to-weekly stitching, 2016–present for 200-week SMA warmup) and fresh daily candles (`interval="day"`, 2019–present), with all indicators and exits converted to the weekly timeframe under identical `config/settings.yaml` portfolio rules (`₹2,00,000` capital, `1.25%` risk/trade, `15%` max position, max `10` slots, max `3` per sector, Stage 2 `50W EMA > 200W SMA`, within `10%` of `52W High`, Nifty 500 `50W EMA` regime, `-8%` stop, `20w` tenure cut, `+25%` profit lock `< 20W EMA`, `< 50W EMA` Stage 2 exit, `partial_tp_enabled: false`):
+
+| Metric | Daily Baseline (50/20) | Weekly (22/20) | Weekly (5/5) |
+| :--- | :--- | :--- | :--- |
+| **Date Range** | 2020-01-01 $\to$ 2026-12-04 | 2020-01-06 $\to$ 2026-12-04 | 2020-01-06 $\to$ 2026-12-04 |
+| **Ending Equity** (from ₹2,00,000) | **₹17,71,956.63** | ₹9,75,283.96 | ₹10,53,370.88 |
+| **Total Return / CAGR** | **+785.98% / +37.63%** | +387.64% / +25.77% | +426.69% / +27.18% |
+| **Max Drawdown** | **-27.04%** | -46.54% | -42.84% |
+| **Sharpe / Sortino / Calmar** | **1.31 / 1.69 / 1.39** | 0.77 / 1.24 / 0.55 | 0.62 / 0.95 / 0.63 |
+| **Trades (W/L) & Win Rate** | 430 (193W/237L), 44.88% | 128 (48W/80L), 37.50% | 174 (81W/93L), **46.55%** |
+| **Profit Factor** | **2.64** | 2.26 | 2.05 |
+| **Avg Winner / Avg Loser** | +20.58% / **-6.41%** | **+58.72%** / -10.75% | +39.29% / -9.87% |
+| **Avg Holding Period** | 44.9d | 161.3d | 112.7d |
+
+**Key Takeaways:**
+1. **Daily Baseline (50/20) substantially outperforms both native weekly variants** on total return (`+785.98%` vs `+387.64%` / `+426.69%`), CAGR (`+37.63%` vs `+25.77%` / `+27.18%`), Max Drawdown (`-27.04%` vs `-46.54%` / `-42.84%`), and Sharpe (`1.31` vs `0.77` / `0.62`).
+2. **Weekly (5/5) edges Weekly (22/20)** on total return (`+426.69%` vs `+387.64%`), win rate (`46.55%` vs `37.50%`), and drawdown (`-42.84%` vs `-46.54%`) due to faster entries and shorter holding periods (`112.7d` vs `161.3d`).
+3. **Why weekly trails on risk-adjusted metrics:** Evaluating `-8%` stops, `20`-bar tenure cuts (~20 weeks vs 20 days), and `50W EMA` Stage 2 exits only on weekly closes causes larger gap-through losses (`-10.75%` / `-9.87%` avg loser vs `-6.41%` daily) and slower bear-market exits (2022: `-12.02%` / `-19.34%` weekly vs `+8.89%` daily).
 
 
 
