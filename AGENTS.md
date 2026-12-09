@@ -86,6 +86,7 @@ nifty-portfolio/
 │   ├── test_ema200_rsi30.py   # 200 EMA + RSI(30) crossover multi-horizon benchmark
 │   ├── test_min_price_1000.py # Baseline (>= ₹100) vs. High-Price (>= ₹1,000) multi-horizon benchmark
 │   ├── test_weekly_donchian_2020.py # Native Weekly (22/20 & 5/5) vs Daily Baseline (2020-Present)
+│   ├── test_inna_rosputnia.py # Inna Rosputnia quantitative concepts multi-horizon benchmark
 │   └── test_notification.py   # Discord webhook layout test & live alert dispatcher
 ├── tests/
 │   ├── test_strategy.py       # Pytest unit tests for strategy modules
@@ -182,6 +183,10 @@ nifty-portfolio/
 18. **Run Native Weekly Donchian (22/20 & 5/5) vs. Daily Baseline (2020–Present):**
    ```powershell
    python scripts/test_weekly_donchian_2020.py
+   ```
+19. **Run Inna Rosputnia Quantitative Concepts Multi-Horizon Benchmark:**
+   ```powershell
+   python scripts/test_inna_rosputnia.py
    ```
 
 ---
@@ -1111,6 +1116,28 @@ A full 2020–present backtest (`scripts/test_weekly_donchian_2020.py`) was run 
 1. **Daily Baseline (50/20) substantially outperforms both native weekly variants** on total return (`+785.98%` vs `+387.64%` / `+426.69%`), CAGR (`+37.63%` vs `+25.77%` / `+27.18%`), Max Drawdown (`-27.04%` vs `-46.54%` / `-42.84%`), and Sharpe (`1.31` vs `0.77` / `0.62`).
 2. **Weekly (5/5) edges Weekly (22/20)** on total return (`+426.69%` vs `+387.64%`), win rate (`46.55%` vs `37.50%`), and drawdown (`-42.84%` vs `-46.54%`) due to faster entries and shorter holding periods (`112.7d` vs `161.3d`).
 3. **Why weekly trails on risk-adjusted metrics:** Evaluating `-8%` stops, `20`-bar tenure cuts (~20 weeks vs 20 days), and `50W EMA` Stage 2 exits only on weekly closes causes larger gap-through losses (`-10.75%` / `-9.87%` avg loser vs `-6.41%` daily) and slower bear-market exits (2022: `-12.02%` / `-19.34%` weekly vs `+8.89%` daily).
+
+---
+
+### 🔬 INNA ROSPUTNIA CONCEPTS vs. DAILY BASELINE (MULTI-HORIZON)
+
+A multi-horizon backtest (`scripts/test_inna_rosputnia.py`) tested Inna Rosputnia's public quantitative concepts adapted to Nifty 500 OHLCV equities (496 cached stocks, `₹1,00,000` capital, `partial_tp=False`, end date `2026-12-04`) against the Baseline 50D Donchian Engine:
+
+| Variant | 2026 YTD | Last 12M | Last 2Y | Last 5Y (CAGR / Max DD) |
+| :--- | :--- | :--- | :--- | :--- |
+| **0. Baseline (Current Prod)** | **+49.58%** (DD -11.72%) | +68.39% (DD -12.14%) | **+84.78%** (DD -12.86%) | +391.77% (+38.19% / -30.20%) |
+| **1. ProGo Filter (Inst > Retail)** | +40.76% (DD -11.99%) | +50.23% (DD -15.69%) | +64.99% (DD -13.46%) | **+436.12%** (**+40.63%** / -30.30%) |
+| **2. ProGo-Weighted Ranking** | +45.47% (DD -11.34%) | +66.78% (DD -12.14%) | +73.29% (DD -12.46%) | +395.93% (+38.42% / -33.42%) |
+| **3. POIV Proxy (CMF20>0 & OBV)** | +44.14% (DD -12.21%) | +57.29% (DD -12.54%) | +61.08% (DD -12.32%) | +403.62% (+38.86% / -32.31%) |
+| **4. Extension Guard (<=3 ATR)** | +29.17% (DD -9.79%) | +65.05% (DD -11.48%) | +86.94% (DD -12.10%) | +214.61% (+26.21% / -27.62%) |
+| **5. ATR Volatility Sizing (2*ATR)** | +49.42% (DD -11.89%) | **+71.01%** (DD -12.14%) | +82.91% (DD -13.01%) | +301.74% (+32.63% / -28.26%) |
+| **6. Equity-Curve DD Throttle** | **+52.93%** (DD -10.96%) | +60.09% (DD -12.60%) | +57.06% (DD -15.13%) | +301.84% (+32.64% / **-24.98%**) |
+
+**Key Takeaways:**
+1. **No Rosputnia variant outperformed Baseline consistently across all 4 horizons**, so production `config/settings.yaml` remains unchanged.
+2. **ProGo Filter** (`EMA14((Close-Open)/Close) > EMA14((Open-PrevClose)/PrevClose)` & `> 0`) improved 5Y compounding (`+436.12%` vs `+391.77%`, Sharpe `1.41` vs `1.32`), but trailed in 2026 YTD, 12M, and 2Y by skipping gap-up momentum breakouts.
+3. **Equity-Curve Drawdown Throttle** (halving size when `equity < 20D EMA(equity)`) improved 2026 YTD (`+52.93%`, PF `3.58`) and lowered 5Y Max DD (`-24.98%` vs `-30.20%`), but slowed post-drawdown recovery in 2Y and 5Y. Follow-up testing of gentler throttles (`--dd-only`: `DD <= -10%` at `0.75x`/`0.50x`, `DD <= -12%` at `0.50x`, `Eq < 50 EMA` at `0.75x`) confirmed the same pattern: `Eq < 50 EMA -> 0.75x` edged YTD (`+50.55%`) and 12M (`+73.40%`), and `DD <= -10%/-12% -> 0.50x` trimmed 5Y Max DD to `-25.17%..-25.85%`, but all throttles reduced 2Y (`+67.6%..+81.2%` vs `+84.78%`) and 5Y (`+301.8%..+328.4%` vs `+391.77%`) returns because the Nifty 500 `>= 50 EMA` regime filter already handles macro risk and throttling clips early recovery leaders.
+4. **Overextension Guard (`<= 3 ATR`)** and **ATR Sizing** hurt 5Y compounding by capping or under-sizing high-momentum multi-baggers.
 
 
 
