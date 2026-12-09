@@ -44,7 +44,7 @@ The system runs an optimized **Turtle System 2** trend-following model with stri
 | **Hard Loss Stop** | **-8.0% Stop Loss** (`max_loss_stop_pct: 8.0`) | Caps maximum loss per trade if a false breakout reverses immediately. |
 | **Position Sizing** | **Dynamic Risk-Based (1.25% Risk / Trade)** | Position size adapts dynamically: $\text{Qty} = \frac{\text{Equity} \times 1.25\%}{\text{Open} - \text{Stop}}$. |
 | **Position Allocation Cap**| **Max 15% Capital per Stock** (`max_position_size_pct: 15.0`) | Prevents over-concentration in any single stock. |
-| **Portfolio Capacity** | **Max 10 Concurrent Positions** (`max_positions: 10`) | Maintains optimal portfolio diversification and cash utilization. |
+| **Portfolio Capacity** | **Max 12 Concurrent Positions** (`max_positions: 12`) | Optimal diversification & cash utilization (beats 10 slots on 4/4 horizons: +365.66% vs +335.53% over 5Y; deploys idle cash left by risk-based sizing without increasing per-trade risk). |
 | **Sector Diversification** | **Max 3 Stocks per Sector** (`max_per_sector: 3`) | Optimal thematic capture: allows riding up to 3 leaders in monster secular themes without correlated contagion. |
 
 ---

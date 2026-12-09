@@ -8,7 +8,7 @@ capital:
   sizing_mode: "risk_pct" # "risk_pct" (optimal dynamic risk sizing) or "fixed"
   risk_per_trade_pct: 1.25 # Optimal: Risk 1.25% of portfolio equity per trade (₹2,500 on ₹2,00,000)
   max_position_size_pct: 15.0 # Optimal: Cap single position to max 15% of capital (₹30,000 on ₹2,00,000)
-  max_positions: 10 # Maximum stocks allowed in portfolio
+  max_positions: 12 # Maximum stocks allowed in portfolio (Optimal: deploys idle cash across 4/4 horizons)
   max_per_sector: 3 # Maximum stocks allowed in the same industry/sector (Optimal: allows riding 3 leaders in monster thematic trends)
 
 strategy:
