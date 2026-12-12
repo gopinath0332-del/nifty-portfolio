@@ -901,3 +901,37 @@ A multi-horizon backtest (`scripts/test_inna_rosputnia.py`) tested Inna Rosputni
 
 
 
+
+---
+
+### 🔬 PRODUCTION BASELINE — FULL 2020 → PRESENT BACKTEST (run 2026-12-12)
+
+`venv/bin/python scripts/backtest.py --start 2020-01-01` on daily candles cached from 2019-01-01 (`scripts/fetch_5yr_data.py --start 2019-01-01`, 496/496 stocks, data to 2026-12-11). Live `config/settings.yaml`: ₹2,00,000 capital, 1.25% risk/trade, 15% max position, 12 slots, 3 per sector, partial TP disabled.
+
+| Metric | Value |
+| :--- | :--- |
+| Ending equity | **₹23,98,493.54** (from ₹2,00,000) |
+| Total return / CAGR | **+1099.25% / +43.72%** |
+| Max drawdown | −28.29% (₹2,10,729) |
+| Sharpe / Sortino / Calmar | 1.51 / 1.96 / 1.55 |
+| Profit factor | 2.91 |
+| Trades | 473 (217W / 256L, 45.9% WR) |
+| Avg winner / avg loser | +21.36% / −6.14% (3.48x) |
+| Avg holding period | 47.4 days |
+| Avg capital deployed | ₹6,79,654 (82.1%) |
+| MFE winners / exit capture | +38.39% / 43.3% |
+| Best / worst trade | TITAGARH +117.22% (2023) / ASTERDM −25.16% (2024, gap through stop) |
+
+| Year | Year-end equity | Return |
+| :--- | :--- | :--- |
+| 2020 | ₹2,79,201 | +39.60% |
+| 2021 | ₹4,35,161 | +55.86% |
+| 2022 | ₹5,01,758 | +15.30% |
+| 2023 | ₹8,45,555 | +68.52% |
+| 2024 | ₹12,28,109 | +45.24% |
+| 2025 | ₹14,87,054 | +21.08% |
+| 2026 (to 11 Dec) | ₹23,98,494 | +61.29% |
+
+Compared with the earlier 10-slot run over the same window (+785.98%, CAGR +37.63%, max DD −27.04%, see native weekly study above): the 12-slot config adds ~+313 pp total return for ~1.3 pp extra drawdown.
+
+**Caveats:** (1) survivorship bias — the universe is the current Nifty 500 constituent list, so stocks that entered the index after rallying are included retroactively, which inflates early-year results; (2) no brokerage, STT or slippage is modelled; (3) the −25% worst trade shows the −8% stop can gap through.

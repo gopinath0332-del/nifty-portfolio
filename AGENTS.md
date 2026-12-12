@@ -30,10 +30,11 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | HTML report | `venv/bin/python scripts/generate_html_report.py --start 2026-01-01 --out report.html` | Same as backtest |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
+| Populate candle cache | `venv/bin/python scripts/fetch_5yr_data.py --start 2019-01-01` (~8 min, chunked <2000-day requests) | Yes (Kite) |
 | Discord format preview | `venv/bin/python scripts/test_notification.py` | Posts to Discord — ask first |
 | Pi ops | `./status.sh`, `./restart.sh [--now]`, `./stop.sh`, `./logs.sh [-f\|-e\|-j\|--clear]` | Pi only |
 
-**Offline caveat:** `data/cache/` (daily candle CSVs) is git-ignored and is usually empty on a fresh checkout. Backtests and `scripts/test_*.py` benchmarks then need a valid Kite token (`KITE_ENV_PATH` in `.env`) to download candles. If you cannot reach Kite, say so instead of fabricating benchmark numbers.
+**Offline caveat:** `data/cache/` (daily candle CSVs) is git-ignored and may be empty on a fresh checkout (populate it with the fetch command above; start ≥ 1 year before the backtest start so the 200 SMA / 52W high are warmed up). Backtests and `scripts/test_*.py` benchmarks then need a valid Kite token (`KITE_ENV_PATH` in `.env`) to download candles. If you cannot reach Kite, say so instead of fabricating benchmark numbers.
 
 ---
 
@@ -161,6 +162,8 @@ The system runs an optimized **Turtle System 2** trend-following model with stri
 ---
 
 ## 📊 Current baseline performance
+
+**Long run (production config, ₹2,00,000, 12 slots, 2020-01-01 → 2026-12-11, run 2026-12-12):** ending ₹23,98,494 (+1099.25%), CAGR +43.72%, max DD −28.29%, Sharpe 1.51, Sortino 1.96, PF 2.91, 473 trades (45.9% WR), every calendar year positive (2022 weakest at +15.30%). Survivorship caveat: the universe is *today's* Nifty 500 list.
 
 Production config backtested over 4 horizons (₹1,00,000 start, 10 slots, data to 2026-11-09; full tables, MAE/MFE analysis and margin stats in the research log):
 
