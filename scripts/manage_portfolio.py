@@ -156,29 +156,16 @@ def cmd_sync(portfolio: PortfolioManager, kite) -> None:
         print("❌ Cannot sync with Demat holdings: KiteConnect authentication unavailable.")
         return
 
-    try:
-        holdings = kite.holdings()
-        print(f"Found {len(holdings)} holdings in Zerodha Demat account.")
-
-        synced_count = 0
-        for h in holdings:
-            sym = h.get("tradingsymbol", "")
-            qty = int(h.get("quantity", 0)) + int(h.get("t1_quantity", 0))
-            avg_price = float(h.get("average_price", 0.0))
-
-            if qty > 0 and sym not in portfolio.positions and len(portfolio.positions) < portfolio.max_positions:
-                portfolio.add_position(
-                    symbol=sym,
-                    entry_price=avg_price,
-                    quantity=qty,
-                    notes="Auto-synced from Kite Demat holdings",
-                )
-                synced_count += 1
-                print(f"  + Added Demat holding: {sym} x{qty} @ ₹{avg_price:.2f}")
-
-        print(f"✅ Sync complete. Added {synced_count} positions. Active portfolio has {len(portfolio.positions)}/10 stocks.\n")
-    except Exception as e:
-        print(f"❌ Error syncing with Kite Demat holdings: {e}")
+    res = portfolio.sync_with_exchange(kite)
+    if res["error"] or not res["authenticated"]:
+        print(f"❌ Sync failed: {res['error'] or 'Kite session not authenticated'}")
+        return
+    print(
+        f"✅ Sync complete. {res['holdings_count']} stocks on Zerodha | "
+        f"added {res['positions_synced']}, closed {res['positions_closed']} | "
+        f"{len(portfolio.positions)}/{portfolio.max_positions} slots used | "
+        f"Strategy cash {rs(portfolio.cash_balance, 2)}\n"
+    )
 
 
 def cmd_history(portfolio: PortfolioManager) -> None:
