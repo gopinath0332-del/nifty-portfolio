@@ -8,7 +8,7 @@ Commands:
       Display current holdings, cash, P&L and available slots in a formatted table.
 
   python scripts/manage_portfolio.py buy --symbol SYMBOL --price PRICE [--qty QTY] [--stop STOP]
-      Record a manual buy order into portfolio_state.json. If qty omitted, calculates floor(20000/price).
+      Record a manual buy order into portfolio_state.json. If qty omitted, sizes via PortfolioManager.calculate_quantity (risk-based).
 
   python scripts/manage_portfolio.py sell --symbol SYMBOL --price PRICE [--reason REASON]
       Record a manual sell/exit into trade history and free up a portfolio slot.

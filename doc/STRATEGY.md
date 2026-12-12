@@ -62,7 +62,7 @@ where $\text{RVOL} = \frac{\text{Volume}}{\text{20-Day Avg Volume}}$ (defaults t
   Candidates with `Qty <= 0` are skipped.
 
 ### C. Capacity & Diversification Caps
-* **Max Concurrent Positions:** `10` (`max_positions: 10`). Effective open slots include slots freed by same-day full exits (partial exits recycle cash only, not slots).
+* **Max Concurrent Positions:** `12` (`max_positions: 12`). Effective open slots include slots freed by same-day full exits (partial exits recycle cash only, not slots).
 * **Max Stocks per Sector:** `3` (`max_per_sector: 3`), tracked via `industry` metadata from `data/nifty500.csv`.
 
 ---
@@ -87,7 +87,7 @@ Active positions are evaluated daily in **strict priority order** (the first mat
    * **Trigger:** `Close < previous 20-day rolling Low` (`low_20_prev`).
 
 ### Partial Exit (Trim 50% & Keep Slot Open)
-6. **Partial Profit-Taking** (`partial_tp_enabled: true`, `partial_tp_threshold_pct: 30.0`, `partial_tp_fraction: 0.5`)
+6. **Partial Profit-Taking** — **currently disabled** (`partial_tp_enabled: false`; logic retained, parameters: `partial_tp_threshold_pct: 30.0`, `partial_tp_fraction: 0.5`)
    * **Trigger:** None of the full exits above triggered, `partial_taken == False`, `Quantity >= 2`, and `Unrealized P&L % >= +30.0%`.
    * **Action:** Sells `floor(Quantity * 0.5)` shares (`0 < trim_qty < Quantity`), recycles cash for new entries, and keeps the remaining shares open in the same slot.
 
@@ -101,7 +101,7 @@ Active positions are evaluated daily in **strict priority order** (the first mat
 | `capital.sizing_mode` | `"risk_pct"` | Dynamic risk-based sizing |
 | `capital.risk_per_trade_pct` | `1.25` | Risk 1.25% of portfolio equity per trade |
 | `capital.max_position_size_pct` | `15.0` | Max 15% of equity per stock |
-| `capital.max_positions` | `10` | Max 10 concurrent holdings |
+| `capital.max_positions` | `12` | Max 12 concurrent holdings |
 | `capital.max_per_sector` | `3` | Max 3 holdings per industry/sector |
 | `strategy.entry_len` | `50` | 50-day Donchian High breakout |
 | `strategy.exit_len` | `20` | 20-day Donchian Low fallback exit |
@@ -109,7 +109,7 @@ Active positions are evaluated daily in **strict priority order** (the first mat
 | `strategy.exit_on_stage2_break` | `true` | Exit on `Close < 50 EMA` |
 | `strategy.profit_lock_threshold_pct` | `25.0` | Profit-lock threshold (+25%) |
 | `strategy.profit_lock_ema_len` | `20` | Profit-lock trailing EMA (20 EMA) |
-| `strategy.partial_tp_enabled` | `true` | Enable one-time partial profit-taking |
+| `strategy.partial_tp_enabled` | `false` | Partial profit-taking disabled (let winners run) |
 | `strategy.partial_tp_threshold_pct` | `30.0` | Partial profit-take threshold (+30%) |
 | `strategy.partial_tp_fraction` | `0.5` | Sell 50% of shares on partial trigger |
 | `strategy.max_loss_holding_days` | `20` | Cut losing positions held >= 20 trading days |

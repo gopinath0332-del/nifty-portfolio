@@ -1,9 +1,9 @@
-# Nifty 500 Portfolio Engine - Agent Rules
+# GEMINI.md
 
-See [AGENTS.md](file:///d:/Workspace/nifty-portfolio/AGENTS.md) for complete instructions, architecture documentation, strategy rules, and operational guidelines.
+All project instructions live in [AGENTS.md](AGENTS.md) (shared by every coding agent). Read it first.
 
-### Cardinal Rule
-- **NEVER RUN `git commit`**. All changes must remain uncommitted in the working tree for manual user commit.
-- **ALWAYS UPDATE AGENTS.md** whenever any changes or updates are made to strategy, configuration, or codebase.
-- **RUN PYTEST** (`python -m pytest tests/`) before finishing any task.
-
+Cardinal rules (summary — AGENTS.md is authoritative):
+- **Never run `git commit`** (or push). The user commits manually.
+- **Never enable `LIVE_ORDER_PLACEMENT`, read `.env`, or hand-edit `data/portfolio_state.json`.**
+- **Run `venv/bin/python -m pytest`** before finishing; it must be 100% green.
+- **Update AGENTS.md / doc/STRATEGY.md / doc/research/RESEARCH_LOG.md** in the same turn as any strategy, config or workflow change.
