@@ -761,3 +761,41 @@ def test_inr_indian_number_format():
     assert rs(-52302.4) == "-₹52,302"
     assert rs(30498.69, 0, sign=True) == "+₹30,499"
     assert rs(2398494) == "₹23,98,494"
+
+
+def test_full_exit_frees_sector_slot_and_is_not_rebought(tmp_path):
+    """A stock fully exiting today frees its sector slot for a new buy, and is never re-bought the same day."""
+    from src.config import MarketRegimeConfig
+    from src.strategy import StrategyEngine
+    from src.universe import StockInfo
+
+    cfg = AppConfig(
+        capital=CapitalConfig(total_capital=200000.0, max_positions=10, max_per_sector=3, sizing_mode="risk_pct"),
+        strategy=StrategyConfig(entry_len=20, exit_len=20, partial_tp_enabled=False),
+        filters=FilterConfig(near_52w_high_enabled=False, stage_2_trend_enabled=False, min_20d_avg_volume=1000),
+        market_regime=MarketRegimeConfig(enabled=False),
+        files=FilesConfig(state_file=str(tmp_path / "state.json")),
+    )
+    pm = PortfolioManager(cfg)
+    pm.add_position("HOLD1", entry_price=100.0, quantity=50, entry_date="2026-11-20", industry="IT")
+    pm.add_position("HOLD2", entry_price=100.0, quantity=50, entry_date="2026-11-20", industry="IT")
+    pm.add_position("LOSER", entry_price=300.0, quantity=50, entry_date="2026-11-20", industry="IT")  # -33% -> hard stop
+
+    closes = np.linspace(100.0, 120.0, 40)
+    closes[-1] = 200.0  # breakout bar for every symbol
+    df = pd.DataFrame({
+        "date": pd.bdate_range(end="2026-11-25", periods=40), "open": closes, "high": closes + 1.0,
+        "low": closes - 1.0, "close": closes, "volume": np.full(40, 100000),
+    })
+
+    class StubFetcher:
+        def fetch_daily_candles(self, instrument_token, symbol, days=365, use_cache=True):
+            return df.copy()
+
+    universe = [StockInfo(symbol=s, company_name=s, industry="IT", instrument_token=i)
+                for i, s in enumerate(["HOLD1", "HOLD2", "LOSER", "NEWIT"], 1)]
+    res = StrategyEngine(cfg, portfolio=pm, fetcher=StubFetcher()).run_daily_scan(universe=universe)
+
+    assert [(e.symbol, e.is_partial) for e in res.exits] == [("LOSER", False)]
+    assert [c.symbol for c in res.recommended_entries] == ["NEWIT"]
+    assert all(c.symbol != "LOSER" for c in res.runner_ups)

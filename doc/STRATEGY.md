@@ -63,7 +63,7 @@ where $\text{RVOL} = \frac{\text{Volume}}{\text{20-Day Avg Volume}}$ (defaults t
 
 ### C. Capacity & Diversification Caps
 * **Max Concurrent Positions:** `12` (`max_positions: 12`). Effective open slots include slots freed by same-day full exits (partial exits recycle cash only, not slots).
-* **Max Stocks per Sector:** `3` (`max_per_sector: 3`), tracked via `industry` metadata from `data/nifty500.csv`.
+* **Max Stocks per Sector:** `3` (`max_per_sector: 3`), tracked via `industry` metadata from `data/nifty500.csv`. A stock fully exiting today frees its sector slot for today's buys and is never re-bought the same day (live scan and backtest agree).
 
 ---
 

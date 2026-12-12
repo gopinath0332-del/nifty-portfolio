@@ -292,8 +292,8 @@ class StrategyEngine:
         # ------------------------------------------------------------------
         for stock in stocks_to_scan:
             sym = stock.symbol
-            # Skip if already in portfolio and not undergoing a full exit today
-            if sym in self.portfolio.positions and not any(e.symbol == sym and not e.is_partial for e in exits):
+            # Never re-buy a held stock, even one exiting today (matches the backtest)
+            if sym in self.portfolio.positions:
                 continue
 
             inst_token = stock.instrument_token
@@ -379,6 +379,11 @@ class StrategyEngine:
 
         max_per_sector = self.config.capital.max_per_sector
         sector_counts = self.portfolio.get_sector_counts()
+        # Full exits sell before tomorrow's buys, so they free their sector slot (as in the backtest)
+        for e in exits:
+            if not e.is_partial:
+                sec = self.portfolio.positions[e.symbol].industry or "Unknown"
+                sector_counts[sec] -= 1
         remaining_cash = projected_cash
 
         recommended: List[EntryCandidate] = []
