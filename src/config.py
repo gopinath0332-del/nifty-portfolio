@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import yaml
 from dotenv import dotenv_values, load_dotenv
@@ -76,6 +76,39 @@ class ExecutionConfig:
 
 
 @dataclass
+class ChargesConfig:
+    """Zerodha equity delivery (CNC) statutory charges. Rates in percent of turnover."""
+    enabled: bool = True
+    brokerage_pct: float = 0.0          # Zerodha delivery brokerage is ₹0
+    stt_pct: float = 0.1                # Securities Transaction Tax, buy & sell
+    exchange_txn_pct: float = 0.00307   # NSE transaction charge, buy & sell
+    sebi_fee_pct: float = 0.0001        # ₹10 / crore, buy & sell
+    stamp_duty_buy_pct: float = 0.015   # Buy side only
+    gst_pct: float = 18.0               # On (brokerage + exchange txn + SEBI)
+    dp_charge_per_sell: float = 15.34   # Per scrip per sell (incl. GST)
+
+
+def _default_tax_regimes() -> List[Dict[str, Any]]:
+    return [
+        {"effective_from": "2018-04-01", "stcg_pct": 15.0, "ltcg_pct": 10.0, "ltcg_exemption": 100000.0},
+        {"effective_from": "2024-07-23", "stcg_pct": 20.0, "ltcg_pct": 12.5, "ltcg_exemption": 125000.0},
+    ]
+
+
+@dataclass
+class TaxConfig:
+    """Indian capital-gains tax on listed equity (STT paid), applied in backtests."""
+    enabled: bool = True
+    ltcg_holding_months: int = 12        # Held MORE than 12 months => long-term
+    cess_pct: float = 4.0                # Health & education cess on the tax
+    surcharge_pct: float = 0.0           # Income-dependent; 0 for most individuals
+    loss_carry_forward_years: int = 8
+    # Rates by SALE date; the last regime whose effective_from <= sale date applies.
+    # ltcg_exemption is per financial year; the FY uses the regime in force at FY end.
+    regimes: List[Dict[str, Any]] = field(default_factory=_default_tax_regimes)
+
+
+@dataclass
 class FilesConfig:
     universe_csv: str = "data/nifty500.csv"
     state_file: str = "data/portfolio_state.json"
@@ -89,6 +122,8 @@ class AppConfig:
     filters: FilterConfig = field(default_factory=FilterConfig)
     market_regime: MarketRegimeConfig = field(default_factory=MarketRegimeConfig)
     execution: ExecutionConfig = field(default_factory=ExecutionConfig)
+    charges: ChargesConfig = field(default_factory=ChargesConfig)
+    tax: TaxConfig = field(default_factory=TaxConfig)
     files: FilesConfig = field(default_factory=FilesConfig)
 
     # Secrets & runtime flags
@@ -158,6 +193,10 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
     regime_data = raw_cfg.get("market_regime", {})
     exec_data = raw_cfg.get("execution", {})
     files_data = raw_cfg.get("files", {})
+    charges_data = raw_cfg.get("charges", {}) or {}
+    _chg_defaults = ChargesConfig()
+    tax_data = raw_cfg.get("tax", {}) or {}
+    _tax_defaults = TaxConfig()
 
     total_cap = float(capital_data.get("total_capital", 100000.0))
     max_pos = int(capital_data.get("max_positions", 10))
@@ -212,6 +251,28 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
             timezone=str(exec_data.get("timezone", "Asia/Kolkata")),
             product_type=str(exec_data.get("product_type", "CNC")),
             exchange=str(exec_data.get("exchange", "NSE")),
+        ),
+        charges=ChargesConfig(
+            **{
+                k: type(getattr(_chg_defaults, k))(charges_data.get(k, getattr(_chg_defaults, k)))
+                for k in ChargesConfig.__dataclass_fields__
+            }
+        ),
+        tax=TaxConfig(
+            enabled=bool(tax_data.get("enabled", _tax_defaults.enabled)),
+            ltcg_holding_months=int(tax_data.get("ltcg_holding_months", _tax_defaults.ltcg_holding_months)),
+            cess_pct=float(tax_data.get("cess_pct", _tax_defaults.cess_pct)),
+            surcharge_pct=float(tax_data.get("surcharge_pct", _tax_defaults.surcharge_pct)),
+            loss_carry_forward_years=int(tax_data.get("loss_carry_forward_years", _tax_defaults.loss_carry_forward_years)),
+            regimes=[
+                {
+                    "effective_from": str(r["effective_from"]),
+                    "stcg_pct": float(r["stcg_pct"]),
+                    "ltcg_pct": float(r["ltcg_pct"]),
+                    "ltcg_exemption": float(r["ltcg_exemption"]),
+                }
+                for r in tax_data.get("regimes", _tax_defaults.regimes)
+            ],
         ),
         files=FilesConfig(
             universe_csv=str(files_data.get("universe_csv", "data/nifty500.csv")),

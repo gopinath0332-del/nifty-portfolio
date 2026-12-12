@@ -935,3 +935,54 @@ A multi-horizon backtest (`scripts/test_inna_rosputnia.py`) tested Inna Rosputni
 Compared with the earlier 10-slot run over the same window (+785.98%, CAGR +37.63%, max DD −27.04%, see native weekly study above): the 12-slot config adds ~+313 pp total return for ~1.3 pp extra drawdown.
 
 **Caveats:** (1) survivorship bias — the universe is the current Nifty 500 constituent list, so stocks that entered the index after rallying are included retroactively, which inflates early-year results; (2) no brokerage, STT or slippage is modelled; (3) the −25% worst trade shows the −8% stop can gap through.
+
+---
+
+### 🔬 IMPACT OF ZERODHA DELIVERY CHARGES & PATH SENSITIVITY (2020 → PRESENT, run 2026-12-12)
+
+Production config, ₹2,00,000, 2020-01-01 → 2026-12-11, `scripts/backtest.py` with the new `charges:` model (STT 0.1% both sides, NSE 0.00307%, SEBI ₹10/cr, stamp 0.015% buy, 18% GST, ₹15.34 DP/sell).
+
+| Metric | Frictionless | With delivery charges |
+| :--- | :--- | :--- |
+| Ending equity | ₹23,98,494 | **₹18,19,197** |
+| Total return / CAGR | +1099.25% / +43.72% | **+809.60% / +38.04%** |
+| Max drawdown | −28.29% | −26.18% |
+| Sharpe / PF | 1.51 / 2.91 | 1.28 / 2.64 |
+| Trades (WR) | 473 (45.9%) | 476 (39.3%) |
+| Charges paid | ₹0 | ₹64,024 (STT ₹50,982 · DP ₹7,302 · stamp ₹3,834 · NSE ₹1,565 · GST ₹291 · SEBI ₹51) |
+
+| Year | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 YTD |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Net return | +5.83% | +47.42% | +14.86% | +80.99% | +49.94% | +15.24% | +62.31% |
+| Charges | ₹3,979 | ₹5,955 | ₹5,267 | ₹6,765 | ₹12,125 | ₹13,670 | ₹16,263 |
+
+**Path-sensitivity finding:** enabling the charges engine with all-zero rates reproduces the frictionless run exactly (code verified), but a ₹0.01 DP charge alone changes the trade count (473 → 470) and 0.0001% STT lifts equity to ₹24.3L. Because cash is ~100% deployed, rupee-level differences change which candidates fill. 7-run ensembles:
+
+| Model | Median ending equity | Range | CAGR range |
+| :--- | :--- | :--- | :--- |
+| Frictionless (DP ₹0–1 noise) | ₹23,98,494 | ₹17,16,358 – ₹28,60,068 | 36.87% – 47.46% |
+| Zerodha charges (DP ₹15.00–15.75) | ₹16,98,499 | ₹14,60,246 – ₹18,43,614 | 33.68% – 38.31% |
+
+**Takeaways:** (1) charges are dominated by STT (80%); at ~11–12× annual turnover the structural cost is roughly 1.5 CAGR points/yr, but the observed ensemble gap is larger (≈5–7 points), so treat "realistic" expectations as ~34–38% CAGR on this (survivorship-biased) universe; (2) single backtest runs are not precise to better than ±15–20% of ending equity — compare strategy variants with perturbation ensembles; (3) all earlier `scripts/test_*.py` studies in this log are frictionless.
+
+---
+
+### 🔬 AFTER-TAX RESULTS: CHARGES + CAPITAL-GAINS TAX (2020 → PRESENT, run 2026-12-12)
+
+Production config, ₹2,00,000, 2020-01-01 → 2026-12-11. Tax paid from portfolio cash each April (see `doc/STRATEGY.md` §7).
+
+| Metric | No charges, no tax | After charges | After charges & tax |
+| :--- | :--- | :--- | :--- |
+| Ending equity | ₹23,98,494 | ₹18,19,197 | **₹11,66,146** |
+| Total return / CAGR | +1099.25% / +43.72% | +809.60% / +38.04% | **+483.07% / +29.36%** |
+| Max drawdown | −28.29% | −26.18% | −29.97% |
+| Sharpe | 1.51 | 1.28 | 0.98 |
+| Charges / tax paid | ₹0 / ₹0 | ₹64,024 / ₹0 | ₹53,310 / ₹1,88,120 |
+
+| FY | 19-20 | 20-21 | 21-22 | 22-23 | 23-24 | 24-25 | 25-26 | 26-27 (accrued) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Tax | ₹0 | ₹0 (losses c/f) | ₹14,864 | ₹7,996 | ₹41,484 | ₹29,887 | ₹41,293 | ₹52,596 |
+
+7-run perturbation ensemble (DP ₹15.00–15.75) after charges & tax: median ₹11,66,146, range ₹10,05,804–₹17,03,074, CAGR 26.6%–36.7%.
+
+**Takeaways:** (1) **every gain was short-term** — no trade lasted > 12 months, so the 12.5% LTCG rate and ₹1.25L exemption never applied; tax at 15–20% of every net gain, paid annually, is the single largest drag (≈ −9 CAGR points vs −6 for charges + path); (2) realistic expectation on this survivorship-biased universe is ~27–37% CAGR after all costs; (3) ideas that lengthen holding periods past 12 months for the biggest winners would cut tax materially — worth a dedicated study.

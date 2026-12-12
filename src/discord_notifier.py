@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from src.strategy import EntryCandidate, ExitSignal, ScanResult
+from src.formatting import inr, rs
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,21 @@ def _format_box_line(text: str) -> str:
     """Pad or truncate string to fit exactly inside a 27-char box."""
     truncated = text[:INNER_WIDTH - 2]
     return f"│ {truncated:<{INNER_WIDTH - 2}} │"
+
+
+def _buy_total_footer(total: float) -> str:
+    """Buy-total receipt footer in Indian format; drops the (CNC) tag if it would not fit."""
+    text = f"TOT: Rs {inr(total)} (CNC)"
+    return text if len(text) <= INNER_WIDTH - 2 else f"TOT: Rs {inr(total)}"
+
+
+def _pnl_footer(pnl_pct: float, pnl_amt: float) -> str:
+    """Holdings P&L footer in Indian format, shortened step by step so it is never truncated mid-number."""
+    amt = inr(int(pnl_amt), sign=True)
+    for text in (f"P&L: {pnl_pct:+.1f}% (Rs {amt})", f"P&L {pnl_pct:+.1f}% Rs{amt}", f"P&L: {pnl_pct:+.1f}%"):
+        if len(text) <= INNER_WIDTH - 2:
+            return text
+    return f"P&L: {pnl_pct:+.1f}%"[: INNER_WIDTH - 2]
 
 
 def _build_receipt_box(title: str, col_header: str, rows: List[str], footer: str) -> str:
@@ -166,7 +182,7 @@ class DiscordNotifier:
             pnl_symbol = "🟢" if ex.pnl >= 0 else "🔴"
             reason = ex.exit_reason or "Stage 2 Breakdown"
             detail_lines.append(
-                f"• `{ex.symbol}`: CMP ₹{ex.close_price:,.1f} | P&L: {pnl_symbol} ₹{ex.pnl:+,.0f} ({reason})"
+                f"• `{ex.symbol}`: CMP {rs(ex.close_price, 1)} | P&L: {pnl_symbol} {rs(ex.pnl, sign=True)} ({reason})"
             )
 
         return f"```text\n{box}\n```\n" + "\n".join(detail_lines)
@@ -186,13 +202,13 @@ class DiscordNotifier:
             title=f"BUY ORDERS ({len(recommended)} SLOTS)",
             col_header=f"{'TICKER':<9} {'QTY':>4} {'CMP':>8}",
             rows=rows,
-            footer=f"TOT: Rs {int(total_est):,} (CNC)",
+            footer=_buy_total_footer(total_est),
         )
 
         setup_lines = []
         for c in recommended:
             setup_lines.append(
-                f"• `{c.symbol}`: +{c.breakout_pct:.1f}% BO (₹{c.high_20_level:,.0f}) | RVOL {c.rvol:.1f}x | Sc {c.composite_score:.1f}"
+                f"• `{c.symbol}`: +{c.breakout_pct:.1f}% BO ({rs(c.high_20_level)}) | RVOL {c.rvol:.1f}x | Sc {c.composite_score:.1f}"
             )
 
         desc = f"```text\n{box}\n```\n" + "\n".join(setup_lines)
@@ -214,14 +230,14 @@ class DiscordNotifier:
         unrealized = summary.get("unrealized_pnl", 0.0)
         unrealized_pct = (unrealized / invested * 100.0) if invested > 0 else 0.0
         pnl_symbol = "🟢" if unrealized >= 0 else "🔴"
-        unrealized_amt_str = f"+₹{unrealized:,.0f}" if unrealized >= 0 else f"-₹{abs(unrealized):,.0f}"
+        unrealized_amt_str = f"+{rs(unrealized)}" if unrealized >= 0 else f"-{rs(abs(unrealized))}"
 
         day_pnl = summary.get("day_pnl")
         day_pnl_pct = summary.get("day_pnl_pct")
         day_line = ""
         if day_pnl is not None:
             day_symbol = "🟢" if day_pnl >= 0 else "🔴"
-            day_amt_str = f"+₹{day_pnl:,.0f}" if day_pnl >= 0 else f"-₹{abs(day_pnl):,.0f}"
+            day_amt_str = f"+{rs(day_pnl)}" if day_pnl >= 0 else f"-{rs(abs(day_pnl))}"
             if day_pnl_pct is None:
                 prev_equity = total_val - day_pnl
                 day_pnl_pct = (day_pnl / prev_equity * 100.0) if prev_equity > 0 else 0.0
@@ -238,15 +254,15 @@ class DiscordNotifier:
                 title=f"PORTFOLIO ({active_count}/{max_pos} SLOTS)",
                 col_header=f"{'TICKER':<9} {'QTY':>4} {'P&L %':>8}",
                 rows=rows,
-                footer=f"P&L: {unrealized_pct:+.1f}% (Rs {int(unrealized):+,})",
+                footer=_pnl_footer(unrealized_pct, unrealized),
             )
             table_part = f"```text\n{box}\n```"
         else:
             table_part = "*No active positions. 100% Cash buffer.*"
 
         stats = (
-            f"💼 **Equity:** ₹{total_val:,.0f}  |  💵 **Cash:** ₹{cash:,.0f}\n"
-            f"📦 **Invested:** ₹{invested:,.0f}  |  📈 **Unrealized:** {pnl_symbol} {unrealized_amt_str} ({unrealized_pct:+.1f}%)"
+            f"💼 **Equity:** {rs(total_val)}  |  💵 **Cash:** {rs(cash)}\n"
+            f"📦 **Invested:** {rs(invested)}  |  📈 **Unrealized:** {pnl_symbol} {unrealized_amt_str} ({unrealized_pct:+.1f}%)"
             f"{day_line}"
         )
 

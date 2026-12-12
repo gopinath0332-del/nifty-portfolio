@@ -1,16 +1,17 @@
 """
 scripts/backtest.py
 ===================
-Portfolio-level historical backtest simulator for the 20-Day Donchian Breakout
-with 52-Week High Trend Filter across the Nifty 500 universe.
+Portfolio-level historical backtest simulator for the 50-Day Donchian Breakout
+(Turtle System 2 + Stage 2 filter) across the Nifty 500 universe.
 
-Simulates:
-  - Starting Capital: ₹2,00,000
-  - Position Sizing: ₹20,000 per stock (Max 10 concurrent positions)
-  - Date Range: 2026-01-01 to Present
-  - Realistic Execution: Signal generated on Day T close, executed on Day T+1 Open
-  - Exits on 20-Day Low breakdown
-  - Tie-breaking: Top candidates by Breakout% * RVOL
+Simulates (parameters from config/settings.yaml):
+  - Risk-based sizing, slot and sector caps, two-tier exits
+  - Realistic execution: signal on Day T close, filled at Day T+1 open
+  - Zerodha equity delivery (CNC) charges on every buy/sell (`charges:` in settings.yaml;
+    disable with --no-charges)
+  - Indian capital-gains tax (STCG/LTCG, set-off, carry-forward, exemption) paid from cash
+    at each financial-year end (`tax:` in settings.yaml; disable with --no-tax)
+  - Tie-breaking: top candidates by Breakout% * RVOL
 """
 
 from __future__ import annotations
@@ -31,7 +32,10 @@ from tabulate import tabulate
 # Add project root to sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.config import load_config
+from src.charges import ChargeBreakdown, buy_cost_multiplier, delivery_charges
+from src.config import ChargesConfig, TaxConfig, load_config
+from src.formatting import inr, rs
+from src.tax import CapitalGainsTaxBook, fy_label, fy_of, is_long_term
 from src.indicators import compute_indicators
 
 
@@ -55,6 +59,8 @@ class SimTrade:
     mfe_pnl: float = 0.0
     mae_pnl: float = 0.0
     capture_ratio: float = 0.0
+    gross_pnl: float = 0.0  # P&L before charges
+    charges: float = 0.0    # Total buy + sell charges for this trade (pnl is net of these)
 
 
 class PortfolioBacktester:
@@ -87,7 +93,14 @@ class PortfolioBacktester:
         max_loss_holding_days: int = 20,
         universe_csv: Optional[str] = None,
         allowed_symbols: Optional[List[str]] = None,
+        charges_cfg: Optional[ChargesConfig] = None,
+        tax_cfg: Optional[TaxConfig] = None,
     ):
+        # None => no capital-gains tax (pre-tax results)
+        self.tax_cfg = tax_cfg if (tax_cfg is not None and tax_cfg.enabled) else None
+        # None => frictionless (legacy research scripts); pass cfg.charges for realistic results
+        self.charges_cfg = charges_cfg if (charges_cfg is not None and charges_cfg.enabled) else None
+        self.buy_mult = buy_cost_multiplier(self.charges_cfg)
         self.initial_capital = initial_capital
         self.position_size = position_size
         self.max_positions = max_positions
@@ -213,6 +226,34 @@ class PortfolioBacktester:
         closed_trades: List[SimTrade] = []
         equity_curve: List[Tuple[pd.Timestamp, float, float, int]] = []  # (date, total_equity, cash, num_positions)
 
+        # Transaction charges ledger
+        charges_total = ChargeBreakdown()
+        charges_by_year: Dict[int, ChargeBreakdown] = {}
+        turnover = {"buy": 0.0, "sell": 0.0}
+
+        def _charge(value: float, side: str, dt: pd.Timestamp) -> ChargeBreakdown:
+            chg = delivery_charges(value, side, self.charges_cfg)
+            charges_total.add(chg)
+            charges_by_year.setdefault(dt.year, ChargeBreakdown()).add(chg)
+            turnover[side] += value
+            return chg
+
+        # Capital-gains tax ledger
+        tax_book = CapitalGainsTaxBook(self.tax_cfg) if self.tax_cfg else None
+        tax_payments: List[Tuple[pd.Timestamp, int, float]] = []  # (paid_on, fy, amount)
+        last_fy = fy_of(sorted_dates[0])
+
+        def _record_sale(pos: dict, qty_sold: int, proceeds: float, sell_bd: ChargeBreakdown, dt: pd.Timestamp) -> None:
+            """Record a realised gain. STT is not deductible; other charges are (Sec 48)."""
+            if tax_book is None or qty_sold <= 0:
+                return
+            orig_qty = max(pos.get("orig_qty", qty_sold), 1)
+            buy_ded = pos.get("buy_ded", 0.0) * qty_sold / orig_qty
+            sell_ded = sell_bd.total - sell_bd.stt
+            gain = proceeds - qty_sold * pos["entry_price"] - buy_ded - sell_ded
+            kind = "LT" if is_long_term(pos["entry_dt"], dt, self.tax_cfg.ltcg_holding_months) else "ST"
+            tax_book.record(dt, kind, gain)
+
         # Pending orders for execution next day at open
         pending_exits = {}    # sym -> reason
         pending_partials = {} # sym -> fraction
@@ -220,6 +261,16 @@ class PortfolioBacktester:
 
         for current_idx, current_dt in enumerate(sorted_dates):
             date_str = current_dt.strftime("%Y-%m-%d")
+
+            # Pay capital-gains tax for completed financial year(s) on the first trading day of a new FY
+            cur_fy = fy_of(current_dt)
+            if tax_book is not None and cur_fy > last_fy:
+                for fy in range(last_fy, cur_fy):
+                    fy_res = tax_book.settle_fy(fy)
+                    if fy_res.tax > 0:
+                        cash -= fy_res.tax
+                        tax_payments.append((current_dt, fy, fy_res.tax))
+            last_fy = cur_fy
 
             # ---------------------------------------------------------
             # Step A: Execute PENDING EXITS at Today's OPEN
@@ -232,9 +283,14 @@ class PortfolioBacktester:
                         open_px = float(row["open"])
                         pos = positions.pop(sym)
                         rem_exit_val = open_px * pos["qty"]
+                        sell_bd = _charge(rem_exit_val, "sell", current_dt)
+                        sell_chg = sell_bd.total
+                        _record_sale(pos, pos["qty"], rem_exit_val, sell_bd, current_dt)
+                        trade_charges = pos.get("buy_charges", 0.0) + pos.get("partial_sell_charges", 0.0) + sell_chg
                         total_exit_val = rem_exit_val + pos.get("partial_exit_val", 0.0)
                         orig_invested = pos.get("orig_invested", pos["invested"])
-                        pnl = total_exit_val - orig_invested
+                        gross_pnl = total_exit_val - orig_invested
+                        pnl = gross_pnl - trade_charges
                         pnl_pct = (pnl / orig_invested) * 100.0 if orig_invested > 0 else 0.0
                         holding_days = (current_dt - pos["entry_dt"]).days
 
@@ -247,7 +303,7 @@ class PortfolioBacktester:
                         mae_pnl = (trough_l - pos["entry_price"]) * orig_qty
                         capture_ratio = (pnl / mfe_pnl * 100.0) if mfe_pnl > 0 and pnl > 0 else 0.0
 
-                        cash += rem_exit_val
+                        cash += rem_exit_val - sell_chg
                         closed_trades.append(
                             SimTrade(
                                 symbol=sym,
@@ -268,6 +324,8 @@ class PortfolioBacktester:
                                 mfe_pnl=round(mfe_pnl, 2),
                                 mae_pnl=round(mae_pnl, 2),
                                 capture_ratio=round(capture_ratio, 1),
+                                gross_pnl=round(gross_pnl, 2),
+                                charges=round(trade_charges, 2),
                             )
                         )
             pending_exits.clear()
@@ -283,7 +341,11 @@ class PortfolioBacktester:
                             trim_qty = int(pos["qty"] * frac)
                             if 0 < trim_qty < pos["qty"]:
                                 trim_val = trim_qty * open_px
-                                cash += trim_val
+                                trim_bd = _charge(trim_val, "sell", current_dt)
+                                trim_chg = trim_bd.total
+                                _record_sale(pos, trim_qty, trim_val, trim_bd, current_dt)
+                                cash += trim_val - trim_chg
+                                pos["partial_sell_charges"] = pos.get("partial_sell_charges", 0.0) + trim_chg
                                 pos["qty"] -= trim_qty
                                 pos["invested"] = pos["qty"] * pos["entry_price"]
                                 pos["partial_exit_val"] = pos.get("partial_exit_val", 0.0) + trim_val
@@ -334,16 +396,19 @@ class PortfolioBacktester:
                         # Cap single position allocation
                         max_alloc = current_equity * (self.max_position_size_pct / 100.0)
                         qty = min(qty, int(max_alloc // open_px))
-                        qty = min(qty, int(cash // open_px))
+                        qty = min(qty, int(cash // (open_px * self.buy_mult)))
                     else:
-                        qty = int(self.position_size // open_px)
+                        qty = min(int(self.position_size // open_px), int(cash // (open_px * self.buy_mult)))
 
                     if qty <= 0:
                         continue
 
                     invested = qty * open_px
-                    if cash >= invested:
-                        cash -= invested
+                    buy_chg = delivery_charges(invested, "buy", self.charges_cfg).total
+                    if cash >= invested + buy_chg:
+                        buy_bd = _charge(invested, "buy", current_dt)
+                        buy_chg = buy_bd.total
+                        cash -= invested + buy_chg
                         positions[sym] = {
                             "qty": qty,
                             "orig_qty": qty,
@@ -359,6 +424,9 @@ class PortfolioBacktester:
                             "industry": sec,
                             "peak_high": open_px,
                             "trough_low": open_px,
+                            "buy_charges": buy_chg,
+                            "buy_ded": buy_bd.total - buy_bd.stt,  # tax-deductible part of buy charges
+                            "partial_sell_charges": 0.0,
                         }
                         available_slots -= 1
             pending_entries.clear()
@@ -452,6 +520,36 @@ class PortfolioBacktester:
             equity_curve.append((current_dt, total_equity, cash, len(positions)))
 
         # ---------------------------------------------------------
+        # Final FY tax: accrue tax on the open (current) FY's realised gains,
+        # and estimate extra tax if all open positions were sold at the last close.
+        # ---------------------------------------------------------
+        liquidation_tax = 0.0
+        unrealised_gain = 0.0
+        accrued_tax = 0.0
+        if tax_book is not None and equity_curve:
+            last_dt = sorted_dates[-1]
+            liq_events = []
+            for sym, pos in positions.items():
+                if sym in stock_date_maps and last_dt in stock_date_maps[sym].index:
+                    px = float(stock_date_maps[sym].loc[last_dt]["close"])
+                    val = px * pos["qty"]
+                    sbd = delivery_charges(val, "sell", self.charges_cfg)
+                    g = val - pos["qty"] * pos["entry_price"] - pos.get("buy_ded", 0.0) * pos["qty"] / max(pos.get("orig_qty", 1), 1) - (sbd.total - sbd.stt)
+                    unrealised_gain += g
+                    kind = "LT" if is_long_term(pos["entry_dt"], last_dt, self.tax_cfg.ltcg_holding_months) else "ST"
+                    liq_events.append((last_dt, kind, g))
+            final_fy = fy_of(last_dt)
+            with_liq = tax_book.preview_fy(final_fy, liq_events).tax
+            fy_res = tax_book.settle_fy(final_fy)
+            accrued_tax = fy_res.tax
+            liquidation_tax = max(with_liq - accrued_tax, 0.0)
+            if accrued_tax > 0:
+                d, eq, c, n = equity_curve[-1]
+                equity_curve[-1] = (d, eq - accrued_tax, c - accrued_tax, n)
+                cash -= accrued_tax
+                tax_payments.append((last_dt, final_fy, accrued_tax))
+
+        # ---------------------------------------------------------
         # Final Summary & Statistics
         # ---------------------------------------------------------
         df_eq = pd.DataFrame(equity_curve, columns=["date", "equity", "cash", "positions"]).set_index("date")
@@ -532,6 +630,21 @@ class PortfolioBacktester:
         avg_trade_invested = float(np.mean([t.invested for t in closed_trades])) if closed_trades else 0.0
         avg_trade_remaining_margin = float(np.mean([t.remaining_margin for t in closed_trades])) if closed_trades else 0.0
 
+        # Yearly summary (equity, return, charges paid, trades closed)
+        yearly_rows = []
+        prev_eq = self.initial_capital
+        for dt, eq in df_eq["equity"].resample("YE").last().items():
+            yr = dt.year
+            chg = charges_by_year.get(yr, ChargeBreakdown()).total
+            n_tr = sum(1 for t in closed_trades if t.exit_date.startswith(str(yr)))
+            tax_paid = sum(a for d, _, a in tax_payments if d.year == yr)
+            yearly_rows.append({"year": yr, "equity": eq, "return_pct": (eq / prev_eq - 1.0) * 100.0, "charges": chg, "tax": tax_paid, "trades": n_tr})
+            prev_eq = eq
+        df_yearly = pd.DataFrame(yearly_rows)
+
+        total_charges = charges_total.total
+        gross_trade_pnl = sum(t.gross_pnl for t in closed_trades)
+
         return {
             "start_date": sorted_dates[0].strftime("%Y-%m-%d"),
             "end_date": sorted_dates[-1].strftime("%Y-%m-%d"),
@@ -586,33 +699,52 @@ class PortfolioBacktester:
             "open_positions": positions,
             "equity_df": df_eq,
             "monthly_df": df_monthly,
+            "yearly_df": df_yearly,
+            "charges_enabled": self.charges_cfg is not None,
+            "tax_enabled": tax_book is not None,
+            "total_tax": sum(a for _, _, a in tax_payments),
+            "tax_by_fy": tax_book.results if tax_book is not None else [],
+            "tax_payments": tax_payments,
+            "accrued_final_fy_tax": accrued_tax,
+            "liquidation_tax_estimate": liquidation_tax,
+            "open_unrealised_gain": unrealised_gain,
+            "tax_loss_carry_forward": sum(l.amount for l in tax_book.carried) if tax_book is not None else 0.0,
+            "total_charges": total_charges,
+            "charges_breakdown": {k: getattr(charges_total, k) for k in charges_total.__dataclass_fields__},
+            "buy_turnover": turnover["buy"],
+            "sell_turnover": turnover["sell"],
+            "gross_trade_pnl": gross_trade_pnl,
+            "charges_pct_of_gross_profit": (total_charges / (ending_equity - self.initial_capital + total_charges) * 100.0)
+            if (ending_equity - self.initial_capital + total_charges) > 0 else 0.0,
         }
 
 
 def print_backtest_report(res: Dict) -> None:
     print("\n" + "=" * 70)
     print(" 📈 NIFTY 500 DONCHIAN BREAKOUT PORTFOLIO BACKTEST REPORT")
-    print(f" Period: {res['start_date']} to {res['end_date']} (2026 YTD)")
+    print(f" Period: {res['start_date']} to {res['end_date']}")
+    print(f" Charges: {'Zerodha equity delivery (CNC) charges INCLUDED' if res.get('charges_enabled') else 'NOT included (frictionless)'}")
+    print(f" Tax:     {'Capital-gains tax (STCG/LTCG) INCLUDED, paid each April' if res.get('tax_enabled') else 'NOT included (pre-tax)'}")
     print("=" * 70)
 
     perf_data = [
-        ["Initial Capital", f"₹{res['initial_capital']:,.2f}"],
-        ["Ending Portfolio Value", f"₹{res['ending_equity']:,.2f}"],
-        ["Net Profit (₹)", f"₹{res['net_profit']:+,.2f}"],
+        ["Initial Capital", f"{rs(res['initial_capital'], 2)}"],
+        ["Ending Portfolio Value", f"{rs(res['ending_equity'], 2)}"],
+        ["Net Profit (₹)", f"{rs(res['net_profit'], 2, sign=True)}"],
         ["Total Return (%)", f"{res['total_return_pct']:+.2f}%"],
         ["Annualized Return (CAGR)", f"{res.get('cagr_pct', 0.0):+.2f}%"],
-        ["Max Drawdown (%)", f"{res['max_drawdown_pct']:.2f}% (₹{res['max_drawdown_amount']:,.2f})"],
+        ["Max Drawdown (%)", f"{res['max_drawdown_pct']:.2f}% ({rs(res['max_drawdown_amount'], 2)})"],
         ["Sharpe Ratio (Rf=6.5%)", f"{res.get('sharpe_ratio', 0.0):.2f}"],
         ["Sortino Ratio", f"{res.get('sortino_ratio', 0.0):.2f}"],
         ["Calmar Ratio", f"{res.get('calmar_ratio', 0.0):.2f}"],
         ["Stage 2 Trend Filter", "ENABLED (Price > 50 EMA > 200 SMA)" if res.get("use_stage_2") else "DISABLED"],
         ["Min Stock Price Filter", f"≥ ₹{res.get('min_stock_price', 100.0):.0f}"],
-        ["Max Stock Price Filter", f"≤ ₹{res['max_stock_price']:,.0f}" if res.get("max_stock_price") else "DISABLED (No Cap)"],
+        ["Max Stock Price Filter", f"≤ {rs(res['max_stock_price'])}" if res.get("max_stock_price") else "DISABLED (No Cap)"],
         ["Profit Factor", f"{res['profit_factor']:.2f}"],
         ["Total Closed Trades", f"{res['total_trades']}"],
         ["Winning Trades", f"{res['winning_trades']} ({res['win_rate']:.1f}%)"],
         ["Losing Trades", f"{res['losing_trades']} ({100 - res['win_rate']:.1f}%)"],
-        ["Average Trade Return", f"{res['avg_trade_pct']:+.2f}% (₹{res['avg_trade_pnl']:+,.2f})"],
+        ["Average Trade Return", f"{res['avg_trade_pct']:+.2f}% ({rs(res['avg_trade_pnl'], 2, sign=True)})"],
         ["Average Winner", f"{res['avg_win_pct']:+.2f}%"],
         ["Average Loser", f"{res['avg_loss_pct']:+.2f}%"],
         ["Win / Loss Ratio", f"{abs(res['avg_win_pct'] / res['avg_loss_pct']):.2f}" if res['avg_loss_pct'] != 0 else "N/A"],
@@ -620,14 +752,46 @@ def print_backtest_report(res: Dict) -> None:
     ]
     print(tabulate(perf_data, tablefmt="fancy_grid"))
 
+    # Transaction charges
+    if res.get("charges_enabled"):
+        bd = res["charges_breakdown"]
+        labels = {"stt": "STT (0.1% buy & sell)", "exchange_txn": "NSE Transaction Charges", "sebi": "SEBI Turnover Fee",
+                  "stamp_duty": "Stamp Duty (buy side)", "gst": "GST (18%)", "dp": "DP Charges (per sell)", "brokerage": "Brokerage"}
+        chg_rows = [[labels[k], f"{rs(v, 2)}"] for k, v in bd.items() if v > 0 or k == "brokerage"]
+        chg_rows += [
+            ["TOTAL CHARGES PAID", f"{rs(res['total_charges'], 2)}"],
+            ["Total Turnover (Buy + Sell)", f"{rs(res['buy_turnover'] + res['sell_turnover'], 2)}"],
+            ["Charges as % of Profit Before Charges", f"{res['charges_pct_of_gross_profit']:.2f}%"],
+        ]
+        print("\n🧾 TRANSACTION CHARGES (ZERODHA EQUITY DELIVERY / CNC):")
+        print(tabulate(chg_rows, headers=["Component", "Amount"], tablefmt="grid"))
+
+    # Capital-gains tax by financial year
+    if res.get("tax_enabled"):
+        fy_rows = [[r.label, f"{rs(r.st_gains)}", f"{rs(r.st_losses)}", f"{rs(r.lt_gains)}", f"{rs(r.lt_losses)}",
+                    f"{rs(r.bf_losses_used)}", f"{rs(r.exemption_used)}", f"{rs(r.taxable_st)}", f"{rs(r.taxable_lt)}",
+                    f"{rs(r.tax)}", f"{rs(r.carry_forward)}"] for r in res["tax_by_fy"]]
+        print("\n🏛️ CAPITAL-GAINS TAX BY FINANCIAL YEAR (incl. 4% cess; last FY accrued):")
+        print(tabulate(fy_rows, headers=["FY", "ST Gains", "ST Losses", "LT Gains", "LT Losses", "B/F Used", "LTCG Exempt",
+                                         "Taxable ST", "Taxable LT", "Tax", "Loss C/F"], tablefmt="grid"))
+        print(f"   Total tax paid/accrued: {rs(res['total_tax'], 2)} | Tax if open positions sold at last close: "
+              f"+{rs(res['liquidation_tax_estimate'], 2)} (unrealised gain {rs(res['open_unrealised_gain'], 2)})")
+
+    # Yearly summary
+    if "yearly_df" in res and not res["yearly_df"].empty:
+        yr_rows = [[int(r.year), f"{rs(r.equity, 2)}", f"{r.return_pct:+.2f}%", f"{rs(r.charges, 2)}", f"{rs(r.tax, 2)}", int(r.trades)]
+                   for r in res["yearly_df"].itertuples()]
+        print("\n📆 YEARLY PERFORMANCE (calendar year; tax shown in the year it is paid):")
+        print(tabulate(yr_rows, headers=["Year", "Year-End Equity", "Return", "Charges Paid", "Tax Paid", "Trades Closed"], tablefmt="grid"))
+
     # Margin & Capital Allocation Table
     margin_data = [
-        ["Average Capital Invested (Active Margin)", f"₹{res.get('avg_invested_margin', 0.0):,.2f} ({res.get('avg_margin_util_pct', 0.0):.1f}%)"],
-        ["Peak Capital Invested (Max Exposure)", f"₹{res.get('peak_invested_margin', 0.0):,.2f} ({res.get('peak_margin_util_pct', 0.0):.1f}%)"],
-        ["Average Remaining Margin (Cash Cushion)", f"₹{res.get('avg_remaining_margin', 0.0):,.2f}"],
-        ["Minimum Remaining Margin (Lowest Cash)", f"₹{res.get('min_remaining_margin', 0.0):,.2f}"],
-        ["Average Invested Margin per Trade", f"₹{res.get('avg_trade_invested', 0.0):,.2f}"],
-        ["Average Remaining Margin at Trade Entry", f"₹{res.get('avg_trade_remaining_margin', 0.0):,.2f}"],
+        ["Average Capital Invested (Active Margin)", f"{rs(res.get('avg_invested_margin', 0.0), 2)} ({res.get('avg_margin_util_pct', 0.0):.1f}%)"],
+        ["Peak Capital Invested (Max Exposure)", f"{rs(res.get('peak_invested_margin', 0.0), 2)} ({res.get('peak_margin_util_pct', 0.0):.1f}%)"],
+        ["Average Remaining Margin (Cash Cushion)", f"{rs(res.get('avg_remaining_margin', 0.0), 2)}"],
+        ["Minimum Remaining Margin (Lowest Cash)", f"{rs(res.get('min_remaining_margin', 0.0), 2)}"],
+        ["Average Invested Margin per Trade", f"{rs(res.get('avg_trade_invested', 0.0), 2)}"],
+        ["Average Remaining Margin at Trade Entry", f"{rs(res.get('avg_trade_remaining_margin', 0.0), 2)}"],
     ]
     print("\n💰 MARGIN & CAPITAL ALLOCATION PROFILE:")
     print(tabulate(margin_data, headers=["Allocation Metric", "Value"], tablefmt="grid"))
@@ -658,24 +822,24 @@ def print_backtest_report(res: Dict) -> None:
 
     if res["best_trade"]:
         bt = res["best_trade"]
-        print(f"\n🌟 Best Trade:  {bt.symbol:<10} | {bt.pnl_pct:+.2f}% (+₹{bt.pnl:,.2f}) | {bt.entry_date} to {bt.exit_date} ({bt.holding_days}d)")
+        print(f"\n🌟 Best Trade:  {bt.symbol:<10} | {bt.pnl_pct:+.2f}% (+{rs(bt.pnl, 2)}) | {bt.entry_date} to {bt.exit_date} ({bt.holding_days}d)")
     if res["worst_trade"]:
         wt = res["worst_trade"]
-        print(f"⚠️ Worst Trade: {wt.symbol:<10} | {wt.pnl_pct:+.2f}% (₹{wt.pnl:,.2f}) | {wt.entry_date} to {wt.exit_date} ({wt.holding_days}d)")
+        print(f"⚠️ Worst Trade: {wt.symbol:<10} | {wt.pnl_pct:+.2f}% ({rs(wt.pnl, 2)}) | {wt.entry_date} to {wt.exit_date} ({wt.holding_days}d)")
 
     # Monthly breakdown table
     monthly_rows = []
     for dt, row in res["monthly_df"].iterrows():
         m_str = dt.strftime("%B %Y")
-        monthly_rows.append([m_str, f"₹{row['equity']:,.2f}", f"{row['return_pct']:+.2f}%"])
-    print("\n📅 MONTHLY PERFORMANCE (2026):")
+        monthly_rows.append([m_str, f"{rs(row['equity'], 2)}", f"{row['return_pct']:+.2f}%"])
+    print("\n📅 MONTHLY PERFORMANCE:")
     print(tabulate(monthly_rows, headers=["Month", "End Equity", "Monthly Return"], tablefmt="grid"))
 
     # Top 10 Trades
     print("\n🏆 TOP 10 WINNING TRADES:")
     top_trades = sorted(res["closed_trades"], key=lambda t: t.pnl, reverse=True)[:10]
     top_rows = [
-        [t.symbol, t.entry_date, t.exit_date, f"₹{t.entry_price:.1f}", f"₹{t.exit_price:.1f}", t.quantity, f"₹{t.invested:,.1f}", f"₹{t.remaining_margin:,.1f}", f"₹{t.pnl:+,.1f}", f"{t.pnl_pct:+.1f}%", f"+{t.mfe_pct:.1f}%", f"{t.mae_pct:.1f}%", f"{t.holding_days}d"]
+        [t.symbol, t.entry_date, t.exit_date, f"₹{t.entry_price:.1f}", f"₹{t.exit_price:.1f}", t.quantity, f"{rs(t.invested, 1)}", f"{rs(t.remaining_margin, 1)}", f"{rs(t.pnl, 1, sign=True)}", f"{t.pnl_pct:+.1f}%", f"+{t.mfe_pct:.1f}%", f"{t.mae_pct:.1f}%", f"{t.holding_days}d"]
         for t in top_trades
     ]
     print(tabulate(top_rows, headers=["Symbol", "Entry", "Exit", "Buy Px", "Sell Px", "Qty", "Invested (₹)", "Rem Margin (₹)", "P&L (₹)", "P&L (%)", "Peak MFE", "Deep MAE", "Days"], tablefmt="grid"))
@@ -694,6 +858,8 @@ def main() -> None:
     parser.add_argument("--no-stage-2", action="store_true", help="Disable Stage 2 Trend Filter (Price > 50 EMA > 200 SMA)")
     parser.add_argument("--min-price", type=float, default=None, help="Minimum stock price (default: from settings.yaml)")
     parser.add_argument("--max-price", type=float, default=None, help="Maximum stock price (default: from settings.yaml; 0 to disable)")
+    parser.add_argument("--no-charges", action="store_true", help="Exclude Zerodha delivery charges (frictionless)")
+    parser.add_argument("--no-tax", action="store_true", help="Exclude capital-gains tax (pre-tax results)")
     parser.add_argument("--universe", default="data/nifty500.csv", help="Universe CSV or name ('nifty50', 'nifty500', path)")
     args = parser.parse_args()
 
@@ -734,6 +900,8 @@ def main() -> None:
         universe_csv=args.universe,
         start_date=args.start,
         end_date=args.end,
+        charges_cfg=None if args.no_charges else cfg.charges,
+        tax_cfg=None if args.no_tax else cfg.tax,
     )
 
     print(f"Loading cached {args.universe} stock data...")

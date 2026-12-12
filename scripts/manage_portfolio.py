@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.config import load_config
 from src.kite_client import get_kite_client
 from src.portfolio import PortfolioManager
+from src.formatting import inr, rs
 
 
 def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
@@ -73,9 +74,9 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
         print(f"Connection:      🟢 LIVE EXCHANGE CONNECTED")
         print(f"Kite Account:    {sync_res.get('user_id')} ({sync_res.get('user_name')})")
         if sync_res.get("live_cash") is not None:
-            print(f"Zerodha Margin:  ₹{sync_res.get('live_cash'):,.2f} (Total cash in Kite account)")
+            print(f"Zerodha Margin:  {rs(sync_res.get('live_cash'), 2)} (Total cash in Kite account)")
         if sync_res.get("equity_margin") is not None:
-            print(f"Net Demat Margin:₹{sync_res.get('equity_margin'):,.2f}")
+            print(f"Net Demat Margin:{rs(sync_res.get('equity_margin'), 2)}")
         print(f"Order Placement: {order_mode}")
         print(f"Total Demat:     {sync_res.get('holdings_count', 0)} holdings found on Zerodha")
     else:
@@ -84,15 +85,15 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
         print(f"Notice:          Run morning auto_login in nifty-strike-engine to refresh token.")
 
     print("-" * 75)
-    print(f"Strategy Budget: ₹{summary['total_capital']:,.2f} (Max {summary['max_positions']} slots @ ₹{portfolio.position_size:,.0f}/stock)")
-    print(f"Portfolio Value: ₹{summary['total_portfolio_value']:,.2f}")
-    print(f"Total Invested:  ₹{summary['total_invested']:,.2f}")
-    print(f"Strategy Cash:   ₹{summary['cash_balance']:,.2f} (Available for new entries)")
+    print(f"Strategy Budget: {rs(summary['total_capital'], 2)} (Max {summary['max_positions']} slots @ {rs(portfolio.position_size)}/stock)")
+    print(f"Portfolio Value: {rs(summary['total_portfolio_value'], 2)}")
+    print(f"Total Invested:  {rs(summary['total_invested'], 2)}")
+    print(f"Strategy Cash:   {rs(summary['cash_balance'], 2)} (Available for new entries)")
     print(f"Strategy Slots:  {summary['active_count']}/{summary['max_positions']} stocks active ({summary['open_slots']} open slots)")
     if summary.get("day_pnl") is not None:
-        print(f"Day's P&L:       ₹{summary['day_pnl']:+,.2f} ({summary['day_pnl_pct']:+.2f}%)")
-    print(f"Unrealized P&L:  ₹{summary['unrealized_pnl']:+,.2f}")
-    print(f"Realized P&L:    ₹{summary['realized_pnl']:+,.2f}")
+        print(f"Day's P&L:       {rs(summary['day_pnl'], 2, sign=True)} ({summary['day_pnl_pct']:+.2f}%)")
+    print(f"Unrealized P&L:  {rs(summary['unrealized_pnl'], 2, sign=True)}")
+    print(f"Realized P&L:    {rs(summary['realized_pnl'], 2, sign=True)}")
     print("=" * 75)
 
     if not summary["positions"]:
@@ -104,13 +105,13 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
         table_data.append([
             p["symbol"],
             p["entry_date"],
-            f"₹{p['entry_price']:,.2f}",
+            f"{rs(p['entry_price'], 2)}",
             p["quantity"],
-            f"₹{p['invested']:,.2f}",
-            f"₹{p['cmp']:,.2f}",
-            f"₹{p['current_value']:,.2f}",
-            f"₹{p['pnl']:+,.2f} ({p['pnl_pct']:+.2f}%)",
-            f"₹{p['stop_exit_level']:,.2f}" if p["stop_exit_level"] else "N/A",
+            f"{rs(p['invested'], 2)}",
+            f"{rs(p['cmp'], 2)}",
+            f"{rs(p['current_value'], 2)}",
+            f"{rs(p['pnl'], 2, sign=True)} ({p['pnl_pct']:+.2f}%)",
+            f"{rs(p['stop_exit_level'], 2)}" if p["stop_exit_level"] else "N/A",
         ])
 
     headers = ["Symbol", "Entry Date", "Entry Price", "Qty", "Invested", "CMP", "Current Val", "P&L", "Exit Level"]
@@ -127,8 +128,8 @@ def cmd_buy(portfolio: PortfolioManager, symbol: str, price: float, qty: int | N
     )
     if pos:
         print(f"✅ Successfully recorded BUY for {pos.symbol}:")
-        print(f"   Quantity: {pos.quantity} shares @ ₹{pos.entry_price:,.2f} = ₹{pos.invested_amount:,.2f}")
-        print(f"   Remaining Cash: ₹{portfolio.cash_balance:,.2f} | Open Slots: {portfolio.open_slots}/10\n")
+        print(f"   Quantity: {pos.quantity} shares @ {rs(pos.entry_price, 2)} = {rs(pos.invested_amount, 2)}")
+        print(f"   Remaining Cash: {rs(portfolio.cash_balance, 2)} | Open Slots: {portfolio.open_slots}/{portfolio.max_positions}\n")
     else:
         print(f"❌ Failed to add position {symbol}. Check if stock is already held or portfolio is full.\n")
 
@@ -141,11 +142,11 @@ def cmd_sell(portfolio: PortfolioManager, symbol: str, price: float, reason: str
         exit_reason=reason,
     )
     if trade:
-        pnl_str = f"₹{trade.pnl:+,.2f} ({trade.pnl_pct:+.2f}%)"
+        pnl_str = f"{rs(trade.pnl, 2, sign=True)} ({trade.pnl_pct:+.2f}%)"
         print(f"✅ Successfully recorded EXIT for {trade.symbol}:")
-        print(f"   Sold: {trade.quantity} shares @ ₹{trade.exit_price:,.2f}")
+        print(f"   Sold: {trade.quantity} shares @ {rs(trade.exit_price, 2)}")
         print(f"   P&L:  {pnl_str} | Reason: {trade.exit_reason}")
-        print(f"   New Cash Balance: ₹{portfolio.cash_balance:,.2f} | Open Slots: {portfolio.open_slots}/10\n")
+        print(f"   New Cash Balance: {rs(portfolio.cash_balance, 2)} | Open Slots: {portfolio.open_slots}/{portfolio.max_positions}\n")
     else:
         print(f"❌ Stock {symbol} not found in active portfolio.\n")
 
@@ -193,11 +194,11 @@ def cmd_history(portfolio: PortfolioManager) -> None:
             t.symbol,
             t.entry_date,
             t.exit_date,
-            f"₹{t.entry_price:,.2f}",
-            f"₹{t.exit_price:,.2f}",
+            f"{rs(t.entry_price, 2)}",
+            f"{rs(t.exit_price, 2)}",
             t.quantity,
-            f"₹{t.invested_amount:,.2f}",
-            f"₹{t.pnl:+,.2f}",
+            f"{rs(t.invested_amount, 2)}",
+            f"{rs(t.pnl, 2, sign=True)}",
             f"{t.pnl_pct:+.2f}%",
             t.exit_reason,
         ])
@@ -207,7 +208,7 @@ def cmd_history(portfolio: PortfolioManager) -> None:
     print("CLOSED TRADES HISTORY")
     print("=" * 90)
     print(tabulate(table_data, headers=headers, tablefmt="grid"))
-    print(f"\nCumulative Realized P&L: ₹{total_pnl:+,.2f}\n")
+    print(f"\nCumulative Realized P&L: {rs(total_pnl, 2, sign=True)}\n")
 
 
 def cmd_add_funds(amount: float) -> None:
@@ -243,11 +244,11 @@ def cmd_add_funds(amount: float) -> None:
     print("\n" + "=" * 65)
     print("💰 CAPITAL INFUSION / ADD FUNDS SUCCESS")
     print("=" * 65)
-    print(f"Added Amount:           +₹{amount:,.2f}")
-    print(f"Previous Strategy Cap:   ₹{old_cap:,.2f}")
-    print(f"New Strategy Capital:    ₹{new_cap:,.2f}")
-    print(f"New Available Cash:      ₹{pm.cash_balance:,.2f}")
-    print(f"New Total Equity:        ₹{pm.get_total_equity():,.2f}")
+    print(f"Added Amount:           +{rs(amount, 2)}")
+    print(f"Previous Strategy Cap:   {rs(old_cap, 2)}")
+    print(f"New Strategy Capital:    {rs(new_cap, 2)}")
+    print(f"New Available Cash:      {rs(pm.cash_balance, 2)}")
+    print(f"New Total Equity:        {rs(pm.get_total_equity(), 2)}")
     print("=" * 65)
     print("✅ Future breakout orders will now automatically size with the higher equity baseline.\n")
 

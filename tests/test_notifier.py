@@ -180,3 +180,50 @@ def test_notify_portfolio_summary_includes_days_pnl(mock_notifier):
         mock_notifier.notify_portfolio_summary(summary, scan_date="2026-11-30")
         desc = mock_send.call_args.kwargs["description"]
         assert "🔴 -₹1,250 (-0.6%)" in desc
+
+
+def test_footers_use_indian_format_and_never_truncate():
+    """Receipt footers stay inside the 27-char box at lakh and crore sizes without cutting a number."""
+    from src.discord_notifier import INNER_WIDTH, _buy_total_footer, _pnl_footer
+
+    assert _buy_total_footer(54395) == "TOT: Rs 54,395 (CNC)"
+    assert _buy_total_footer(234567.8) == "TOT: Rs 2,34,568 (CNC)"
+    assert _buy_total_footer(12345678) == "TOT: Rs 1,23,45,678"  # (CNC) dropped to fit
+
+    assert _pnl_footer(5.2, 5480.75) == "P&L: +5.2% (Rs +5,480)"
+    assert _pnl_footer(12.3, 123456) == "P&L +12.3% Rs+1,23,456"
+    assert _pnl_footer(-8.4, -1234567) == "P&L -8.4% Rs-12,34,567"
+    assert _pnl_footer(41.0, 123456789) == "P&L: +41.0%"
+
+    for footer in (_buy_total_footer(98765432), _pnl_footer(-99.9, -98765432)):
+        assert len(footer) <= INNER_WIDTH - 2
+        line = _build_receipt_box("T", "H", [], footer).split("\n")
+        assert all(len(l) == RECEIPT_WIDTH for l in line)
+
+
+def test_portfolio_summary_lakh_amounts_in_indian_format(mock_notifier):
+    summary = {
+        "total_portfolio_value": 1166145.65,
+        "total_invested": 1073459.0,
+        "cash_balance": 92686.65,
+        "unrealized_pnl": 146628.33,
+        "realized_pnl": 0.0,
+        "day_pnl": -123456.0,
+        "day_pnl_pct": -1.05,
+        "active_count": 1,
+        "max_positions": 12,
+        "open_slots": 11,
+        "positions": [
+            {"symbol": "PNB", "quantity": 85, "cmp": 150.0, "pnl": 1500.0, "pnl_pct": 21.1, "invested": 11250.0}
+        ],
+    }
+    with patch.object(mock_notifier, "send_embed", return_value=True) as mock_send:
+        mock_notifier.notify_portfolio_summary(summary, scan_date="2026-12-11")
+        desc = mock_send.call_args.kwargs["description"]
+        assert "₹11,66,146" in desc
+        assert "₹1,46,628" in desc
+        assert "-₹1,23,456" in desc
+        assert "1,166,146" not in desc
+        for line in desc.split("\n"):
+            if line.startswith(("┌", "│", "├", "└")):
+                assert len(line) == RECEIPT_WIDTH

@@ -31,3 +31,6 @@ data/cache/
 *.html
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Generated backtest reports
+reports/

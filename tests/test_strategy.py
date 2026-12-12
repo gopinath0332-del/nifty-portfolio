@@ -741,3 +741,23 @@ def test_portfolio_summary_days_pnl():
 
 
 
+
+
+def test_inr_indian_number_format():
+    """Indian lakh/crore digit grouping used in all reports."""
+    from src.formatting import inr
+
+    assert inr(2398494) == "23,98,494"
+    assert inr(12345678.9, 2) == "1,23,45,678.90"
+    assert inr(999) == "999"
+    assert inr(1000) == "1,000"
+    assert inr(100000) == "1,00,000"
+    assert inr(-32330.15, 2) == "-32,330.15"
+    assert inr(42459.6, 0, sign=True) == "+42,460"
+    assert inr(-0.001, 2) == "0.00"
+    assert inr(0, 2, sign=True) == "+0.00"
+
+    from src.formatting import rs
+    assert rs(-52302.4) == "-₹52,302"
+    assert rs(30498.69, 0, sign=True) == "+₹30,499"
+    assert rs(2398494) == "₹23,98,494"

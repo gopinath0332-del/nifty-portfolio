@@ -46,6 +46,30 @@ execution:
   product_type: "CNC" # Cash & Carry delivery
   exchange: "NSE"
 
+charges:
+  # Zerodha equity DELIVERY (CNC) charges, applied in backtests.
+  # Source: https://zerodha.com/charges (verified 2026-12-12). Rates are % of trade value.
+  enabled: true
+  brokerage_pct: 0.0 # Zero brokerage on equity delivery
+  stt_pct: 0.1 # STT 0.1% on buy & sell
+  exchange_txn_pct: 0.00307 # NSE transaction charge 0.00307% on buy & sell
+  sebi_fee_pct: 0.0001 # SEBI turnover fee ₹10 / crore on buy & sell
+  stamp_duty_buy_pct: 0.015 # Stamp duty 0.015% (₹1500 / crore) on buy side only
+  gst_pct: 18.0 # GST 18% on (brokerage + SEBI + transaction charges)
+  dp_charge_per_sell: 15.34 # DP charge ₹15.34 per scrip per sell (₹3.5 CDSL + ₹9.5 Zerodha + GST)
+
+tax:
+  # Indian capital-gains tax on listed equity (STT paid), applied in backtests.
+  # Sec 111A (short-term) / 112A (long-term). Verified 2026-12-12: unchanged in Budget 2026 (FY 2026-27).
+  enabled: true
+  ltcg_holding_months: 12 # Held more than 12 months => LTCG
+  cess_pct: 4.0 # Health & education cess on tax
+  surcharge_pct: 0.0 # Income-dependent surcharge (0 for most individual investors)
+  loss_carry_forward_years: 8 # Capital losses carried forward up to 8 FYs
+  regimes: # Rates by sale date
+    - { effective_from: "2018-04-01", stcg_pct: 15.0, ltcg_pct: 10.0, ltcg_exemption: 100000.0 }
+    - { effective_from: "2024-07-23", stcg_pct: 20.0, ltcg_pct: 12.5, ltcg_exemption: 125000.0 }
+
 files:
   universe_csv: "data/nifty500.csv"
   state_file: "data/portfolio_state.json"

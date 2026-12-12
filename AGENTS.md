@@ -26,8 +26,8 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | :--- | :--- | :--- |
 | Unit tests (offline, ~1s) | `venv/bin/python -m pytest` | No |
 | Single test | `venv/bin/python -m pytest tests/test_strategy.py -k <name>` | No |
-| Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50]` | Yes, unless `data/cache/` is populated |
-| HTML report | `venv/bin/python scripts/generate_html_report.py --start 2026-01-01 --out report.html` | Same as backtest |
+| Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `data/cache/` is populated |
+| HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
 | Populate candle cache | `venv/bin/python scripts/fetch_5yr_data.py --start 2019-01-01` (~8 min, chunked <2000-day requests) | Yes (Kite) |
@@ -43,6 +43,9 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 ```
 config/settings.yaml      # Live strategy/portfolio parameters (source of truth)
 src/config.py             # Dataclass config loader: settings.yaml + .env (+ KITE_ENV_PATH)
+src/charges.py            # Zerodha equity delivery (CNC) charges: delivery_charges(), ChargeBreakdown
+src/formatting.py         # inr()/rs(): Indian lakh/crore number formatting for reports
+src/tax.py                # Capital-gains tax: CapitalGainsTaxBook (STCG/LTCG, set-off, carry-forward, exemption)
 src/kite_client.py        # get_kite_client(): Kite auth shared with nifty-strike-engine
 src/universe.py           # Nifty 500 universe + instrument token mapping
 src/market_data.py        # MarketDataFetcher: rate-limited (3 req/s) candles + CSV cache
@@ -57,7 +60,8 @@ scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks re
 scripts/generate_html_report.py # Chart.js HTML report
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # Populate data/cache from Kite
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_strategy.py, test_notifier.py, test_logger.py
+tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py
+reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
@@ -78,13 +82,15 @@ Execution flow of a scan (`StrategyEngine.run_daily_scan`): (1) evaluate exits o
 - **`scripts/test_*.py` naming trap:** these are slow, network-dependent benchmarks, not unit tests. `pytest.ini` restricts collection to `tests/`. `tests/test_strategy.py::test_all_scripts_syntax` byte-compiles every script, so every new script must at least compile.
 - **No lookahead:** signals are computed on the Day T close and executed at Day T+1 open. Indicators referencing channels use `[1]` (previous bar), e.g. entry is `Close > 50D High[1]`. Preserve this in any new indicator or backtest.
 - **Config defaults ≠ live values:** dataclass defaults in `src/config.py` (e.g. `total_capital=100000`, `partial_tp_enabled=True`, `max_positions=10`) are fallbacks only; `config/settings.yaml` is what runs. Adding a parameter means: dataclass field + loader in `src/config.py` → `config/settings.yaml` with a comment → logic → unit test → `doc/STRATEGY.md` + the spec table below.
+- **Delivery-only, charges included:** the product is CNC (buy & hold delivery, no intraday/F&O). `scripts/backtest.py` and `generate_html_report.py` apply Zerodha delivery charges from `charges:` in `config/settings.yaml` (STT 0.1% both sides, NSE txn, SEBI, 0.015% stamp on buy, 18% GST, ₹15.34 DP per sell; brokerage ₹0). `PortfolioBacktester(charges_cfg=None)` is frictionless — the default for the older `scripts/test_*.py` research benchmarks, so their published numbers exclude charges. Capital-gains tax is modelled via `tax:` in settings.yaml (`PortfolioBacktester(tax_cfg=...)`, default None = pre-tax): STCG/LTCG by sale date (15%/10% above ₹1L before 2024-07-23, 20%/12.5% above ₹1.25L after), 4% cess, Sec 70/74 set-off, 8-year loss carry-forward; STT not deductible, other charges are. Each FY's tax is paid from cash on the first trading day of the next April; the final FY is accrued. Avg hold ~47 days means virtually all gains are STCG.
+- **Path sensitivity:** with cash ~100% deployed, a few rupees of difference changes which candidates fill and every later trade. Single-run ending equity varies ±15–20% under ₹1-level perturbations. Before claiming a variant beats the baseline, compare ensembles (perturb e.g. `dp_charge_per_sell` ±₹0.5), not single runs.
 - **Strategy cash isolation:** sizing uses the strategy budget, never Zerodha account cash. `Cash = max(0, total_capital + realized P&L − invested)`. `kite.margins()` is diagnostic only.
 - **Exchange sync:** `PortfolioManager.sync_with_exchange(kite)` reconciles local state with Demat holdings/positions (also when holdings are empty), fills missing `industry` from `data/nifty500.csv`, records partial trims.
 - **Cache freshness:** `MarketDataFetcher.fetch_daily_candles` incrementally fetches missing bars rather than trusting a stale CSV.
-- **Discord layout:** monospace receipt boxes must stay ≤ 27 characters wide (mobile). `tests/test_notifier.py` guards this.
+- **Discord layout:** monospace receipt boxes must stay ≤ 27 characters wide (mobile); box lines hold 23 chars and are truncated beyond that. Amount footers go through `_buy_total_footer()` / `_pnl_footer()`, which shorten the text instead of cutting a number. `tests/test_notifier.py` guards this.
 - **Logging:** use `src/logger.py`; never write to `logs/` from systemd (service uses the journal). `setup_logger()` must keep falling back to console on `OSError`.
 - **Shell scripts** (`*.sh`) must stay POSIX `sh`-compatible (Pi runs `dash`): no bash-only syntax.
-- **Style:** type hints, `from __future__ import annotations`, module docstring header (`"""\nsrc/x.py\n===\n..."""`), dataclasses for records, `tabulate` for terminal tables, INR formatting `₹1,23,456.78`.
+- **Style:** type hints, `from __future__ import annotations`, module docstring header (`"""\nsrc/x.py\n===\n..."""`), dataclasses for records, `tabulate` for terminal tables, **Indian number format everywhere** (reports, Discord alerts, `manage_portfolio.py` CLI) (`₹23,98,494`, never US `₹2,398,494`): use `rs(value, decimals, sign)` / `inr(...)` from `src/formatting.py` instead of Python's `:,` format spec, and `locale: 'en-IN'` in Chart.js options.
 
 ---
 
@@ -163,7 +169,11 @@ The system runs an optimized **Turtle System 2** trend-following model with stri
 
 ## 📊 Current baseline performance
 
-**Long run (production config, ₹2,00,000, 12 slots, 2020-01-01 → 2026-12-11, run 2026-12-12):** ending ₹23,98,494 (+1099.25%), CAGR +43.72%, max DD −28.29%, Sharpe 1.51, Sortino 1.96, PF 2.91, 473 trades (45.9% WR), every calendar year positive (2022 weakest at +15.30%). Survivorship caveat: the universe is *today's* Nifty 500 list.
+**Long run (production config, ₹2,00,000, 12 slots, 2020-01-01 → 2026-12-11, run 2026-12-12):**
+- **After charges AND capital-gains tax (most realistic):** ending ₹11,66,146 (+483.07%), CAGR +29.36%, max DD −29.97%, Sharpe 0.98, 470 trades, tax ₹1,88,120 (all STCG — no trade held > 12 months) + ~₹30,499 more if open positions were sold. 7-run ensemble: median ₹11.66L, range ₹10.1L–₹17.0L (CAGR 26.6–36.7%).
+- **With Zerodha delivery charges (realistic):** ending ₹18,19,197 (+809.60%), CAGR +38.04%, max DD −26.18%, Sharpe 1.28, PF 2.64, 476 trades (39.3% WR), charges ₹64,024 (3.8% of pre-charge profit). 7-run perturbation ensemble: median ₹16,98,499, range ₹14.6L–₹18.4L (CAGR 33.7–38.3%).
+- **Frictionless:** ending ₹23,98,494 (+1099.25%), CAGR +43.72%, max DD −28.29%; ensemble range ₹17.2L–₹28.6L.
+- Every calendar year positive in both. Survivorship caveat: the universe is *today's* Nifty 500 list.
 
 Production config backtested over 4 horizons (₹1,00,000 start, 10 slots, data to 2026-11-09; full tables, MAE/MFE analysis and margin stats in the research log):
 

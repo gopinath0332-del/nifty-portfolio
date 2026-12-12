@@ -118,3 +118,41 @@ Active positions are evaluated daily in **strict priority order** (the first mat
 | `filters.min_stock_price` | `100.0` | Minimum stock price ₹100 |
 | `filters.min_20d_avg_volume` | `50000` | Minimum 20-day avg volume 50,000 |
 | `market_regime.enabled` | `true` | Require `NIFTY 500 >= 50 EMA` for new buys |
+
+---
+
+## 6. Transaction Charges (Equity Delivery / CNC)
+
+The engine trades **delivery only** (`execution.product_type: "CNC"`, buy & hold, no intraday or F&O). Backtests deduct Zerodha's equity delivery charges on every fill (`charges:` in `config/settings.yaml`, computed by `src/charges.py`, source zerodha.com/charges, verified 2026-12-12):
+
+| Charge | Buy | Sell |
+| :--- | :--- | :--- |
+| Brokerage | ₹0 | ₹0 |
+| STT | 0.1% | 0.1% |
+| NSE transaction charge | 0.00307% | 0.00307% |
+| SEBI turnover fee | ₹10 / crore | ₹10 / crore |
+| Stamp duty | 0.015% | — |
+| GST | 18% on (brokerage + txn + SEBI) | 18% on (brokerage + txn + SEBI) |
+| DP charge | — | ₹15.34 per scrip per sell (incl. GST) |
+
+* **Sizing:** quantity is capped so `qty × price × (1 + buy-cost rate)` fits in available cash.
+* **Trade P&L** is net of the trade's buy, partial-sell and final-sell charges (`SimTrade.gross_pnl` keeps the pre-charge figure).
+* **Not modelled:** capital-gains tax (STCG / LTCG), demat AMC, slippage.
+
+---
+
+## 7. Capital-Gains Tax
+
+Backtests apply Indian capital-gains tax on listed equity (STT paid) via `tax:` in `config/settings.yaml` and `src/tax.py`:
+
+| Sale date | Short-term (held ≤ 12 months, Sec 111A) | Long-term (held > 12 months, Sec 112A) |
+| :--- | :--- | :--- |
+| Before 2024-07-23 | 15% | 10% above ₹1,00,000 per FY |
+| From 2024-07-23 (unchanged in Budget 2026) | 20% | 12.5% above ₹1,25,000 per FY |
+
+* 4% health & education cess on the tax; surcharge configurable (default 0).
+* Set-off within a financial year (Apr–Mar): ST losses offset ST then LT gains; LT losses offset LT gains only; unabsorbed losses carried forward 8 years.
+* Taxable gain = sale value − cost − charges except STT (STT is not deductible).
+* Each FY's tax is paid from portfolio cash on the first trading day of the following April; the current FY's tax is accrued at the end of a run, and the extra tax if open positions were sold at the last close is reported separately.
+* Because exits typically happen within ~1–3 months, virtually all gains are short-term (20%).
+* Not modelled: slab income, basic-exemption limit / 87A rebate, surcharge tiers, advance-tax interest.
