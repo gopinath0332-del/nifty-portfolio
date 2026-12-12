@@ -69,7 +69,7 @@ where $\text{RVOL} = \frac{\text{Volume}}{\text{20-Day Avg Volume}}$ (defaults t
 
 ## 4. Exit Conditions
 
-Active positions are evaluated daily in **strict priority order** (the first matching condition triggers):
+Active positions are evaluated daily in **strict priority order** (the first matching condition triggers). The full-exit chain lives in one function, `src/indicators.py::exit_reason()`, called by both the live scan and `scripts/backtest.py`, so a rule change is made once:
 
 ### Full Exits (Sell 100% of Position & Free Slot)
 1. **Hard Stop Loss** (`max_loss_stop_pct: 8.0`)

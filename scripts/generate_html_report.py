@@ -54,6 +54,7 @@ def generate_html_report(
         use_stage_2=getattr(cfg.filters, "stage_2_trend_enabled", True),
         min_stock_price=getattr(cfg.filters, "min_stock_price", 100.0),
         max_stock_price=getattr(cfg.filters, "max_stock_price", None),
+        min_avg_volume=cfg.filters.min_20d_avg_volume,
         exit_on_stage2_break=getattr(cfg.strategy, "exit_on_stage2_break", True),
         profit_lock_threshold_pct=getattr(cfg.strategy, "profit_lock_threshold_pct", 25.0),
         profit_lock_ema_len=getattr(cfg.strategy, "profit_lock_ema_len", 20),

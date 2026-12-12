@@ -49,7 +49,7 @@ src/tax.py                # Capital-gains tax: CapitalGainsTaxBook (STCG/LTCG, s
 src/kite_client.py        # get_kite_client(): Kite auth shared with nifty-strike-engine
 src/universe.py           # Nifty 500 universe + instrument token mapping
 src/market_data.py        # MarketDataFetcher: rate-limited (3 req/s) candles + CSV cache
-src/indicators.py         # compute_indicators(), evaluate_breakout_and_exit() (vectorised)
+src/indicators.py         # compute_indicators(), evaluate_breakout_and_exit() (vectorised), exit_reason() (exit rules shared by live scan + backtest)
 src/strategy.py           # StrategyEngine.run_daily_scan(): exits → regime → entries → ranking
 src/portfolio.py          # PortfolioManager: state JSON, risk sizing, sector caps, exchange sync
 src/discord_notifier.py   # 27-char mobile "receipt" Discord messages

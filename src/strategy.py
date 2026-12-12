@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from src.config import AppConfig
-from src.indicators import compute_indicators, evaluate_breakout_and_exit
+from src.indicators import compute_indicators, evaluate_breakout_and_exit, exit_reason
 from src.market_data import MarketDataFetcher
 from src.portfolio import PortfolioManager
 from src.universe import StockInfo
@@ -147,30 +147,12 @@ class StrategyEngine:
                 enable_52w_filter=False,
             )
 
-            # Exit Evaluation (Full Exits + 50% Partial Profit-Taking at +30%):
-            # 1. Hard Stop Loss (-8.0%)
-            # 2. Tenure Loss Cut (held >= 20d & unrealized loss < 0)
-            # 3. Profit Lock: If gain >= +25% and Close < 20 EMA (exhaustion)
-            # 4. Stage 2 Breakdown: Close < 50 EMA
-            # 5. Fallback: Channel Exit (Close < exit_len-Day Low[1])
-            # 6. Partial Profit-Take: If gain >= +30% and not yet trimmed, sell 50%
+            # Full exits use the rule chain shared with the backtest; partial profit-take only if none fires.
             close = eval_res["close"]
             live_prices[sym] = close
-            ema_20 = eval_res.get("ema_20", 0.0)
-            ema_50 = eval_res.get("ema_50", 0.0)
             low_20_prev = eval_res.get("low_20_prev", 0.0)
-            is_channel_exit = eval_res.get("is_channel_exit", False)
-            max_loss_pct = self.config.strategy.max_loss_stop_pct
-            hard_stop_price = pos.entry_price * (1.0 - max_loss_pct / 100.0) if max_loss_pct > 0 else 0.0
-            is_hard_stop = close <= hard_stop_price if hard_stop_price > 0 else False
-
             unrealized_pnl_pct = ((close - pos.entry_price) / pos.entry_price) * 100.0
-            profit_thresh = getattr(self.config.strategy, "profit_lock_threshold_pct", 25.0)
-            exit_stage2 = getattr(self.config.strategy, "exit_on_stage2_break", True)
-            max_loss_days = getattr(self.config.strategy, "max_loss_holding_days", 20)
-            partial_tp_enabled = getattr(self.config.strategy, "partial_tp_enabled", True)
-            partial_tp_thresh = getattr(self.config.strategy, "partial_tp_threshold_pct", 30.0)
-            partial_tp_frac = getattr(self.config.strategy, "partial_tp_fraction", 0.5)
+            strat = self.config.strategy
 
             # Calculate trading days held
             entry_dt_str = pos.entry_date
@@ -188,38 +170,36 @@ class StrategyEngine:
                 except Exception:
                     pass
 
-            exit_triggered = False
+            reason = exit_reason(
+                close,
+                pos.entry_price,
+                eval_res.get("ema_20", 0.0),
+                eval_res.get("ema_50", 0.0),
+                low_20_prev,
+                trading_days_held,
+                max_loss_pct=strat.max_loss_stop_pct,
+                max_loss_days=strat.max_loss_holding_days,
+                profit_lock_pct=strat.profit_lock_threshold_pct,
+                exit_on_stage2=strat.exit_on_stage2_break,
+                exit_len=strat.exit_len,
+            )
+            exit_triggered = reason is not None
             is_partial_exit = False
             exit_qty = pos.quantity
-            reason = ""
 
-            if is_hard_stop:
-                exit_triggered = True
-                reason = f"Hard Stop Loss Hit (-{max_loss_pct:.0f}%)"
-            elif max_loss_days > 0 and trading_days_held >= max_loss_days and unrealized_pnl_pct < 0:
-                exit_triggered = True
-                reason = f"Tenure Loss Cut ({trading_days_held}d held, P&L {unrealized_pnl_pct:.1f}%)"
-            elif profit_thresh > 0 and unrealized_pnl_pct >= profit_thresh and ema_20 > 0 and close < ema_20:
-                exit_triggered = True
-                reason = f"Profit Lock (+{unrealized_pnl_pct:.1f}% & Trend Weakened Below 20 EMA)"
-            elif exit_stage2 and ema_50 > 0 and close < ema_50:
-                exit_triggered = True
-                reason = "Stage 2 Trend Breakdown (Close < 50 EMA)"
-            elif is_channel_exit:
-                exit_triggered = True
-                reason = f"{self.config.strategy.exit_len}-Day Low Channel Breakdown"
-            elif (
-                partial_tp_enabled
-                and not getattr(pos, "partial_taken", False)
+            if (
+                not exit_triggered
+                and strat.partial_tp_enabled
+                and not pos.partial_taken
                 and pos.quantity >= 2
-                and unrealized_pnl_pct >= partial_tp_thresh
+                and unrealized_pnl_pct >= strat.partial_tp_threshold_pct
             ):
-                trim_qty = int(pos.quantity * partial_tp_frac)
+                trim_qty = int(pos.quantity * strat.partial_tp_fraction)
                 if 0 < trim_qty < pos.quantity:
                     exit_triggered = True
                     is_partial_exit = True
                     exit_qty = trim_qty
-                    reason = f"Partial Profit-Take ({int(partial_tp_frac * 100)}% @ +{unrealized_pnl_pct:.1f}%)"
+                    reason = f"Partial Profit-Take ({int(strat.partial_tp_fraction * 100)}% @ +{unrealized_pnl_pct:.1f}%)"
 
             if exit_triggered:
                 pnl = round((close - pos.entry_price) * exit_qty, 2)

@@ -36,7 +36,7 @@ from src.charges import ChargeBreakdown, buy_cost_multiplier, delivery_charges
 from src.config import ChargesConfig, TaxConfig, load_config
 from src.formatting import inr, rs
 from src.tax import CapitalGainsTaxBook, fy_label, fy_of, is_long_term
-from src.indicators import compute_indicators
+from src.indicators import compute_indicators, exit_reason
 
 
 @dataclass
@@ -82,6 +82,7 @@ class PortfolioBacktester:
         use_stage_2: bool = True,
         min_stock_price: float = 100.0,
         max_stock_price: Optional[float] = None,
+        min_avg_volume: float = 50000,
         start_date: str = "2026-01-01",
         end_date: Optional[str] = None,
         exit_on_stage2_break: bool = True,
@@ -116,6 +117,7 @@ class PortfolioBacktester:
         self.max_position_size_pct = max_position_size_pct
         self.use_stage_2 = use_stage_2
         self.min_stock_price = min_stock_price
+        self.min_avg_volume = min_avg_volume
         self.max_stock_price = max_stock_price if (max_stock_price is not None and max_stock_price > 0) else None
         self.exit_on_stage2_break = exit_on_stage2_break
         self.profit_lock_threshold_pct = profit_lock_threshold_pct
@@ -456,27 +458,23 @@ class PortfolioBacktester:
                 if sym in positions:
                     entry_px = positions[sym]["entry_price"]
                     unrealized_pnl_pct = ((close - entry_px) / entry_px) * 100.0
-                    ema_20 = float(row.get("ema_20", 0))
-                    ema_50 = float(row.get("ema_50", 0))
-
-                    # Two-Tier Exit Logic:
-                    # 1. Hard Stop (-8%)
-                    # 2. Tenure Loss Cut (held >= 20 trading days & unrealized loss < 0)
-                    # 3. Profit Lock: Gain >= +25% and Close < 20 EMA
-                    # 4. Stage 2 Breakdown: Close < 50 EMA
-                    # 5. Fallback: 20-Day Low
                     trading_days_held = current_idx - positions[sym].get("entry_trading_idx", current_idx)
+                    reason = exit_reason(
+                        close,
+                        entry_px,
+                        float(row.get("ema_20", 0)),
+                        float(row.get("ema_50", 0)),
+                        low_20_prev,
+                        trading_days_held,
+                        max_loss_pct=self.max_loss_pct,
+                        max_loss_days=self.max_loss_holding_days,
+                        profit_lock_pct=self.profit_lock_threshold_pct,
+                        exit_on_stage2=self.exit_on_stage2_break,
+                        exit_len=self.exit_len,
+                    )
 
-                    if self.max_loss_pct > 0 and close <= entry_px * (1.0 - self.max_loss_pct / 100.0):
-                        pending_exits[sym] = f"Hard Stop (-{self.max_loss_pct:.0f}%)"
-                    elif self.max_loss_holding_days > 0 and trading_days_held >= self.max_loss_holding_days and unrealized_pnl_pct < 0:
-                        pending_exits[sym] = f"Tenure Loss Cut ({trading_days_held}d held, P&L {unrealized_pnl_pct:.1f}%)"
-                    elif self.profit_lock_threshold_pct > 0 and unrealized_pnl_pct >= self.profit_lock_threshold_pct and ema_20 > 0 and close < ema_20:
-                        pending_exits[sym] = f"Profit Lock (+{unrealized_pnl_pct:.1f}% & Close < {self.profit_lock_ema_len} EMA)"
-                    elif self.exit_on_stage2_break and ema_50 > 0 and close < ema_50:
-                        pending_exits[sym] = "Stage 2 Breakdown (Close < 50 EMA)"
-                    elif close < low_20_prev:
-                        pending_exits[sym] = f"{self.exit_len}-Day Low Breakdown"
+                    if reason:
+                        pending_exits[sym] = reason
                     elif (
                         self.partial_tp_enabled
                         and not positions[sym].get("partial_taken", False)
@@ -490,7 +488,7 @@ class PortfolioBacktester:
                     is_breakout = close > high_20_prev
                     passes_52w = dist_52w >= -self.within_52w_pct
                     passes_max_px = True if self.max_stock_price is None else (close <= self.max_stock_price)
-                    is_liquid = close >= self.min_stock_price and passes_max_px and float(row.get("vol_sma_20", 0)) >= 50000
+                    is_liquid = close >= self.min_stock_price and passes_max_px and float(row.get("vol_sma_20", 0)) >= self.min_avg_volume
                     passes_stage2 = is_stage_2 if self.use_stage_2 else True
 
                     if is_breakout and passes_52w and is_liquid and passes_stage2 and high_20_prev > 0:
@@ -890,6 +888,7 @@ def main() -> None:
         use_stage_2=use_stage_2,
         min_stock_price=min_stock_price,
         max_stock_price=max_stock_price,
+        min_avg_volume=cfg.filters.min_20d_avg_volume,
         exit_on_stage2_break=getattr(cfg.strategy, "exit_on_stage2_break", True),
         profit_lock_threshold_pct=getattr(cfg.strategy, "profit_lock_threshold_pct", 25.0),
         profit_lock_ema_len=getattr(cfg.strategy, "profit_lock_ema_len", 20),

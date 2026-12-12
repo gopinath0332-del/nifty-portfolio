@@ -799,3 +799,24 @@ def test_full_exit_frees_sector_slot_and_is_not_rebought(tmp_path):
     assert [(e.symbol, e.is_partial) for e in res.exits] == [("LOSER", False)]
     assert [c.symbol for c in res.recommended_entries] == ["NEWIT"]
     assert all(c.symbol != "LOSER" for c in res.runner_ups)
+
+
+@pytest.mark.parametrize(
+    "close, ema_20, ema_50, low_prev, days, expected",
+    [
+        (91.0, 95.0, 95.0, 90.0, 1, "Hard Stop"),            # -9% <= -8% stop beats everything
+        (99.0, 95.0, 95.0, 90.0, 20, "Tenure Loss Cut"),     # held 20 days at a loss
+        (130.0, 135.0, 120.0, 110.0, 5, "Profit Lock"),      # +30% and below 20 EMA
+        (110.0, 105.0, 115.0, 100.0, 5, "Stage 2 Breakdown"),  # below 50 EMA
+        (110.0, 105.0, 100.0, 112.0, 5, "20-Day Low"),       # below prior 20-day low
+        (110.0, 105.0, 100.0, 100.0, 5, None),               # healthy trend: hold
+    ],
+)
+def test_exit_reason_rule_order(close, ema_20, ema_50, low_prev, days, expected):
+    from src.indicators import exit_reason
+
+    reason = exit_reason(
+        close, 100.0, ema_20, ema_50, low_prev, days,
+        max_loss_pct=8.0, max_loss_days=20, profit_lock_pct=25.0, exit_on_stage2=True, exit_len=20,
+    )
+    assert reason == expected if expected is None else reason.startswith(expected)

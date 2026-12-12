@@ -7,6 +7,8 @@ Vectorized indicator calculations for 20-day Donchian High/Low,
 
 from __future__ import annotations
 
+from typing import Optional
+
 import numpy as np
 import pandas as pd
 
@@ -166,3 +168,36 @@ def evaluate_breakout_and_exit(
         "composite_score": composite_score,
     }
 
+
+
+def exit_reason(
+    close: float,
+    entry_price: float,
+    ema_20: float,
+    ema_50: float,
+    low_prev: float,
+    days_held: int,
+    *,
+    max_loss_pct: float,
+    max_loss_days: int,
+    profit_lock_pct: float,
+    exit_on_stage2: bool,
+    exit_len: int,
+) -> Optional[str]:
+    """
+    Full-exit rule chain shared by the live scan and the backtest (first match wins):
+    hard stop -> tenure loss cut -> profit lock (< 20 EMA) -> Stage 2 break (< 50 EMA) -> channel low.
+    Returns the exit reason, or None to keep holding (partial profit-take is decided by the caller).
+    """
+    pnl_pct = (close - entry_price) / entry_price * 100.0
+    if max_loss_pct > 0 and close <= entry_price * (1.0 - max_loss_pct / 100.0):
+        return f"Hard Stop (-{max_loss_pct:.0f}%)"
+    if max_loss_days > 0 and days_held >= max_loss_days and pnl_pct < 0:
+        return f"Tenure Loss Cut ({days_held}d held, P&L {pnl_pct:.1f}%)"
+    if profit_lock_pct > 0 and pnl_pct >= profit_lock_pct and ema_20 > 0 and close < ema_20:
+        return f"Profit Lock (+{pnl_pct:.1f}% & Close < 20 EMA)"
+    if exit_on_stage2 and ema_50 > 0 and close < ema_50:
+        return "Stage 2 Breakdown (Close < 50 EMA)"
+    if close < low_prev:
+        return f"{exit_len}-Day Low Breakdown"
+    return None
