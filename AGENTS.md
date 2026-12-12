@@ -69,7 +69,6 @@ doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
 doc/research/RESEARCH_LOG.md # Every benchmark study, full tables
 doc/IMPROVEMENTS.md       # Backlog of research ideas
 pine/stock-donchain.pine  # Original TradingView script (historical; strategy has since evolved)
-scratch/                  # Throwaway experiments, not part of the product
 ```
 
 Execution flow of a scan (`StrategyEngine.run_daily_scan`): (1) evaluate exits on open positions → (2) Nifty 500 ≥ 50 EMA regime gate → (3) scan universe for entries → (4) rank by `breakout% × RVOL`, enforce slots/sector caps, size sequentially against projected cash.
@@ -102,6 +101,8 @@ Execution flow of a scan (`StrategyEngine.run_daily_scan`): (1) evaluate exits o
 4. Append the full write-up to `doc/research/RESEARCH_LOG.md`, add a one-line verdict to the table below, and list the script in the repo map if it is notable.
 
 ### Research verdicts (details in the research log)
+
+Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover with `git log --diff-filter=D -- scripts/`); scripts for Alternative/Adopted/unrecorded ideas remain in `scripts/test_*.py`.
 
 | Idea tested | Verdict |
 | :--- | :--- |
