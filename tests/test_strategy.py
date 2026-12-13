@@ -792,3 +792,22 @@ def test_exit_reason_rule_order(close, ema_20, ema_50, low_prev, days, expected)
         max_loss_pct=8.0, max_loss_days=20, profit_lock_pct=25.0, exit_on_stage2=True, exit_len=20,
     )
     assert reason == expected if expected is None else reason.startswith(expected)
+
+
+def test_turtle_classic_pyramids_and_exits():
+    """Classic Turtle S2 sim: 55-day breakout entry, cash-capped 0.5N adds, exit on the 2N stop / 20-day low."""
+    from scripts.test_turtle_classic import add_turtle_columns, run_turtle
+
+    n = 120
+    dates = pd.bdate_range(start="2026-01-01", periods=n)
+    closes = np.full(n, 100.0)
+    closes[60:90] = 102.0 + np.arange(30) * 2.0  # 55-day breakout, then a steady rally
+    closes[90:] = 120.0  # collapse -> below the 2N stop and the 20-day low
+    df = pd.DataFrame({"date": dates, "dt": dates.tz_localize(None), "open": closes, "high": closes + 1.0,
+                       "low": closes - 1.0, "close": closes, "volume": np.full(n, 100000)})
+    res = run_turtle({"T": add_turtle_columns(df)}, {"T": "X"}, system=2, capital=200000.0,
+                     start="2026-01-01", end=str(dates[-1].date()))
+    assert res["total_trades"] == 1
+    # unit = 1% x 2,00,000 / N(~2.05) ~ 975 shares (~₹1L), so cash, not the 4-unit limit, stops the adds
+    assert 200000.0 < res["ending_equity"] < 260000.0
+    assert res["avg_margin_util_pct"] <= 100.0  # never buys on credit

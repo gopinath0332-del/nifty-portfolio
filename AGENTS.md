@@ -120,6 +120,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | RSI-on-EMA gap-up, 200 EMA + RSI(30) | Rejected |
 | Min price ₹1,000 (`test_min_price_1000.py`) | Results not recorded — rerun before citing; production keeps ₹100 |
 | Inna Rosputnia concepts, equity-curve throttles | Rejected — none beat baseline on all horizons |
+| Classic Turtle S1 (20/10) & S2 (55/20), 1%/N units, 2N stop, 0.5N adds (`test_turtle_classic.py`) | Rejected — production wins 4/4 horizons; Turtle 5Y ₹6.84L (S1) / ₹4.76L (S2) vs ₹8.65L, DD −37% to −58% |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

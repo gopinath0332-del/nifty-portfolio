@@ -986,3 +986,31 @@ Production config, ₹2,00,000, 2020-01-01 → 2026-12-11. Tax paid from portfol
 7-run perturbation ensemble (DP ₹15.00–15.75) after charges & tax: median ₹11,66,146, range ₹10,05,804–₹17,03,074, CAGR 26.6%–36.7%.
 
 **Takeaways:** (1) **every gain was short-term** — no trade lasted > 12 months, so the 12.5% LTCG rate and ₹1.25L exemption never applied; tax at 15–20% of every net gain, paid annually, is the single largest drag (≈ −9 CAGR points vs −6 for charges + path); (2) realistic expectation on this survivorship-biased universe is ~27–37% CAGR after all costs; (3) ideas that lengthen holding periods past 12 months for the biggest winners would cut tax materially — worth a dedicated study.
+
+---
+
+### 🔬 CLASSIC TURTLE TRADING (SYSTEM 1 & 2) vs. PRODUCTION (run 2026-12-13)
+
+Script: `scripts/test_turtle_classic.py` (standalone simulator; production backtester untouched). Rules from the original 1983 Turtle rules — the Groww article (groww.in/blog/turtle-trading) omits the numbers:
+- N = 20-day ATR (Wilder); Unit = floor(1% of equity / N) shares; stop 2N below the latest fill (raised on every add); +1 unit per 0.5N advance, max 4 units/stock, 6 units/sector, 12 units total.
+- S1: Close > 20D high, skip if the previous S1 breakout in that stock was a (hypothetical) winner unless it is also a 55D breakout; exit Close < 10D low. S2: Close > 55D high; exit Close < 20D low.
+- Forced adaptations for CNC: long only, no leverage (cash caps every buy). Same universe/filters as production (Nifty 500, ≥ ₹100, 20D vol ≥ 50,000), T close → T+1 open fills, no regime/Stage-2/52W filters.
+
+₹2,00,000, Zerodha charges on, pre-tax, end 2026-12-11; median of a 3-run ensemble (DP ±₹0.5). CAGR/PF/WR from the middle run.
+
+| Horizon | Variant | Median end | Ensemble range | Max DD | PF | WR | Trades | Avg hold |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026 YTD | **Production** | **₹3,06,132** | ₹3,06,112–₹3,06,136 | −9.0% | 2.92 | 41.7% | 48 | 47d |
+| 2026 YTD | Turtle S1 (20/10) | ₹1,57,503 | ₹1,57,495–₹1,75,803 | −31.6% | 0.32 | 14.5% | 62 | 23d |
+| 2026 YTD | Turtle S2 (55/20) | ₹1,54,756 | ₹1,42,914–₹1,80,002 | −30.8% | 0.25 | 11.1% | 54 | 30d |
+| Last 12M | **Production** | **₹3,45,083** | ₹3,45,060–₹3,45,136 | −11.5% | 3.67 | 37.5% | 56 | 44d |
+| Last 12M | Turtle S1 | ₹2,37,643 | ₹2,00,107–₹2,84,503 | −31.7% | 0.92 | 25.0% | 52 | 31d |
+| Last 12M | Turtle S2 | ₹1,94,140 | ₹1,65,737–₹2,43,844 | −37.7% | 0.47 | 14.0% | 43 | 35d |
+| Last 2Y | **Production** | **₹3,74,971** | ₹3,74,940–₹3,80,151 | −12.0% | 2.53 | 36.8% | 125 | 44d |
+| Last 2Y | Turtle S1 | ₹1,53,550 | ₹1,33,002–₹2,33,659 | −32.3% | 1.06 | 17.0% | 112 | 29d |
+| Last 2Y | Turtle S2 | ₹1,61,172 | ₹1,31,466–₹1,87,256 | −33.8% | 0.54 | 18.5% | 81 | 44d |
+| Last 5Y | **Production** | **₹8,65,296** | ₹8,54,164–₹9,15,867 | −29.4% | 2.59 | 36.5% | 337 | 45d |
+| Last 5Y | Turtle S1 | ₹6,83,685 | ₹1,31,024–₹8,32,988 | −58.1% | 1.67 | 22.0% | 232 | 32d |
+| Last 5Y | Turtle S2 | ₹4,75,513 | ₹2,99,305–₹5,34,971 | −36.6% | 1.49 | 23.4% | 145 | 52d |
+
+**Verdict: Rejected** — production beats both Turtle systems on all 4 horizons, with roughly ⅓ of the drawdown; Turtle loses money on 2026 YTD and the last 2Y. Why: (1) **unit size explodes in cash equities** — a stock's daily ATR is ~2–3% of price, so a 1%-risk unit is ~30–50% of equity; cash is ~99% deployed in 2–3 stocks, so it is a concentrated, path-dependent bet (5Y S1 ensemble spans ₹1.31L–₹8.33L from ±₹0.5 DP noise); (2) with no trend/52W/regime filters, most breakouts fail (WR 11–25%); (3) the original edge relied on shorting and leverage across ~20 uncorrelated futures markets, neither of which exists in CNC. Production's Stage-2 + 52W + regime filters, 12 slots and 15% cap are what make breakout trading work on Nifty 500 stocks.
