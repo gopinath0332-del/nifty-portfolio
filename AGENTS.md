@@ -66,6 +66,7 @@ data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
 doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
+doc/DONCHIAN_TURTLE_RULES.md # Portable classic Turtle/Donchian spec for commodity futures (gold); rejected for equities here
 doc/research/RESEARCH_LOG.md # Every benchmark study, full tables
 doc/IMPROVEMENTS.md       # Backlog of research ideas
 pine/stock-donchain.pine  # Original TradingView script (historical; strategy has since evolved)
