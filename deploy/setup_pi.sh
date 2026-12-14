@@ -61,7 +61,7 @@ chmod +x "${APP_DIR}/logs.sh" "${APP_DIR}/status.sh" "${APP_DIR}/restart.sh" "${
 
 echo "============================================================"
 echo "✅ Setup Complete!"
-echo "• The scanner will automatically run Mon-Fri at 15:45 IST."
+echo "• The scanner will automatically run Mon-Fri at 16:05 IST."
 echo "• To trigger an immediate test scan:"
 echo "    ${APP_DIR}/venv/bin/python ${APP_DIR}/scripts/run_daily_scan.py"
 echo "• To view execution logs or follow live:"

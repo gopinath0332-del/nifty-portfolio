@@ -69,7 +69,7 @@ class MarketRegimeConfig:
 
 @dataclass
 class ExecutionConfig:
-    schedule_time: str = "15:45"
+    schedule_time: str = "16:05"
     timezone: str = "Asia/Kolkata"
     product_type: str = "CNC"
     exchange: str = "NSE"
@@ -247,7 +247,7 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
             ema_len=int(regime_data.get("ema_len", 50)),
         ),
         execution=ExecutionConfig(
-            schedule_time=str(exec_data.get("schedule_time", "15:45")),
+            schedule_time=str(exec_data.get("schedule_time", "16:05")),
             timezone=str(exec_data.get("timezone", "Asia/Kolkata")),
             product_type=str(exec_data.get("product_type", "CNC")),
             exchange=str(exec_data.get("exchange", "NSE")),

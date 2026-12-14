@@ -1,9 +1,9 @@
 [Unit]
-Description=Timer for Nifty 500 Donchian Daily Scanner (Mon-Fri 15:45 IST)
+Description=Timer for Nifty 500 Donchian Daily Scanner (Mon-Fri 16:05 IST)
 
 [Timer]
-# Runs at 15:45 IST Monday through Friday
-OnCalendar=Mon..Fri 15:45:00
+# Runs at 16:05 IST Monday through Friday (after NSE publishes official closing prices)
+OnCalendar=Mon..Fri 16:05:00
 Persistent=true
 
 [Install]

@@ -41,7 +41,7 @@ market_regime:
   ema_len: 50 # EMA period for index trend filter
 
 execution:
-  schedule_time: "15:45" # Post-market scan time (HH:MM IST)
+  schedule_time: "16:05" # Post-market scan time (HH:MM IST)
   timezone: "Asia/Kolkata"
   product_type: "CNC" # Cash & Carry delivery
   exchange: "NSE"

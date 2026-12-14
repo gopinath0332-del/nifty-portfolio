@@ -13,7 +13,7 @@ echo "=========================================================="
 
 sudo systemctl daemon-reload
 
-# 1. Restart and ensure daily timer is enabled & active (Mon-Fri 15:45 IST)
+# 1. Restart and ensure daily timer is enabled & active (Mon-Fri 16:05 IST)
 if systemctl list-unit-files | grep -q "^$TIMER_NAME"; then
     echo "Restarting $TIMER_NAME..."
     sudo systemctl restart "$TIMER_NAME"

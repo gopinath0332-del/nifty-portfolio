@@ -54,7 +54,7 @@ src/strategy.py           # StrategyEngine.run_daily_scan(): exits → regime �
 src/portfolio.py          # PortfolioManager: state JSON, risk sizing, sector caps, exchange sync
 src/discord_notifier.py   # 27-char mobile "receipt" Discord messages
 src/logger.py             # Rotating file logs (logs/), errors.log, sys.excepthook → Discord
-scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 15:45 IST)
+scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 16:05 IST)
 scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/add-funds)
 scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
 scripts/generate_html_report.py # Chart.js HTML report
@@ -196,4 +196,4 @@ After the switch to 12 slots the 5Y figure was +365.66% vs +335.53% for 10 slots
 - `LIVE_ORDER_PLACEMENT=false` (default): no orders reach the exchange; the scan sends actionable Discord alerts for manual execution. All *data* (margins, holdings, positions, quotes) is still read live from Kite.
 - Kite auth is shared with the sibling `nifty-strike-engine` repo through `KITE_ENV_PATH` (its morning auto-login refreshes `KITE_ACCESS_TOKEN`).
 - `status.sh` and `run_daily_scan.py` both call `PortfolioManager.sync_with_exchange(kite)` first.
-- Production runs as `deploy/nifty-portfolio.service` (oneshot, `User=pi`, journal output) triggered by `nifty-portfolio.timer` Mon–Fri 15:45 IST. Logs: `logs/daily_scan.log` (10 MB × 5) and `logs/errors.log` (5 MB × 5); uncaught exceptions are posted to Discord as `🚨 CRITICAL ERROR`.
+- Production runs as `deploy/nifty-portfolio.service` (oneshot, `User=pi`, journal output) triggered by `nifty-portfolio.timer` Mon–Fri 16:05 IST. Logs: `logs/daily_scan.log` (10 MB × 5) and `logs/errors.log` (5 MB × 5); uncaught exceptions are posted to Discord as `🚨 CRITICAL ERROR`.

@@ -6,7 +6,7 @@ This document specifies the exact **Entry Conditions**, **Exit Conditions**, **C
 
 ## 1. Execution Flow Overview
 
-Each daily post-market scan (`15:45 IST`) runs in four sequential phases:
+Each daily post-market scan (`16:05 IST`) runs in four sequential phases:
 1. **Phase 1 — Exit Evaluation:** Check all active positions against full and partial exit rules.
 2. **Phase 2 — Market Regime Filter:** Check whether the broad market (`NIFTY 500`) is in a bullish regime.
 3. **Phase 3 — Entry Scan:** Scan the Nifty 500 universe for qualifying breakout candidates.

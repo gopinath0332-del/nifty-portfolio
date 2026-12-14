@@ -2,7 +2,7 @@
 scripts/run_daily_scan.py
 =========================
 Main entry point for daily strategy execution.
-Scheduled to run at 15:45 IST (Monday to Friday).
+Scheduled to run at 16:05 IST (Monday to Friday).
 
 Workflow:
   1. Loads configuration (.env and settings.yaml).
@@ -113,14 +113,21 @@ def main() -> None:
             max_stocks_to_scan=args.limit,
         )
 
-        # 5. Fetch live CMPs and previous closes from exchange for active positions to compute summary
+        # 5. CMPs and previous closes for the summary: Zerodha holdings first (so the numbers match
+        #    the Kite holdings page), then quote / candle close for any symbol it did not report.
         current_prices = {}
         previous_prices = {}
-        if portfolio.positions:
+        for s, px in (sync_res.get("exchange_prices") or {}).items():
+            if s in portfolio.positions and px.get("last_price", 0.0) > 0:
+                current_prices[s] = px["last_price"]
+                if px.get("close_price", 0.0) > 0:
+                    previous_prices[s] = px["close_price"]
+        missing = [s for s in portfolio.positions.keys() if s not in current_prices]
+        if missing:
             try:
-                q_syms = [f"NSE:{s}" for s in portfolio.positions.keys()]
+                q_syms = [f"NSE:{s}" for s in missing]
                 quotes = kite.quote(q_syms)
-                for s in portfolio.positions.keys():
+                for s in missing:
                     q_key = f"NSE:{s}"
                     if q_key in quotes:
                         q_data = quotes[q_key]
@@ -130,7 +137,7 @@ def main() -> None:
                             previous_prices[s] = float(ohlc["close"])
             except Exception as e:
                 logger.warning("Could not fetch batch quotes from Kite: %s. Falling back to candle close.", e)
-                for sym in portfolio.positions.keys():
+                for sym in missing:
                     token = next((s.instrument_token for s in stocks if s.symbol == sym), None)
                     if token:
                         df = fetcher.fetch_daily_candles(token, sym, days=10, use_cache=True)
@@ -139,6 +146,10 @@ def main() -> None:
                             if len(df) >= 2:
                                 previous_prices[sym] = float(df["close"].iloc[-2])
 
+        logger.info(
+            "Summary prices (CMP / prev close): %s",
+            ", ".join(f"{s} {current_prices.get(s, 0.0):.2f}/{previous_prices.get(s, 0.0):.2f}" for s in portfolio.positions),
+        )
         summary = portfolio.get_portfolio_summary(
             current_prices=current_prices,
             previous_prices=previous_prices,

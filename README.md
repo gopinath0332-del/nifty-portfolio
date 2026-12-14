@@ -10,7 +10,7 @@ An automated post-market portfolio engine for **Nifty 500 stocks** running a **T
 - **Ranking:** `breakout % × RVOL`.
 - **Exits (first match):** −8% hard stop → held ≥ 20 days at a loss → gain ≥ +25% and `Close < 20 EMA` → `Close < 50 EMA` → `Close < 20-Day Low[1]`.
 - **Sizing:** risk 1.25% of equity per trade, max 15% per stock, max 12 positions, max 3 per sector, ₹2,00,000 strategy budget.
-- **Execution:** scan at **15:45 IST** Mon–Fri; with `LIVE_ORDER_PLACEMENT=false` (default) it sends Discord alerts for manual orders.
+- **Execution:** scan at **16:05 IST** Mon–Fri; with `LIVE_ORDER_PLACEMENT=false` (default) it sends Discord alerts for manual orders.
 
 Full specification: [doc/STRATEGY.md](doc/STRATEGY.md). Live parameters: [config/settings.yaml](config/settings.yaml). Benchmark studies: [doc/research/RESEARCH_LOG.md](doc/research/RESEARCH_LOG.md).
 
@@ -80,7 +80,7 @@ python scripts/manage_portfolio.py history
 
 ### 3. Service Control (Raspberry Pi 5)
 ```bash
-# Restart the daily timer (Mon-Fri 15:45 IST)
+# Restart the daily timer (Mon-Fri 16:05 IST)
 ./restart.sh
 
 # Restart and trigger an immediate test scan
@@ -127,7 +127,7 @@ python -m pytest
    - Create Python virtual environment and install dependencies.
    - Set system timezone to `Asia/Kolkata`.
    - Install and start the `nifty-portfolio.timer` systemd service.
-   - Run the scan automatically every Monday to Friday at **15:45 IST**.
+   - Run the scan automatically every Monday to Friday at **16:05 IST**.
 4. Check timer status anytime:
    ```bash
    systemctl list-timers nifty-portfolio.timer

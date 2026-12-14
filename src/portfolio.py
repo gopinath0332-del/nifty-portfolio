@@ -167,6 +167,8 @@ class PortfolioManager:
             "user_id": None,
             "user_name": None,
             "error": None,
+            # {symbol: {"last_price": LTP, "close_price": previous close}} as Zerodha reports them
+            "exchange_prices": {},
         }
         if not kite:
             return result
@@ -214,6 +216,7 @@ class PortfolioManager:
                             "quantity": qty,
                             "average_price": float(h.get("average_price", 0.0)),
                             "last_price": float(h.get("last_price", 0.0)),
+                            "close_price": float(h.get("close_price", 0.0)),
                             "pnl": float(h.get("pnl", 0.0)),
                             "source": "Demat Holdings",
                         }
@@ -238,6 +241,7 @@ class PortfolioManager:
                                 "quantity": qty,
                                 "average_price": float(p.get("average_price", 0.0)),
                                 "last_price": float(p.get("last_price", 0.0)),
+                                "close_price": float(p.get("close_price", 0.0)),
                                 "pnl": float(p.get("pnl", 0.0)),
                                 "source": "Today CNC Order",
                             }
@@ -245,6 +249,10 @@ class PortfolioManager:
                 logger.warning("Could not fetch open positions from Kite: %s", e)
 
             result["holdings_count"] = len(exchange_stocks)
+            result["exchange_prices"] = {
+                sym: {"last_price": d["last_price"], "close_price": d["close_price"]}
+                for sym, d in exchange_stocks.items()
+            }
 
             # 4. Reconcile with strategy portfolio (run even when exchange_stocks is empty if API calls succeeded)
             today_str = datetime.now().strftime("%Y-%m-%d")

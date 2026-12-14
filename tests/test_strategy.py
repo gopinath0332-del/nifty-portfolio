@@ -432,12 +432,22 @@ def test_sync_with_exchange_empty_holdings_and_partial_trim_and_sector():
             def holdings(self):
                 return [
                     {"tradingsymbol": "RELIANCE", "quantity": 10, "t1_quantity": 0, "average_price": 1000.0, "last_price": 1300.0, "pnl": 3000.0},
-                    {"tradingsymbol": "TCS", "quantity": 10, "t1_quantity": 0, "average_price": 3000.0, "last_price": 3100.0, "pnl": 1000.0},
+                    {"tradingsymbol": "TCS", "quantity": 10, "t1_quantity": 0, "average_price": 3000.0, "last_price": 3100.0, "close_price": 3050.0, "pnl": 1000.0},
                 ]
             def positions(self):
                 return {"net": []}
 
-        pm.sync_with_exchange(MockKitePartial())
+        res_partial = pm.sync_with_exchange(MockKitePartial())
+        # Broker LTP / previous close are exposed so the Discord summary matches the Kite holdings page
+        assert res_partial["exchange_prices"]["TCS"] == {"last_price": 3100.0, "close_price": 3050.0}
+        pm.positions["TCS"].entry_date = "2020-01-01"  # held before today, so day P&L uses the previous close
+        summary = pm.get_portfolio_summary(
+            current_prices={s: px["last_price"] for s, px in res_partial["exchange_prices"].items()},
+            previous_prices={"TCS": 3050.0},
+        )
+        tcs = next(d for d in summary["positions"] if d["symbol"] == "TCS")
+        assert tcs["pnl"] == 1000.0  # equals Zerodha's holdings pnl
+        assert tcs["day_pnl"] == 500.0  # (3100 - 3050) x 10
         assert pm.positions["RELIANCE"].quantity == 10
         assert pm.positions["RELIANCE"].partial_taken is True
         assert pm.positions["RELIANCE"].industry != ""

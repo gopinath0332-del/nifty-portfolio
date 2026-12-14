@@ -11,7 +11,7 @@ echo "=========================================================="
 echo "🛑 Stopping Nifty 500 Portfolio Engine..."
 echo "=========================================================="
 
-# 1. Stop and disable the daily timer so it stops triggering at 15:45 IST
+# 1. Stop and disable the daily timer so it stops triggering at 16:05 IST
 if systemctl list-unit-files | grep -q "^$TIMER_NAME"; then
     echo "Stopping $TIMER_NAME..."
     sudo systemctl stop "$TIMER_NAME"
@@ -35,7 +35,7 @@ sudo systemctl status "$TIMER_NAME" --no-pager || true
 
 echo ""
 echo "=========================================================="
-echo "Engine stopped. Daily 15:45 IST scans are paused."
+echo "Engine stopped. Daily 16:05 IST scans are paused."
 echo "To restart: ./restart.sh or sudo systemctl start $TIMER_NAME"
 echo "=========================================================="
 
