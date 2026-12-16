@@ -182,7 +182,7 @@ class DiscordNotifier:
             pnl_symbol = "🟢" if ex.pnl >= 0 else "🔴"
             reason = ex.exit_reason or "Stage 2 Breakdown"
             detail_lines.append(
-                f"• `{ex.symbol}`: CMP {rs(ex.close_price, 1)} | P&L: {pnl_symbol} {rs(ex.pnl, sign=True)} ({reason})"
+                f"• `{ex.symbol}`: Close {rs(ex.close_price, 1)} | P&L: {pnl_symbol} {rs(ex.pnl, sign=True)} ({reason})"
             )
 
         return f"```text\n{box}\n```\n" + "\n".join(detail_lines)
@@ -200,7 +200,7 @@ class DiscordNotifier:
         total_est = sum(c.investment_amount for c in recommended)
         box = _build_receipt_box(
             title=f"BUY ORDERS ({len(recommended)} SLOTS)",
-            col_header=f"{'TICKER':<9} {'QTY':>4} {'CMP':>8}",
+            col_header=f"{'TICKER':<9} {'QTY':>4} {'CLOSE':>8}",
             rows=rows,
             footer=_buy_total_footer(total_est),
         )

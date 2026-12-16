@@ -171,12 +171,12 @@ def main() -> None:
         if result.recommended_entries:
             print(f"\n🟢 RECOMMENDED BUYS (Strategy Budget: ₹{portfolio.total_capital:,.0f} | Base Slot: ₹{portfolio.position_size:,.0f}):")
             for cand in result.recommended_entries:
-                print(f"  #{cand.rank:<2} {cand.symbol:<10} | CMP: ₹{cand.close_price:>8.2f} | Qty: {cand.suggested_qty:<3} (₹{cand.investment_amount:>8.2f}) | 20D High: ₹{cand.high_20_level:.2f} (+{cand.breakout_pct:.1f}%) | 52W Dist: {cand.dist_52w_pct:+.1f}% | RVOL: {cand.rvol:.1f}x | Score: {cand.composite_score:.1f}")
+                print(f"  #{cand.rank:<2} {cand.symbol:<10} | Close: ₹{cand.close_price:>8.2f} | Qty: {cand.suggested_qty:<3} (₹{cand.investment_amount:>8.2f}) | 20D High: ₹{cand.high_20_level:.2f} (+{cand.breakout_pct:.1f}%) | 52W Dist: {cand.dist_52w_pct:+.1f}% | RVOL: {cand.rvol:.1f}x | Score: {cand.composite_score:.1f}")
 
         if result.runner_ups:
             print(f"\n📋 RUNNER-UP BREAKOUTS ({len(result.runner_ups)}):")
             for cand in result.runner_ups[:10]:
-                print(f"  #{cand.rank:<2} {cand.symbol:<10} | CMP: ₹{cand.close_price:>8.2f} | Score: {cand.composite_score:.1f} | RVOL: {cand.rvol:.1f}x")
+                print(f"  #{cand.rank:<2} {cand.symbol:<10} | Close: ₹{cand.close_price:>8.2f} | Score: {cand.composite_score:.1f} | RVOL: {cand.rvol:.1f}x")
 
         print("\n📊 PORTFOLIO SUMMARY:")
         print(f"  • Portfolio Value: ₹{summary['total_portfolio_value']:,.2f}")

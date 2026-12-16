@@ -23,7 +23,7 @@ def test_build_receipt_box_width():
     ]
     box = _build_receipt_box(
         title="BUY ORDERS (2 SLOTS)",
-        col_header=f"{'TICKER':<9} {'QTY':>4} {'CMP':>8}",
+        col_header=f"{'TICKER':<9} {'QTY':>4} {'CLOSE':>8}",
         rows=rows,
         footer="TOT: Rs 54,395 (CNC)",
     )
