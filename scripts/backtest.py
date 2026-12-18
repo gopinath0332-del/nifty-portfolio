@@ -96,7 +96,10 @@ class PortfolioBacktester:
         allowed_symbols: Optional[List[str]] = None,
         charges_cfg: Optional[ChargesConfig] = None,
         tax_cfg: Optional[TaxConfig] = None,
+        skip_entries: Optional[set] = None,
     ):
+        # (symbol, signal date) pairs whose entry signal is ignored (research: event blackouts)
+        self.skip_entries = skip_entries or set()
         # None => no capital-gains tax (pre-tax results)
         self.tax_cfg = tax_cfg if (tax_cfg is not None and tax_cfg.enabled) else None
         # None => frictionless (legacy research scripts); pass cfg.charges for realistic results
@@ -491,7 +494,7 @@ class PortfolioBacktester:
                     is_liquid = close >= self.min_stock_price and passes_max_px and float(row.get("vol_sma_20", 0)) >= self.min_avg_volume
                     passes_stage2 = is_stage_2 if self.use_stage_2 else True
 
-                    if is_breakout and passes_52w and is_liquid and passes_stage2 and high_20_prev > 0:
+                    if is_breakout and passes_52w and is_liquid and passes_stage2 and high_20_prev > 0 and (sym, current_dt) not in self.skip_entries:
                         breakout_pct = ((close - high_20_prev) / high_20_prev) * 100.0
                         score = breakout_pct * max(rvol, 0.1)
                         todays_candidates.append((sym, close, score, low_20_prev))

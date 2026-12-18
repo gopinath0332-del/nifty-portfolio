@@ -1014,3 +1014,51 @@ Script: `scripts/test_turtle_classic.py` (standalone simulator; production backt
 | Last 5Y | Turtle S2 | ₹4,75,513 | ₹2,99,305–₹5,34,971 | −36.6% | 1.49 | 23.4% | 145 | 52d |
 
 **Verdict: Rejected** — production beats both Turtle systems on all 4 horizons, with roughly ⅓ of the drawdown; Turtle loses money on 2026 YTD and the last 2Y. Why: (1) **unit size explodes in cash equities** — a stock's daily ATR is ~2–3% of price, so a 1%-risk unit is ~30–50% of equity; cash is ~99% deployed in 2–3 stocks, so it is a concentrated, path-dependent bet (5Y S1 ensemble spans ₹1.31L–₹8.33L from ±₹0.5 DP noise); (2) with no trend/52W/regime filters, most breakouts fail (WR 11–25%); (3) the original edge relied on shorting and leverage across ~20 uncorrelated futures markets, neither of which exists in CNC. Production's Stage-2 + 52W + regime filters, 12 slots and 15% cap are what make breakout trading work on Nifty 500 stocks.
+
+---
+
+### 🔬 BONUS / SPLIT EVENT BLACKOUT vs. PRODUCTION (run 2026-12-18)
+
+Script: `scripts/test_event_blackout.py` (uses `PortfolioBacktester(skip_entries=...)`). Idea: don't buy a stock just before a bonus or stock-split ex-date; enter only after the event. Prompted by the CHOICEIN 1:1 bonus (ex-date 2026-12-18), whose live alert looked wrong only because of an unadjusted candle cache (fixed in `src/market_data.py`).
+
+- Events: NSE corporate-actions export `data/corporate_actions.csv`, purposes containing "bonus"/"split" → **141 events** in the Nifty 500 universe, 2020-01 → 2026-12. Cache check: 0 unadjusted ex-date gaps (Kite candles are back-adjusted).
+- "Skip N": a signal is ignored when its T+1 fill would land in the N trading days before the ex-date (a fill on the ex-date is allowed). N = 5 / 10 / 20 blocks 705 / 1,410 / 2,820 (symbol, signal-day) pairs.
+- ₹2,00,000, Zerodha charges on, pre-tax, end 2026-12-11; median of a 3-run ensemble (DP ±₹0.5). CAGR/PF/WR from the middle run.
+
+| Horizon | Variant | Median end | Ensemble range | Max DD | PF | WR | Trades |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026 YTD | Production = Skip 5d = 10d = 20d | ₹3,06,132 | ₹3,06,112–₹3,06,136 | −9.0% | 2.92 | 41.7% | 48 |
+| Last 12M | Production = Skip 5d = 10d = 20d | ₹3,45,083 | ₹3,45,060–₹3,45,136 | −11.5% | 3.67 | 37.5% | 56 |
+| Last 2Y | Production = Skip 5d = 10d = 20d | ₹3,74,971 | ₹3,74,940–₹3,80,151 | −12.0% | 2.53 | 36.8% | 125 |
+| Last 5Y | **Production** (= Skip 5d / 10d median) | **₹8,65,296** | ₹8,54,164–₹9,15,867 | −29.4% | 2.59 | 36.5% | 337 |
+| Last 5Y | Skip 20d | ₹8,59,628 | ₹7,69,018–₹8,75,051 | −29.4% | 2.29 | 37.3% | 332 |
+
+Production 5Y trades filled within N days before an ex-date: **0** (≤5d), **0** (≤10d), **1** (≤20d, −7.33%, −₹320).
+
+**Verdict: Rejected — no effect.** In 5 years production never bought within 10 trading days before a bonus/split, so the 5d/10d filters change nothing; the 20d filter removes one small loser but the changed path costs ₹5,668 at the median and widens the range. Expected: ~141 events × 10 days over ~496 stocks × ~1,750 days ≈ 0.16% of stock-days, i.e. < 1 of 337 trades. Because candles are back-adjusted, the event itself never hurts a position; the real live risk was the stale cache, now fixed by the overlap check in `MarketDataFetcher.fetch_daily_candles`.
+
+---
+
+### 🔬 QUARTERLY-RESULTS BLACKOUT vs. PRODUCTION (run 2026-12-18)
+
+Script: `scripts/test_event_blackout.py --events results [--windows 2,3,4,6,7 --horizon "Last 2Y"]`. Idea: don't buy just before a company's quarterly results; enter after them. Events: NSE board-meetings export `data/corporate-board-meetings.csv`, purposes containing "Financial Results" → **5,659 results dates** for 496 universe stocks, **2024-01 → 2026-12 only** (NSE export limit), so no 5Y horizon. Event day = trading day after the meeting (results often come during/after market hours, so a fill on the meeting day is pre-event). "Skip N" ignores a signal whose T+1 fill lands in the N trading days before the event. Same setup as the bonus study: ₹2,00,000, charges on, pre-tax, 3-run DP ensemble, end 2026-12-11.
+
+| Horizon | Production | Skip 5d | Skip 10d | Skip 20d |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026 YTD | ₹3,06,132 (DD −9.0%) | ₹3,20,344 (−8.3%) | ₹2,95,102 (−7.9%) | ₹2,50,074 (−6.9%) |
+| Last 12M | ₹3,45,083 (−11.5%) | ₹3,67,064 (−11.5%) | ₹3,42,959 (−13.6%) | ₹2,85,364 (−13.6%) |
+| Last 2Y | ₹3,74,971 (−12.0%) | ₹3,89,253 (−12.0%) | ₹3,47,853 (−12.0%) | ₹3,00,915 (−11.4%) |
+
+Window sweep, Last 2Y (median end): 2d ₹3,84,453 · 3d ₹3,82,830 · 4d ₹3,84,732 · 5d ₹3,89,253 · 6d ₹3,56,799 · 7d ₹3,49,542 · 10d ₹3,47,853 · 20d ₹3,00,915.
+
+Production Last 2Y trades filled before a results date (DP +0 run):
+
+| Window | Trades | Win rate | Avg P&L % | Total P&L | Effect on ending equity |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| ≤ 2d | 3 | 33.3% | −3.90% | −₹47 | +₹9,482 |
+| ≤ 5d | 8 | 12.5% | −5.29% | −₹2,751 | +₹14,282 |
+| ≤ 6d | 10 | 20.0% | −1.85% | +₹5,793 | −₹18,172 |
+| ≤ 10d | 15 | 33.3% | +0.64% | +₹18,277 | −₹27,118 |
+| ≤ 20d | 35 | 42.9% | +4.71% | +₹79,792 | −₹74,056 |
+
+**Verdict: Rejected (inconclusive) — not adopted.** Skip 2–5d beats production on all three (overlapping) horizons, but the gain is **path noise, not avoided losses**: skipping 2d removes 3 trades worth −₹47 yet moves ending equity +₹9.5k, and the edge flips sign between 5d (+₹14k) and 6d (−₹18k). Only 3–8 trades in 2 years are affected, far too few to separate from the ±15–20% path sensitivity. Longer windows clearly hurt: breakouts 1–4 weeks before results are among the best trades (≤20d group: +4.71% avg, 42.9% WR) — the pre-results run-up is momentum the strategy should keep. Revisit with ≥ 5 years of results dates (or when more quarters accumulate).

@@ -34,3 +34,4 @@ data/cache/
 
 # Generated backtest reports
 reports/
+*.csv

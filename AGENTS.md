@@ -122,6 +122,8 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Min price ₹1,000 (`test_min_price_1000.py`) | Results not recorded — rerun before citing; production keeps ₹100 |
 | Inna Rosputnia concepts, equity-curve throttles | Rejected — none beat baseline on all horizons |
 | Classic Turtle S1 (20/10) & S2 (55/20), 1%/N units, 2N stop, 0.5N adds (`test_turtle_classic.py`) | Rejected — production wins 4/4 horizons; Turtle 5Y ₹6.84L (S1) / ₹4.76L (S2) vs ₹8.65L, DD −37% to −58% |
+| Bonus/split blackout: skip fills ≤ 5/10/20 days before ex-date (`test_event_blackout.py`) | Rejected — 0 of 337 5Y trades fell ≤ 10d pre-event; 20d slightly worse |
+| Quarterly-results blackout: skip fills ≤ 2–20 days before results (`test_event_blackout.py --events results`, 2Y data only) | Rejected (inconclusive) — ≤5d gains are path noise (3–8 trades affected); ≥6d clearly worse |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
