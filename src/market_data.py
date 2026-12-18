@@ -138,6 +138,15 @@ class MarketDataFetcher:
                 df = df[[c for c in rename_map.keys() if c in df.columns]]
 
                 if is_incremental and cached_df is not None:
+                    # Kite back-adjusts history for splits/bonuses: a changed overlap close means the cache is stale.
+                    key = lambda d: d.assign(_k=d["date"].astype(str).str.slice(0, 10))
+                    overlap = key(df).merge(key(cached_df), on="_k", suffixes=("", "_cached"))
+                    if ((overlap["close"] / overlap["close_cached"] - 1).abs() > 0.01).any():
+                        logger.info("%s history was adjusted (split/bonus?). Refetching full history.", symbol)
+                        is_incremental = False
+                        from_date = to_date - timedelta(days=days)
+                        self._wait_for_rate_limit()
+                        continue
                     combined = pd.concat([cached_df, df], ignore_index=True)
                     combined["_date_key"] = combined["date"].astype(str).str.slice(0, 10)
                     combined = combined.drop_duplicates(subset=["_date_key"], keep="last")

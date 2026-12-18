@@ -409,6 +409,41 @@ def test_market_data_stale_cache_incremental_refresh():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def test_market_data_refetches_full_history_after_corporate_action():
+    """A 1:1 bonus halves Kite's back-adjusted closes; the unadjusted cache must be replaced, not appended to."""
+    from datetime import datetime, timedelta
+    from src.market_data import MarketDataFetcher
+
+    temp_dir = tempfile.mkdtemp()
+    try:
+        cfg = AppConfig(files=FilesConfig(cache_dir=temp_dir))
+        dates = pd.bdate_range(end=(datetime.now() - timedelta(days=3)).date(), periods=260)
+        fmt = lambda ds: [d.strftime("%Y-%m-%d 00:00:00+05:30") for d in ds]
+        os.makedirs(os.path.join(temp_dir, "daily_candles"), exist_ok=True)
+        pd.DataFrame({"date": fmt(dates), "open": 780.0, "high": 790.0, "low": 770.0, "close": 780.0, "volume": 100000}).to_csv(
+            os.path.join(temp_dir, "daily_candles", "CHOICEIN_1.csv"), index=False)
+
+        today = pd.Timestamp(datetime.now().date())
+        adjusted = [{"date": d, "open": 390.0, "high": 395.0, "low": 385.0, "close": 390.0, "volume": 200000}
+                    for d in fmt(list(dates) + [today])]
+
+        class MockKite:
+            def __init__(self):
+                self.from_dates = []
+            def historical_data(self, instrument_token, from_date, to_date, interval, continuous, oi):
+                self.from_dates.append(from_date)
+                return [r for r in adjusted if r["date"][:10] >= from_date]
+
+        kite = MockKite()
+        df = MarketDataFetcher(cfg, kite=kite).fetch_daily_candles(1, "CHOICEIN", days=365, use_cache=True)
+
+        assert len(kite.from_dates) == 2  # incremental, then full refetch
+        assert kite.from_dates[1] < kite.from_dates[0]
+        assert (df["close"] == 390.0).all()  # no stale 780 bars left
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 def test_sync_with_exchange_empty_holdings_and_partial_trim_and_sector():
     """Verify sync_with_exchange closes all positions on empty holdings, populates sectors, and tracks partial trims."""
     temp_dir = tempfile.mkdtemp()
