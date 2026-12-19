@@ -1062,3 +1062,62 @@ Production Last 2Y trades filled before a results date (DP +0 run):
 | ≤ 20d | 35 | 42.9% | +4.71% | +₹79,792 | −₹74,056 |
 
 **Verdict: Rejected (inconclusive) — not adopted.** Skip 2–5d beats production on all three (overlapping) horizons, but the gain is **path noise, not avoided losses**: skipping 2d removes 3 trades worth −₹47 yet moves ending equity +₹9.5k, and the edge flips sign between 5d (+₹14k) and 6d (−₹18k). Only 3–8 trades in 2 years are affected, far too few to separate from the ±15–20% path sensitivity. Longer windows clearly hurt: breakouts 1–4 weeks before results are among the best trades (≤20d group: +4.71% avg, 42.9% WR) — the pre-results run-up is momentum the strategy should keep. Revisit with ≥ 5 years of results dates (or when more quarters accumulate).
+
+---
+
+### 🔬 12-MONTH MOMENTUM RANKING vs. PRODUCTION RANKING (run 2026-12-19)
+
+Script: `../Research/momentum_rank_check.py` (production engine, not modified). Idea from "151 Trading Strategies" §3.1; review in `../Research/notes/2018-kakushadze-151-trading-strategies.md`.
+- **One change:** candidates are ranked by return from 12 months ago to 1 month ago (since listing for newer stocks) instead of Breakout % × RVOL. Entries, exits and sizing unchanged.
+- **Control:** random ranking.
+- ₹2,00,000 start in each period, after Zerodha charges and capital-gains tax, no slippage. 7 runs per ranking (DP ₹15.00–15.75), 21 for random. 2025–2026 was held back and run once.
+- 20 stocks with an opening gap above 20% (mostly demergers and bad data) were left out of every version, so compare only within this table.
+
+All columns are medians except the range.
+
+| Period | Ranking | Median end | Range | CAGR | Max DD | WR | Trades |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2020–2024 | **Production** | ₹7,06,088 | ₹6,17,494–₹8,08,848 | 29.1% | −31.8% | 39% | 364 |
+| 2020–2024 | Momentum | **₹9,73,741** | ₹8,84,783–₹10,02,134 | 37.8% | −31.5% | 35% | 355 |
+| 2020–2024 | Random | ₹5,79,822 | ₹3,51,892–₹9,41,942 | 24.1% | −29.1% | 36% | 355 |
+| 2025 – 2026-12-11 | **Production** | **₹3,56,226** | ₹3,54,564–₹3,56,737 | 35.1% | −12.1% | 46% | 113 |
+| 2025 – 2026-12-11 | Momentum | ₹2,70,149 | ₹2,43,445–₹2,83,062 | 17.0% | −13.0% | 32% | 129 |
+| 2025 – 2026-12-11 | Random | ₹2,88,451 | ₹2,24,676–₹3,57,981 | 21.1% | −11.7% | 35% | 118 |
+
+**Verdict: Rejected** — momentum passed 2020–2024 but lost to production in every 2025–2026 run and fell below the random median. Its 2020–2024 win may be partly survivorship bias (not measured). Production ranking beat the random median in both periods, though earlier studies had already used 2025–2026 when choosing the live rules. 2025–2026 is now used up for ranking ideas: do not tune the momentum window on it.
+
+---
+
+### 🔬 RESULTS-DAY REACTION: DO JUMPS KEEP GOING? (event study, run 2026-12-19)
+
+Script: `scripts/test_earnings_reaction.py` (event study, not a portfolio backtest; rules and pass mark fixed before the only run).
+- **Events:** 5,659 results meeting dates (2024-01 → 2026-11) → 5,591 after merging meetings ≤ 21 days apart (latest notice kept). 66 had fewer than 50 earlier events to rank against, 1 had a known bad price jump (VEDL). Ranked: 5,524.
+- **Surprise:** stock minus Nifty 500, last close before the meeting day → close of the first trading day after it. Ranked into fifths against events of the previous 90 days only.
+- **Return:** stock minus Nifty 500, open of the following day → close of the 45th trading day held. 494 events had no full 45-day window, 2 hit a known bad jump (SIEMENS, HEGAM).
+- **Gap:** top fifth after 0.31% round-trip charges (₹16,667 position) minus the average of all events, averaged over results seasons. t is from the season gaps.
+
+45 trading days, return minus Nifty 500, before charges:
+
+| Group | (a) All events: n | Average | Median | (b) Production signals 1–60 days after results: n | Average | Median |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| All | 5,028 | +1.08% | −0.55% | 1,635 | +2.54% | +1.01% |
+| Fifth 1 (worst) | 1,025 | −0.31% | −1.66% | 190 | +1.13% | +0.92% |
+| Fifth 2 | 998 | +0.25% | −1.56% | 271 | +2.42% | +0.86% |
+| Fifth 3 | 1,006 | +0.92% | −0.59% | 306 | +1.53% | −0.95% |
+| Fifth 4 | 1,006 | +1.28% | +0.15% | 385 | +2.25% | +0.82% |
+| Fifth 5 (best) | 993 | +3.30% | +1.40% | 483 | +4.03% | +2.33% |
+
+Top fifth after charges minus all events (20 and 60 days are information only):
+
+| Hold | (a) Gap | (a) t | (a) Seasons > 0 | (b) Gap | (b) t | (b) Seasons > 0 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 20d | +0.90pp | 2.31 | 9 of 12 | +0.52pp | 1.50 | 8 of 12 |
+| **45d (main)** | **+1.79pp** | **5.26** | **10 of 11** | **+0.99pp** | 1.99 | 8 of 11 |
+| 60d | +1.64pp | 3.16 | 9 of 11 | +1.43pp | 2.45 | 8 of 11 |
+
+**Verdict: PASS** (marks: (a) gap ≥ 1pp, t ≥ 1.96, (b) gap > 0). No rule was adopted. Limits:
+- Only 11 seasons in under three years; 2025 Q1 was negative in both samples.
+- In (b) the gap is about half as large and was close to zero or negative in 2025 Q4, 2026 Q1 and 2026 Q2. Production already buys many of the top fifth (483 of 1,635 signals).
+- Survivorship bias: today's Nifty 500 list. Stocks that fell out are missing and later winners are included, so the averages are too high (all events +1.08%). The effect on the gap between fifths is unknown.
+- No slippage or tax. ASTERDM's 22% drop on 2024-04-23 is not on the data README's bad-jump list, so it was left in.
+- This data is now used: do not tune the windows or cut-offs on it.

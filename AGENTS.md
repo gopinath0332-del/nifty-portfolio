@@ -26,7 +26,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | :--- | :--- | :--- |
 | Unit tests (offline, ~1s) | `venv/bin/python -m pytest` | No |
 | Single test | `venv/bin/python -m pytest tests/test_strategy.py -k <name>` | No |
-| Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `data/cache/` is populated |
+| Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `../backtest-data/stocks-nse/daily/` is populated |
 | HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
@@ -34,7 +34,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Discord format preview | `venv/bin/python scripts/test_notification.py` | Posts to Discord — ask first |
 | Pi ops | `./status.sh`, `./restart.sh [--now]`, `./stop.sh`, `./logs.sh [-f\|-e\|-j\|--clear]` | Pi only |
 
-**Offline caveat:** `data/cache/` (daily candle CSVs) is git-ignored and may be empty on a fresh checkout (populate it with the fetch command above; start ≥ 1 year before the backtest start so the 200 SMA / 52W high are warmed up). Backtests and `scripts/test_*.py` benchmarks then need a valid Kite token (`KITE_ENV_PATH` in `.env`) to download candles. If you cannot reach Kite, say so instead of fabricating benchmark numbers.
+**Offline caveat:** backtests read daily candles from the shared `../backtest-data/stocks-nse/daily/` and the index from `../backtest-data/index-india/`, outside this repo, so they may be missing on another machine (populate it with the fetch command above; start ≥ 1 year before the backtest start so the 200 SMA / 52W high are warmed up). Backtests and `scripts/test_*.py` benchmarks then need a valid Kite token (`KITE_ENV_PATH` in `.env`) to download candles. If you cannot reach Kite, say so instead of fabricating benchmark numbers.
 
 ---
 
@@ -58,9 +58,9 @@ scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 16:0
 scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/add-funds)
 scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
 scripts/generate_html_report.py # Chart.js HTML report
-scripts/fetch_5yr_data.py, backfill_2yr_data.py # Populate data/cache from Kite
+scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py
+tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
@@ -86,6 +86,7 @@ Execution flow of a scan (`StrategyEngine.run_daily_scan`): (1) evaluate exits o
 - **Path sensitivity:** with cash ~100% deployed, a few rupees of difference changes which candidates fill and every later trade. Single-run ending equity varies ±15–20% under ₹1-level perturbations. Before claiming a variant beats the baseline, compare ensembles (perturb e.g. `dp_charge_per_sell` ±₹0.5), not single runs.
 - **Strategy cash isolation:** sizing uses the strategy budget, never Zerodha account cash. `Cash = max(0, total_capital + realized P&L − invested)`. `kite.margins()` is diagnostic only.
 - **Exchange sync:** `PortfolioManager.sync_with_exchange(kite)` reconciles local state with Demat holdings/positions (also when holdings are empty), fills missing `industry` from `data/nifty500.csv`, records partial trims.
+- **Two candle stores:** the live scan keeps its own cache in `data/cache/` (`files.cache_dir`); backtests read `../backtest-data/`. Don't point the live cache at the shared folder: a live run would change backtest inputs.
 - **Cache freshness:** `MarketDataFetcher.fetch_daily_candles` incrementally fetches missing bars rather than trusting a stale CSV; if the re-fetched overlap bars' closes differ > 1% from the cache (Kite back-adjusts history for splits/bonuses), it refetches the full history.
 - **Discord layout:** monospace receipt boxes must stay ≤ 27 characters wide (mobile); box lines hold 23 chars and are truncated beyond that. Amount footers go through `_buy_total_footer()` / `_pnl_footer()`, which shorten the text instead of cutting a number. `tests/test_notifier.py` guards this.
 - **Logging:** use `src/logger.py`; never write to `logs/` from systemd (service uses the journal). `setup_logger()` must keep falling back to console on `OSError`.
@@ -124,6 +125,8 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Classic Turtle S1 (20/10) & S2 (55/20), 1%/N units, 2N stop, 0.5N adds (`test_turtle_classic.py`) | Rejected — production wins 4/4 horizons; Turtle 5Y ₹6.84L (S1) / ₹4.76L (S2) vs ₹8.65L, DD −37% to −58% |
 | Bonus/split blackout: skip fills ≤ 5/10/20 days before ex-date (`test_event_blackout.py`) | Rejected — 0 of 337 5Y trades fell ≤ 10d pre-event; 20d slightly worse |
 | Quarterly-results blackout: skip fills ≤ 2–20 days before results (`test_event_blackout.py --events results`, 2Y data only) | Rejected (inconclusive) — ≤5d gains are path noise (3–8 trades affected); ≥6d clearly worse |
+| Rank breakouts by 12-month momentum (skip latest month) instead of Breakout % × RVOL (`../Research/momentum_rank_check.py`) | Rejected — won 2020–2024 (median ₹9.74L vs ₹7.06L) but lost unseen 2025–2026 (₹2.70L vs ₹3.56L), below the random-ranking median |
+| Do results-day jumps keep beating the Nifty 500? Event study, 2024+ (`test_earnings_reaction.py`) | Passed as an event study, nothing adopted — top fifth +1.79pp over 45 days after charges (t 5.26, 11 seasons); only +0.99pp among production signals. Needs a portfolio backtest |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
@@ -199,3 +202,7 @@ After the switch to 12 slots the 5Y figure was +365.66% vs +335.53% for 10 slots
 - Kite auth is shared with the sibling `nifty-strike-engine` repo through `KITE_ENV_PATH` (its morning auto-login refreshes `KITE_ACCESS_TOKEN`).
 - `status.sh` and `run_daily_scan.py` both call `PortfolioManager.sync_with_exchange(kite)` first.
 - Production runs as `deploy/nifty-portfolio.service` (oneshot, `User=pi`, journal output) triggered by `nifty-portfolio.timer` Mon–Fri 16:05 IST. Logs: `logs/daily_scan.log` (10 MB × 5) and `logs/errors.log` (5 MB × 5); uncaught exceptions are posted to Discord as `🚨 CRITICAL ERROR`.
+
+## Shared backtest data (mandatory)
+
+Market data for backtests is shared by all projects in `../backtest-data/`, next to this repo. Read `../backtest-data/README.md` before downloading or looking for price history. Save new downloads there with meaningful folder names and add a README row. Keep results, state and keys in this project, and never point a live bot at that folder.

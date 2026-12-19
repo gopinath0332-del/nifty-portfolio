@@ -52,7 +52,7 @@ class SwingTrade:
 
 def enrich_dual_timeframe_data(
     stock_dfs: Dict[str, pd.DataFrame],
-    index_csv: str = "data/cache/NIFTY500_INDEX.csv"
+    index_csv: str = "../backtest-data/index-india/NIFTY500_INDEX.csv"
 ) -> Dict[str, pd.DataFrame]:
     """
     Enrich daily stock data with Weekly indicators (10 WEMA, 30 WEMA, Weekly RSI, Weekly RS)
@@ -256,7 +256,7 @@ class SwingStrategyBacktester:
             
         # Nifty 500 Market Regime
         index_regime_map = {}
-        index_csv = "data/cache/NIFTY500_INDEX.csv"
+        index_csv = "../backtest-data/index-india/NIFTY500_INDEX.csv"
         if os.path.exists(index_csv):
             df_idx = pd.read_csv(index_csv)
             df_idx["dt"] = pd.to_datetime(df_idx["date"]).dt.tz_localize(None)

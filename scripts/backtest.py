@@ -155,7 +155,7 @@ class PortfolioBacktester:
         else:
             self.allowed_symbols = None
 
-    def load_universe_data(self, cache_dir: str = "data/cache/daily_candles", symbols: Optional[List[str]] = None) -> Dict[str, pd.DataFrame]:
+    def load_universe_data(self, cache_dir: str = "../backtest-data/stocks-nse/daily", symbols: Optional[List[str]] = None) -> Dict[str, pd.DataFrame]:
         """Load and precompute indicators for all cached stock candles."""
         files = glob.glob(os.path.join(cache_dir, "*.csv"))
         stock_dfs = {}
@@ -207,7 +207,7 @@ class PortfolioBacktester:
 
         # Load Nifty 500 Index for Market Regime Filter
         index_regime_map = {}
-        index_csv = "data/cache/NIFTY500_INDEX.csv"
+        index_csv = "../backtest-data/index-india/NIFTY500_INDEX.csv"
 
         if os.path.exists(index_csv) and self.use_market_regime:
             try:

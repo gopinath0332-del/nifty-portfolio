@@ -4,9 +4,9 @@ scripts/test_event_blackout.py
 Research benchmark: skip new entries that would be filled shortly BEFORE an event ("wait until
 after the event") vs. the production strategy.
 
-  --events bonus    (default) NSE corporate-actions export data/corporate_actions.csv, purposes
+  --events bonus    (default) NSE corporate-actions export ../backtest-data/stocks-nse/events/corporate_actions.csv, purposes
                     containing "bonus"/"split", event day = EX-DATE.
-  --events results  NSE board-meetings export data/corporate-board-meetings.csv, purposes containing
+  --events results  NSE board-meetings export ../backtest-data/stocks-nse/events/corporate-board-meetings.csv, purposes containing
                     "Financial Results", event day = trading day AFTER the meeting (results are often
                     released during/after market hours, so a fill on the meeting day is still pre-event).
                     The export starts 2024-01, so the 5Y horizon is skipped.
@@ -42,8 +42,8 @@ from src.formatting import rs
 
 def load_events(kind: str, symbols: Set[str]) -> List[Tuple[str, pd.Timestamp]]:
     csv, pattern, col, shift = {
-        "bonus": ("data/corporate_actions.csv", "bonus|split", "EX-DATE", 0),
-        "results": ("data/corporate-board-meetings.csv", "financial results", "MEETING DATE", 1),
+        "bonus": ("../backtest-data/stocks-nse/events/corporate_actions.csv", "bonus|split", "EX-DATE", 0),
+        "results": ("../backtest-data/stocks-nse/events/corporate-board-meetings.csv", "financial results", "MEETING DATE", 1),
     }[kind]
     ev = pd.read_csv(csv, encoding="utf-8-sig")
     ev.columns = [c.strip() for c in ev.columns]

@@ -224,7 +224,7 @@ class DarvasStrategyBacktester:
             except Exception:
                 pass
 
-    def load_universe_data(self, cache_dir: str = "data/cache/daily_candles") -> Dict[str, pd.DataFrame]:
+    def load_universe_data(self, cache_dir: str = "../backtest-data/stocks-nse/daily") -> Dict[str, pd.DataFrame]:
         files = glob.glob(os.path.join(cache_dir, "*.csv"))
         stock_dfs = {}
 
@@ -260,7 +260,7 @@ class DarvasStrategyBacktester:
 
         # Load Nifty 500 Index for Regime Filter
         index_regime_map = {}
-        index_csv = "data/cache/NIFTY500_INDEX.csv"
+        index_csv = "../backtest-data/index-india/NIFTY500_INDEX.csv"
         if os.path.exists(index_csv) and self.use_market_regime:
             try:
                 df_idx = pd.read_csv(index_csv)

@@ -111,7 +111,7 @@ class InfusionBacktester(PortfolioBacktester):
 
         # Load Nifty 500 Index for Market Regime Filter
         index_regime_map = {}
-        index_csv = "data/cache/NIFTY500_INDEX.csv"
+        index_csv = "../backtest-data/index-india/NIFTY500_INDEX.csv"
         if os.path.exists(index_csv) and self.use_market_regime:
             try:
                 df_idx = pd.read_csv(index_csv)

@@ -2,7 +2,7 @@
 scripts/fetch_5yr_data.py
 =========================
 Fetches and caches daily candles for all Nifty 500 constituents and the
-Nifty 500 Index from Zerodha Kite Connect into data/cache/.
+Nifty 500 Index from Zerodha Kite Connect into ../backtest-data/.
 
 Kite limits daily history to 2000 days per request, so long ranges are
 fetched in <=1800-day chunks and stitched (deduplicated by date).
@@ -76,12 +76,13 @@ def fetch_universe(start: str) -> None:
     start_date = datetime.strptime(start, "%Y-%m-%d")
     end_date = datetime.now()
 
-    cache_dir = Path("data/cache/daily_candles")
+    cache_dir = Path("../backtest-data/stocks-nse/daily")
     cache_dir.mkdir(parents=True, exist_ok=True)
+    Path("../backtest-data/index-india").mkdir(parents=True, exist_ok=True)
 
     # 1. Nifty 500 Index (market regime filter)
     idx_token = cfg.market_regime.index_token
-    idx_file = Path("data/cache/NIFTY500_INDEX.csv")
+    idx_file = Path("../backtest-data/index-india/NIFTY500_INDEX.csv")
     print(f"Fetching Nifty 500 Index (token {idx_token}) from {start}...")
     try:
         recs = fetch_chunked(kc, idx_token, start_date, end_date)

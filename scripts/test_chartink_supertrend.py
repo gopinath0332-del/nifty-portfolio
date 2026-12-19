@@ -106,7 +106,7 @@ def compute_supertrend(df: pd.DataFrame, period: int = 7, multiplier: float = 3.
 def load_and_enrich_chartink_data() -> Dict[str, pd.DataFrame]:
     """Load cached daily candles and compute all indicators for the Chartink strategy."""
     print("Loading and enriching universe with Chartink indicators...")
-    files = glob.glob("data/cache/daily_candles/*.csv")
+    files = glob.glob("../backtest-data/stocks-nse/daily/*.csv")
     stock_dfs = {}
 
     for f in files:
@@ -224,7 +224,7 @@ class ChartinkBacktester:
 
         # Nifty 500 Market Regime
         index_regime_map = {}
-        index_csv = "data/cache/NIFTY500_INDEX.csv"
+        index_csv = "../backtest-data/index-india/NIFTY500_INDEX.csv"
         if os.path.exists(index_csv):
             df_idx = pd.read_csv(index_csv)
             df_idx["dt"] = pd.to_datetime(df_idx["date"]).dt.tz_localize(None)
