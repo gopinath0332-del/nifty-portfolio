@@ -97,7 +97,13 @@ class PortfolioBacktester:
         charges_cfg: Optional[ChargesConfig] = None,
         tax_cfg: Optional[TaxConfig] = None,
         skip_entries: Optional[set] = None,
+        breakeven_at_r: float = 0.0,
+        breakeven_trigger: str = "close",
     ):
+        # Research: once price reaches entry + k*R (R = entry - initial stop), exit on a close <= entry.
+        # 0 = off (production). Trigger "close" uses the daily close, "high" the intraday high.
+        self.breakeven_at_r = breakeven_at_r
+        self.breakeven_trigger = breakeven_trigger
         # (symbol, signal date) pairs whose entry signal is ignored (research: event blackouts)
         self.skip_entries = skip_entries or set()
         # None => no capital-gains tax (pre-tax results)
@@ -403,6 +409,7 @@ class PortfolioBacktester:
                         qty = min(qty, int(max_alloc // open_px))
                         qty = min(qty, int(cash // (open_px * self.buy_mult)))
                     else:
+                        risk_per_share = open_px * self.max_loss_pct / 100.0
                         qty = min(int(self.position_size // open_px), int(cash // (open_px * self.buy_mult)))
 
                     if qty <= 0:
@@ -432,6 +439,8 @@ class PortfolioBacktester:
                             "buy_charges": buy_chg,
                             "buy_ded": buy_bd.total - buy_bd.stt,  # tax-deductible part of buy charges
                             "partial_sell_charges": 0.0,
+                            "risk_per_share": risk_per_share,
+                            "be_armed": False,
                         }
                         available_slots -= 1
             pending_entries.clear()
@@ -475,6 +484,14 @@ class PortfolioBacktester:
                         exit_on_stage2=self.exit_on_stage2_break,
                         exit_len=self.exit_len,
                     )
+
+                    pos = positions[sym]
+                    if self.breakeven_at_r > 0:
+                        px = float(row["high"]) if self.breakeven_trigger == "high" else close
+                        if px >= entry_px + self.breakeven_at_r * pos["risk_per_share"]:
+                            pos["be_armed"] = True
+                        if not reason and pos["be_armed"] and close <= entry_px:
+                            reason = f"Break-even Stop ({self.breakeven_at_r:g}R armed)"
 
                     if reason:
                         pending_exits[sym] = reason

@@ -1121,3 +1121,34 @@ Top fifth after charges minus all events (20 and 60 days are information only):
 - Survivorship bias: today's Nifty 500 list. Stocks that fell out are missing and later winners are included, so the averages are too high (all events +1.08%). The effect on the gap between fifths is unknown.
 - No slippage or tax. ASTERDM's 22% drop on 2024-04-23 is not on the data README's bad-jump list, so it was left in.
 - This data is now used: do not tune the windows or cut-offs on it.
+
+---
+
+### 🔬 BREAK-EVEN STOP AT 1R (run 2026-12-21)
+
+Script: `scripts/test_breakeven_stop.py` (option `PortfolioBacktester(breakeven_at_r=…, breakeven_trigger=…)`, default off).
+- **R** = entry open − initial stop (max(20D low[1], −8% hard stop), floored at 2% of entry), the same distance production sizes risk with.
+- **Rule:** once armed, a close ≤ entry price exits at the next open (EOD like every other exit, so a gap can fill below entry). All production exits stay on.
+- **Variants:** armed when the close reaches entry + 1R; when the intraday high reaches entry + 1R; when the close reaches entry + 2R (sensitivity).
+- ₹2,00,000, 12 slots, Zerodha charges, pre-tax, data to 2026-12-11. Each row is a 3-run ensemble (DP charge −0.5 / 0 / +0.5); CAGR, PF, WR, trades from the DP +0 run.
+
+| Horizon | Variant | Median end | Range | Median ret | CAGR | Max DD | PF | WR | Trades | BE exits |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026 YTD | Production | ₹3,06,132 | ₹3,06,112–₹3,06,136 | +53.1% | 58.1% | −9.0% | 2.92 | 41.7% | 48 | 0 |
+| 2026 YTD | BE @ 1R close | ₹2,98,559 | ₹2,98,443–₹2,98,584 | +49.3% | 54.0% | −9.4% | 2.63 | 40.8% | 49 | 3 |
+| 2026 YTD | BE @ 1R high | ₹2,72,811 | ₹2,67,189–₹2,72,926 | +36.4% | 39.8% | −9.4% | 2.24 | 37.9% | 58 | 8 |
+| 2026 YTD | BE @ 2R close | ₹3,06,132 | ₹3,06,112–₹3,06,136 | +53.1% | 58.1% | −9.0% | 2.92 | 41.7% | 48 | 0 |
+| Last 12M | Production | ₹3,45,083 | ₹3,45,060–₹3,45,136 | +72.5% | 74.1% | −11.5% | 3.67 | 37.5% | 56 | 0 |
+| Last 12M | BE @ 1R close | ₹3,38,368 | ₹3,38,341–₹3,38,395 | +69.2% | 70.6% | −11.5% | 3.36 | 44.4% | 54 | 3 |
+| Last 12M | BE @ 1R high | ₹3,04,093 | ₹3,03,964–₹3,05,876 | +52.0% | 53.0% | −11.5% | 2.79 | 41.4% | 58 | 8 |
+| Last 12M | BE @ 2R close | ₹3,45,083 | ₹3,45,060–₹3,45,136 | +72.5% | 74.1% | −11.5% | 3.67 | 37.5% | 56 | 0 |
+| Last 2Y | Production | ₹3,74,971 | ₹3,74,940–₹3,80,151 | +87.5% | 37.5% | −12.0% | 2.53 | 36.8% | 125 | 0 |
+| Last 2Y | BE @ 1R close | ₹3,36,473 | ₹3,36,353–₹3,39,371 | +68.2% | 30.2% | −12.0% | 2.05 | 37.3% | 126 | 3 |
+| Last 2Y | BE @ 1R high | ₹3,41,246 | ₹3,18,593–₹3,43,569 | +70.6% | 26.6% | −11.4% | 1.94 | 36.4% | 132 | 15 |
+| Last 2Y | BE @ 2R close | ₹3,74,971 | ₹3,74,940–₹3,80,151 | +87.5% | 37.5% | −12.0% | 2.53 | 36.8% | 125 | 0 |
+| Last 5Y | Production | ₹8,65,296 | ₹8,54,164–₹9,15,867 | +332.6% | 34.3% | −29.4% | 2.59 | 36.5% | 337 | 0 |
+| Last 5Y | BE @ 1R close | ₹7,16,274 | ₹6,89,306–₹8,15,546 | +258.1% | 33.0% | −29.8% | 2.42 | 40.0% | 325 | 18 |
+| Last 5Y | BE @ 1R high | ₹6,00,595 | ₹5,88,764–₹6,37,866 | +200.3% | 25.0% | −30.0% | 1.94 | 36.0% | 361 | 52 |
+| Last 5Y | BE @ 2R close | ₹8,65,296 | ₹8,44,528–₹9,15,867 | +332.6% | 34.0% | −29.4% | 2.61 | 38.3% | 334 | 1 |
+
+**Verdict: Rejected** — both 1R variants lose on 4/4 horizons (5Y median ₹7.16L close / ₹6.01L high vs ₹8.65L) and max DD does not improve. Breakouts often dip back to the entry price after a +1R push before trending; the stop sells those at break-even and the slot goes to a weaker candidate. At 2R the rule almost never fires (the 50 EMA / 20D-low exits come first), so it is a no-op.
