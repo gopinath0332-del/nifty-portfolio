@@ -2257,3 +2257,89 @@ Middle one of 7 runs (range ₹31,72,300 to ₹34,23,208), ₹2,00,000 to 2026-1
 - **Its own deep falls came later:** −33.4% in 2022 (535 days below the peak) and −31.4% in 2025 (489 days), while the Nifty 50 fell 15.0% and 7.7% between the same days.
 - **Five stocks made 39% of the profit** (CUPID, BSE, MTARTECH, SANSERA, TARIL). Without them one run ends at ₹21,66,040.
 - **Checks:** a separate rewrite of the rules gave the same 750 sales and pre-tax ending value for one run, and the same Sharpe, beta and worst fall.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION W: BUY ONLY NEAR THE 52-WEEK HIGH (run 2026-12-22)
+
+Script: `scripts/test_monthly_momentum.py --version W`. One change from version A: a stock is bought only if its previous close is within 10% of its 52-week high (the breakout strategy's rule and limit). Others are skipped for the next rank, never past rank 50. Ranking and selling do not change. Dates (2020-01-01 to 2026-12-11), stocks, costs and comparisons are the same as the entries above; random picks obey the rule too.
+- **Aim, fixed before running:** ends above version A in all 7 runs after costs, and on at least 14 of the first 18 trading days of the month when each is used as the refresh day.
+- ⚠️ **Survivorship bias: these results look better than reality.** Today's Nifty 500 list is used.
+
+After charges, tax and slippage:
+
+| Median (range)                   | Version A                             | Version W                             | Production                           | Random (100, matched to W)          | Nifty 500   |
+|:---------------------------------|:--------------------------------------|:--------------------------------------|:-------------------------------------|:------------------------------------|:------------|
+| Ending value                     | ₹23,78,083 (₹22,85,342 to ₹24,44,580) | ₹22,85,349 (₹21,01,901 to ₹23,64,232) | ₹10,87,283 (₹7,66,376 to ₹11,97,696) | ₹6,58,604 (₹4,46,988 to ₹10,98,932) | ₹4,89,541   |
+| CAGR                             | 43.5% (42.7% to 44.1%)                | 42.7% (41.0% to 43.4%)                | 28.0% (21.7% to 29.9%)               | 19.0% (12.5% to 28.2%)              | 14.0%       |
+| Max drawdown                     | −40.6% (−40.6% to −40.6%)             | −39.3% (−39.3% to −39.3%)             | −29.2% (−40.1% to −27.4%)            | −35.6% (−43.9% to −28.6%)           | −38.3%      |
+| Sharpe                           | 1.24 (1.21 to 1.25)                   | 1.25 (1.20 to 1.26)                   | 0.95 (0.74 to 1.02)                  | 0.69 (0.38 to 1.09)                 | 0.48        |
+| t score                          | 3.26 (3.20 to 3.29)                   | 3.28 (3.16 to 3.33)                   | 2.50 (1.94 to 2.68)                  | 1.81 (1.00 to 2.88)                 | 1.26        |
+| Win rate                         | 46.3% (45.2% to 47.0%)                | 49.0% (48.4% to 49.9%)                | 38.7% (36.7% to 39.9%)               | 55.5% (51.6% to 60.3%)              | -           |
+| Trades per year                  | 96 (95 to 97)                         | 97 (97 to 98)                         | 70 (68 to 72)                        | 97 (97 to 98)                       | -           |
+| Average holding (days)           | 73 (72 to 73)                         | 71 (71 to 72)                         | 46 (44 to 47)                        | 72 (71 to 72)                       | -           |
+| Charges                          | ₹77,796 (₹76,532 to ₹80,013)          | ₹76,145 (₹72,757 to ₹77,365)          | ₹52,681 (₹43,434 to ₹53,643)         | ₹41,333 (₹33,510 to ₹55,970)        | -           |
+| Slippage                         | ₹60,804 (₹59,647 to ₹63,015)          | ₹59,237 (₹56,265 to ₹60,037)          | ₹40,349 (₹32,447 to ₹41,900)         | ₹27,699 (₹20,763 to ₹41,258)        | -           |
+| Tax                              | ₹3,17,951 (₹3,07,575 to ₹3,32,613)    | ₹3,32,194 (₹3,05,228 to ₹3,38,314)    | ₹1,74,143 (₹1,08,287 to ₹1,95,446)   | ₹90,694 (₹52,135 to ₹1,84,438)      | -           |
+| Average cash                     | 1.2% (1.1% to 1.3%)                   | 1.5% (1.4% to 1.6%)                   | 17.8% (17.7% to 18.7%)               | 5.9% (4.4% to 7.4%)                 | 0.0%        |
+| Extra tax if all sold at the end | ₹1,32,671 (₹1,27,297 to ₹1,43,098)    | ₹1,06,537 (₹98,787 to ₹1,20,676)      | ₹28,237 (₹19,932 to ₹31,043)         | ₹6,911 (₹0 to ₹24,246)              | -           |
+| 2020                             | 39.4% (38.0% to 40.7%)                | 32.3% (28.9% to 32.4%)                | 3.8% (3.8% to 9.2%)                  | 5.3% (−16.9% to 20.3%)              | 16.4%       |
+| 2021                             | 129.0% (127.9% to 133.1%)             | 110.9% (110.8% to 113.5%)             | 59.5% (44.7% to 66.7%)               | 52.7% (23.1% to 90.3%)              | 30.2%       |
+| 2022                             | 2.2% (−0.5% to 3.1%)                  | −1.2% (−1.4% to −0.2%)                | −1.5% (−10.6% to 4.1%)               | 2.9% (−12.9% to 22.7%)              | 3.0%        |
+| 2023                             | 93.3% (91.5% to 97.0%)                | 101.9% (96.1% to 103.0%)              | 66.2% (53.2% to 69.1%)               | 54.6% (33.1% to 85.3%)              | 25.8%       |
+| 2024                             | 48.3% (45.1% to 50.7%)                | 58.2% (48.6% to 59.8%)                | 26.6% (21.7% to 44.7%)               | 21.2% (0.5% to 55.5%)               | 15.2%       |
+| 2025                             | −9.5% (−11.3% to −7.9%)               | −5.6% (−6.5% to −3.5%)                | 2.5% (−3.9% to 9.0%)                 | 2.9% (−6.5% to 21.9%)               | 6.7%        |
+| 2026 (to 11 Dec)                 | 39.7% (38.9% to 41.4%)                | 36.0% (35.6% to 39.9%)                | 48.9% (44.5% to 52.9%)               | 5.6% (−13.1% to 21.6%)              | 1.5%        |
+
+Without slippage (charges and tax still included):
+
+| Median (range)                   | Version A                             | Version W                             | Production                           | Random (100, matched to W)          | Nifty 500   |
+|:---------------------------------|:--------------------------------------|:--------------------------------------|:-------------------------------------|:------------------------------------|:------------|
+| Ending value                     | ₹24,23,124 (₹23,39,715 to ₹25,11,214) | ₹23,77,781 (₹23,47,784 to ₹24,65,325) | ₹11,44,173 (₹9,93,029 to ₹13,51,648) | ₹7,15,121 (₹4,56,300 to ₹11,81,462) | ₹4,89,541   |
+| CAGR                             | 43.9% (43.2% to 44.7%)                | 43.5% (43.3% to 44.3%)                | 29.0% (26.4% to 32.2%)               | 20.4% (12.8% to 29.6%)              | 14.0%       |
+| Max drawdown                     | −40.6% (−40.6% to −40.6%)             | −39.2% (−39.2% to −39.2%)             | −31.8% (−33.6% to −27.9%)            | −35.5% (−43.8% to −28.3%)           | −38.3%      |
+| Sharpe                           | 1.25 (1.23 to 1.27)                   | 1.27 (1.26 to 1.29)                   | 1.01 (0.89 to 1.10)                  | 0.75 (0.41 to 1.12)                 | 0.48        |
+| t score                          | 3.28 (3.23 to 3.33)                   | 3.34 (3.32 to 3.40)                   | 2.65 (2.35 to 2.90)                  | 1.98 (1.07 to 2.94)                 | 1.26        |
+| Win rate                         | 46.3% (46.1% to 46.9%)                | 49.7% (49.4% to 50.4%)                | 39.1% (38.2% to 41.0%)               | 56.4% (52.8% to 60.4%)              | -           |
+| Trades per year                  | 96 (96 to 97)                         | 97 (97 to 98)                         | 70 (67 to 72)                        | 97 (97 to 98)                       | -           |
+| Average holding (days)           | 72 (72 to 73)                         | 71 (71 to 72)                         | 45 (45 to 47)                        | 72 (71 to 72)                       | -           |
+| Charges                          | ₹79,936 (₹77,926 to ₹81,289)          | ₹78,464 (₹77,987 to ₹79,323)          | ₹53,206 (₹49,466 to ₹57,558)         | ₹43,069 (₹32,266 to ₹55,992)        | -           |
+| Tax                              | ₹3,30,761 (₹3,14,574 to ₹3,44,320)    | ₹3,50,249 (₹3,39,817 to ₹3,68,588)    | ₹1,86,744 (₹1,55,662 to ₹2,27,043)   | ₹1,03,590 (₹48,601 to ₹1,96,554)    | -           |
+| Average cash                     | 1.2% (1.1% to 1.4%)                   | 1.5% (1.4% to 1.5%)                   | 17.8% (17.6% to 18.0%)               | 5.7% (4.6% to 6.9%)                 | 0.0%        |
+| Extra tax if all sold at the end | ₹1,38,227 (₹1,30,815 to ₹1,44,283)    | ₹1,12,167 (₹1,10,732 to ₹1,25,059)    | ₹30,251 (₹26,213 to ₹35,836)         | ₹7,013 (₹0 to ₹24,610)              | -           |
+| 2020                             | 40.1% (38.3% to 40.3%)                | 31.7% (29.8% to 31.7%)                | 5.8% (5.6% to 7.1%)                  | 6.5% (−14.1% to 22.9%)              | 16.4%       |
+| 2021                             | 135.4% (132.6% to 136.2%)             | 113.4% (113.3% to 117.0%)             | 67.3% (41.2% to 72.8%)               | 56.6% (18.5% to 92.4%)              | 30.2%       |
+| 2022                             | 1.5% (0.2% to 3.7%)                   | −0.1% (−0.2% to 1.0%)                 | 0.6% (−8.0% to 3.3%)                 | 4.1% (−12.1% to 24.3%)              | 3.0%        |
+| 2023                             | 93.7% (89.9% to 95.0%)                | 103.5% (103.5% to 105.1%)             | 72.5% (62.4% to 76.8%)               | 58.1% (33.2% to 84.5%)              | 25.8%       |
+| 2024                             | 49.2% (44.8% to 50.3%)                | 60.1% (57.6% to 60.6%)                | 29.6% (25.5% to 38.0%)               | 23.5% (5.5% to 55.1%)               | 15.2%       |
+| 2025                             | −9.0% (−12.0% to −7.3%)               | −5.5% (−6.1% to −3.6%)                | 3.3% (−1.8% to 7.1%)                 | 2.8% (−6.7% to 17.8%)               | 6.7%        |
+| 2026 (to 11 Dec)                 | 39.7% (39.3% to 41.7%)                | 37.4% (36.4% to 40.4%)                | 50.7% (46.1% to 54.0%)               | 6.7% (−12.3% to 25.4%)              | 1.5%        |
+
+| Check | Result |
+| :--- | :--- |
+| Aim: ends above version A in all 7 runs | **Fail** (0 of 7) |
+| Aim: ends above version A on at least 14 of 18 refresh days | **Fail** (10 of 18) |
+| Original pass mark: ends above the Nifty 500 | Pass |
+| Original pass mark: ends above production | Pass |
+| Original pass mark: beats at least 95% of random runs | Pass (100 of 100) |
+| Original pass mark: worst fall at most 5 points worse than production | **Fail** (10.1 points worse) |
+
+Stress tests (one run each, DP ₹15.375), 18 portfolios per rule:
+
+| Median of 18 refresh days (range) | Version A | Version W | Also sells when more than 10% below the high |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹23.96L (₹17.11L to ₹42.07L) | ₹24.52L (₹14.29L to ₹44.32L) | ₹21.80L (₹14.75L to ₹38.56L) |
+| Ending value without its 5 best stocks | ₹14.45L | ₹14.72L | ₹14.06L |
+| Worst fall | −37.4% | −36.3% | −35.8% |
+| Days on which it beat A | - | 10 of 18 | 6 of 18 |
+
+**Verdict: Rejected.** The filter makes no real difference to profit.
+- **The ranking already does most of this job:** a median 73% of all ranked stocks are too far below their high at a check, but only about a quarter of version A's purchases are. A and W share 16.3 of 20 stocks on average.
+- **Slightly smaller falls:** the worst fall was smaller on 16 of 18 refresh days, but only by about 1 point. Within 2022 it was 31.3% against 34.7%, within 2025 30.1% against 33.2%.
+- **It missed part of the 2020 recovery:** at the check on 2020-03-30 every ranked stock was more than 10% below its high, so nothing could be bought. W made less in 2020 and 2021.
+- **Selling on the same rule is worse:** about a third more sales, and on the last Monday it ended at ₹14.70L against ₹24.01L.
+- **Other limits** on the last Monday (5%, 15%, 20%, 25%) ended at ₹17.45L, ₹23.89L, ₹23.35L and ₹23.57L, all below A.
+- **From January 2019:** ₹30.34L against ₹33.87L for A (one run).
+- **Without slippage** W ended above A in 2 of 7 runs.
+- **t score 3.28:** just below 3.29. It is the twelfth idea tried on the same history.
+- **Checks:** a separate rewrite of the rules gave the same 675 sales and pre-tax ending value for one run. Version A and production were identical to the entries above.

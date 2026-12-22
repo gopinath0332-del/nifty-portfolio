@@ -351,6 +351,23 @@ def test_version_v_holds_12_and_sells_rank_13():
     assert {h["value"] for h in r["still_held"]} == {10_000}
 
 
+def test_far_from_high_uses_the_previous_close(monkeypatch):
+    days = pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"])
+    dist = {"A": [-10.0, -10.1, 0.0], "B": [-30.0, -9.0, -50.0]}
+    monkeypatch.setattr(mm, "DFS", {s: pd.DataFrame({"dt": days, "dist_52w_high_pct": v}) for s, v in dist.items()})
+    assert mm.far_from_high(list(days[1:]), 10.0) == {days[1]: {"B"}, days[2]: {"A"}}
+
+
+def test_version_w_skips_buying_far_stocks_but_keeps_held_ones():
+    names, px = flat()
+    first, second = px.index[0], px.index[1]
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 falls to rank 51 and is replaced
+    far = {first: {"S02"}, second: {"S02", "S03"}}  # S03 is held by then and stays
+    r = mm.simulate(px, px, {first: names, second: order2}, 100_000.0, NO_CHARGES, TaxConfig(), far=far)
+    assert r["holdings"][first] == set(names[:21]) - {"S02"}
+    assert r["holdings"][second] == set(names[:22]) - {"S01", "S02"} and r["far_skips"] == 2
+
+
 def test_reset_every_january_starts_each_year_half_and_half():
     days = pd.to_datetime(["2020-01-01", "2020-12-31", "2021-01-01", "2021-12-31"])
     a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%

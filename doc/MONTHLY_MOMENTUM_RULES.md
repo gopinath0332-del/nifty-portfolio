@@ -68,6 +68,7 @@ At that day's open, sell all shares of every holding ranked **51 or worse**, or 
 
 - No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
 - No limit per sector. At most 5 stocks per sector was tested and rejected: same worst fall, no extra profit
+- No 52-week high rule. Buying only within 10% of the 52-week high was tested and rejected: about the same profit, worst fall about 1 point smaller
 - No trimming or topping up: winners are left to grow
 - No trades between monthly checks
 
@@ -119,7 +120,7 @@ One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after char
 
 - **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing.
 - **It fell too far for the original pass mark** (at most 5 points worse than the live strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **It could be luck:** the t score is just under 3.29, and eleven ideas were tried on the same data.
+- **It could be luck:** the t score is just under 3.29, and twelve ideas were tried on the same data.
 - **The live strategy did better in 2025 and 2026.**
 - **A few stocks make most of the profit:** the best five made 40%.
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.
