@@ -60,7 +60,7 @@ scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks re
 scripts/generate_html_report.py # Chart.js HTML report
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py
+tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
@@ -128,6 +128,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Rank breakouts by 12-month momentum (skip latest month) instead of Breakout % × RVOL (`../Research/momentum_rank_check.py`) | Rejected — won 2020–2024 (median ₹9.74L vs ₹7.06L) but lost unseen 2025–2026 (₹2.70L vs ₹3.56L), below the random-ranking median |
 | Do results-day jumps keep beating the Nifty 500? Event study, 2024+ (`test_earnings_reaction.py`) | Passed as an event study, nothing adopted — top fifth +1.79pp over 45 days after charges (t 5.26, 11 seasons); only +0.99pp among production signals. Needs a portfolio backtest |
 | Break-even stop once +1R (close or intraday-high trigger; 2R sensitivity) (`test_breakeven_stop.py`) | Rejected — loses 4/4 horizons, 5Y ₹7.16L (close) / ₹6.01L (high) vs ₹8.65L; no DD gain; 2R never fires |
+| Monthly momentum portfolio, version A: top 20 by 1/3/6/12-month returns, sell below rank 50 (`test_monthly_momentum.py`, one run 2020 to 2026-12-11) | Failed its pass mark, nothing adopted — median ₹23.78L vs ₹10.87L and beat 100/100 random runs, but DD −40.6% vs −29.2% (limit: 5 points worse), t 3.26 (could be luck), behind production in 2025 and 2026. Survivorship bias inflates it |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

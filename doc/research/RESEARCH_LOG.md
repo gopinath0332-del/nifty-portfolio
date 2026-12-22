@@ -1152,3 +1152,124 @@ Script: `scripts/test_breakeven_stop.py` (option `PortfolioBacktester(breakeven_
 | Last 5Y | BE @ 2R close | ₹8,65,296 | ₹8,44,528–₹9,15,867 | +332.6% | 34.0% | −29.4% | 2.61 | 38.3% | 334 | 1 |
 
 **Verdict: Rejected** — both 1R variants lose on 4/4 horizons (5Y median ₹7.16L close / ₹6.01L high vs ₹8.65L) and max DD does not improve. Breakouts often dip back to the entry price after a +1R push before trending; the stop sells those at break-even and the slot goes to a weaker candidate. At 2R the rule almost never fires (the 50 EMA / 20D-low exits come first), so it is a no-op.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION A (run 2026-12-22)
+
+Script: `scripts/test_monthly_momentum.py --version A`, a separate monthly loop; the live strategy is untouched. Rules and pass mark were fixed before running.
+- **Refresh:** last Monday of the month, or the next trading day. 60 refreshes, the first on 2020-01-27, so the money sits in cash until then.
+- **Ranking:** average percentile of the 1, 3, 6 and 12-month returns, on closes up to the previous trading day. Stocks need 12 months of prices.
+- **Trades at that day's open:** sell holdings ranked 51st or worse, then buy the best ranked until 20 are held, each with portfolio value / 20 or the cash left. No resizing, stop, market filter or sector cap.
+- **Test:** ₹2,00,000, 2020-01-01 to 2024-12-31 only (this replaces the usual 4 horizons). After Zerodha charges, capital-gains tax and 0.1% slippage per side. 7 runs (DP ₹15.00–15.75) for version A and production.
+- **Random:** 100 portfolios with version A's own number of sales and holdings at each refresh, drawn from all eligible stocks.
+- **Nifty 500:** raw index, no costs or tax. Dividends are not counted for anything here.
+- **Left out of every version** (opening gap above 20% up to 2024): ABREL, ASTERDM, BEML, COHANCE, FORCEMOT, IIFL, NMDC, PAYTM, PRIVISCL, RAINBOW, SCI, SUZLON, TATACHEM, TATACOMM, VBL, YESBANK. 445 stocks remain. The 12-month momentum study left out 20 because it also looked at 2025–2026 gaps.
+
+> ⚠️ **Survivorship bias: these results look better than reality.** The test uses today's Nifty 500 list, so stocks that fell out are missing and stocks that joined because they had already risen are included. Random picks from the list made 30.0% a year against 18.0% for the index; part of that gap comes from equal weighting and smaller companies, which this test cannot separate. Momentum probably gains even more from this, because it buys exactly the stocks that rose into the index.
+
+Median, with the range in brackets, after charges, tax and slippage:
+
+| | Version A | Production | Random (100) | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | **₹18,46,372** (₹17,95,181–₹18,58,647) | ₹6,78,202 (₹6,04,504–₹7,47,035) | ₹7,29,629 (₹4,93,861–₹13,55,570) | ₹4,52,122 |
+| CAGR | 56.9% (56.0–57.1) | 28.1% (25.1–30.6) | 30.0% (20.1–47.4) | 18.0% |
+| Max drawdown | **−40.6%** (all runs) | −28.2% (−39.1 to −26.5) | −41.2% (−50.1 to −31.9) | −38.3% |
+| Sharpe | 1.53 (1.51–1.53) | 0.92 (0.81–1.02) | 1.05 (0.65–1.59) | 0.65 |
+| t score | 3.41 (3.37–3.42) | 2.06 (1.82–2.27) | 2.35 (1.45–3.55) | 1.45 |
+| Win rate | 46.3% (45.9–47.2) | 39.3% (37.4–40.3) | 58.8% (54.1–64.5) | - |
+| Trades per year | 96 (95–96) | 72 (70–75) | 96 (95–96) | - |
+| Average holding (days) | 72 (72–72) | 46 (44–47) | 72 (71–73) | - |
+| Charges | ₹43,040 (₹42,423–₹44,092) | ₹32,086 (₹29,466–₹33,059) | ₹28,618 (₹23,113–₹41,429) | - |
+| Slippage | ₹31,966 (₹31,626–₹32,955) | ₹24,085 (₹21,623–₹24,662) | ₹19,145 (₹14,085–₹30,624) | - |
+| Tax | ₹2,52,640 (₹2,45,261–₹2,55,745) | ₹91,041 (₹77,088–₹1,02,522) | ₹99,276 (₹56,442–₹2,04,493) | - |
+| Average cash | 1.5% (1.4–1.6) | 15.2% (15.0–16.3) | 4.6% (3.5–6.0) | 0% |
+| 2020 | 40.5% (40.3 to 40.5) | 3.8% (3.8 to 9.2) | 20.1% (−7.0 to 59.1) | 16.4% |
+| 2021 | 131.7% (131.2 to 135.9) | 62.4% (46.8 to 70.2) | 52.3% (23.9 to 85.0) | 30.2% |
+| 2022 | 2.4% (1.9 to 4.6) | −1.0% (−6.3 to 2.5) | 5.8% (−14.2 to 35.5) | 3.0% |
+| 2023 | 91.3% (91.1 to 95.4) | 67.4% (57.5 to 70.0) | 55.2% (26.4 to 84.7) | 25.8% |
+| 2024 | 41.4% (39.8 to 44.5) | 24.2% (21.7 to 32.1) | 18.8% (−0.8 to 37.8) | 15.2% |
+
+Without slippage (charges and tax still included):
+
+| | Version A | Production | Random (100) |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹19,42,686 (₹17,94,019–₹19,63,907) | ₹6,83,031 (₹6,08,346–₹8,35,832) | ₹7,29,735 (₹4,91,319–₹11,14,004) |
+| CAGR | 58.6% | 28.3% | 30.0% |
+| Max drawdown | −40.6% | −31.3% | −41.2% |
+| Sharpe / t score | 1.56 / 3.49 | 0.94 / 2.10 | 1.05 / 2.35 |
+
+| Pass mark (medians, after all costs) | Result |
+| :--- | :--- |
+| Ends above the Nifty 500 | Pass |
+| Ends above production | Pass |
+| Beats at least 95% of random runs | Pass (100 of 100) |
+| Max drawdown at most 5 points worse than production | **Fail** (12.4 points worse) |
+
+**Verdict: FAIL.** Version A made far more money, but its worst fall was too deep, so it does not pass. Nothing was adopted.
+- **Where it fell:** −40.6% from 2020-02-20 to 2020-03-24. With no market filter or stop it stayed fully invested through the COVID crash. It also fell 34.0% within 2022, against 19.5% for production (one run each, DP ₹15.375).
+- **t score:** 3.41 clears 3.29, but only just, and survivorship bias inflates it. One of the 100 random portfolios also cleared 3.29.
+- **The stock list and equal weighting do much of the work:** all 100 random portfolios beat the Nifty 500, and 63 ended above production's median.
+- **A few stocks matter:** the top 10 made about half of the pre-tax gain (TARIL 9.9%, CUPID 6.1%, GVT&D 5.4%).
+- **April tax:** there is no cash set aside, so paying tax pushes cash below zero until the late-April sales, by at most about 7.3% of the portfolio (2024). Production's engine does the same. In real life that money must come from somewhere else or from early sales.
+- **Small positions:** winners are not trimmed, so cash often ran short: 68 of 499 buys were under half the target amount.
+- **Not deducted:** about ₹67,147 more tax if everything had been sold on the last day (production ₹7,077).
+- **Checks:** a separate rewrite of the rules gave the same rankings, sales and pre-tax ending value for one run. It caught one bug: tied scores were ordered by rounding noise. The first full run had it (median ₹18,92,641, t 3.45, same verdict); the tables above are after the fix.
+- 2025–2026 was not part of this run. The full-period run below came afterwards and is the main result.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION A: ALL AVAILABLE DATA (run 2026-12-22)
+
+Same script, rules, costs and pass mark as the entry above, as one unbroken run from 2020-01-01 to 2026-12-11. Candles start on 2019-01-01 and the ranking needs 12 months, so it cannot start earlier. 83 refreshes, 476 stocks.
+- **Left out of every version** (opening gap above 20%, now checked to 2026-12-11): the 16 above plus HEGAM, KFINTECH, SIEMENS and VEDL.
+- ⚠️ **Survivorship bias: these results look better than reality**, for the reasons given above.
+
+Median, with the range in brackets, after charges, tax and slippage:
+
+| | Version A | Production | Random (100) | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | **₹23,78,083** (₹22,85,342–₹24,44,580) | ₹10,87,283 (₹7,66,376–₹11,97,696) | ₹7,53,656 (₹4,88,279–₹12,32,844) | ₹4,89,541 |
+| CAGR | 43.5% (42.7–44.1) | 28.0% (21.7–29.9) | 21.4% (13.9–30.4) | 14.0% |
+| Max drawdown | **−40.6%** (all runs) | −29.2% (−40.1 to −27.4) | −40.4% (−48.4 to −33.4) | −38.3% |
+| Sharpe | 1.24 (1.21–1.25) | 0.95 (0.74–1.02) | 0.74 (0.44–1.09) | 0.48 |
+| t score | 3.26 (3.20–3.29) | 2.50 (1.94–2.68) | 1.95 (1.17–2.87) | 1.26 |
+| Win rate | 46.3% (45.2–47.0) | 38.7% (36.7–39.9) | 55.9% (51.3–60.4) | - |
+| Trades per year | 96 (95–97) | 70 (68–72) | 96 (95–97) | - |
+| Average holding (days) | 73 (72–73) | 46 (44–47) | 73 (72–74) | - |
+| Charges | ₹77,796 (₹76,532–₹80,013) | ₹52,681 (₹43,434–₹53,643) | ₹46,972 (₹35,809–₹60,685) | - |
+| Slippage | ₹60,804 (₹59,647–₹63,015) | ₹40,349 (₹32,447–₹41,900) | ₹32,901 (₹22,967–₹45,169) | - |
+| Tax | ₹3,17,951 (₹3,07,575–₹3,32,613) | ₹1,74,143 (₹1,08,287–₹1,95,446) | ₹1,13,053 (₹56,528–₹2,27,269) | - |
+| Average cash | 1.2% (1.1–1.3) | 17.8% (17.7–18.7) | 4.0% (2.9–5.1) | 0% |
+| 2020 | 39.4% (38.0 to 40.7) | 3.8% (3.8 to 9.2) | 19.4% (−3.9 to 54.0) | 16.4% |
+| 2021 | 129.0% (127.9 to 133.1) | 59.5% (44.7 to 66.7) | 51.1% (22.0 to 101.7) | 30.2% |
+| 2022 | 2.2% (−0.5 to 3.1) | −1.5% (−10.6 to 4.1) | 6.0% (−10.1 to 23.8) | 3.0% |
+| 2023 | 93.3% (91.5 to 97.0) | 66.2% (53.2 to 69.1) | 55.9% (28.3 to 89.7) | 25.8% |
+| 2024 | 48.3% (45.1 to 50.7) | 26.6% (21.7 to 44.7) | 24.7% (1.2 to 55.5) | 15.2% |
+| 2025 | −9.5% (−11.3 to −7.9) | 2.5% (−3.9 to 9.0) | −0.4% (−15.3 to 23.5) | 6.7% |
+| 2026 (to 11 Dec) | 39.7% (38.9 to 41.4) | 48.9% (44.5 to 52.9) | 1.0% (−11.9 to 14.8) | 1.5% |
+
+Without slippage (charges and tax still included):
+
+| | Version A | Production | Random (100) |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹24,23,124 (₹23,39,715–₹25,11,214) | ₹11,44,173 (₹9,93,029–₹13,51,648) | ₹8,03,549 (₹5,09,750–₹12,64,297) |
+| CAGR | 43.9% | 29.0% | 22.5% |
+| Max drawdown | −40.6% | −31.8% | −40.3% |
+| Sharpe / t score | 1.25 / 3.28 | 1.01 / 2.65 | 0.79 / 2.08 |
+
+| Pass mark (medians, after all costs) | Result |
+| :--- | :--- |
+| Ends above the Nifty 500 | Pass |
+| Ends above production | Pass |
+| Beats at least 95% of random runs | Pass (100 of 100) |
+| Max drawdown at most 5 points worse than production | **Fail** (11.4 points worse) |
+
+**Verdict: FAIL**, nothing adopted. The t score of 3.26 is below 3.29: **could be luck**.
+- **Production did better in both 2025 and 2026.** Version A's lead was built before 2025.
+- **Falls:** the worst was again the COVID crash (2020-02-20 to 2020-03-24). It also fell 33.2% within 2025, against 13.2% for production (one run each, DP ₹15.375).
+- **A few stocks matter more:** CUPID alone made 16.5% of the pre-tax gain and the top 10 about 53%.
+- **April tax** pushed cash down to about −7.4% of the portfolio (2024).
+- **Not deducted:** about ₹1,32,671 more tax if everything had been sold on the last day (production ₹28,237).
+- **Check:** the separate rewrite of the rules again gave the same rankings, 662 sales and pre-tax ending value.
+- 2025–2026 is now used for this idea: later versions have no unseen data left here.

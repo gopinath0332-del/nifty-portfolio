@@ -1,0 +1,133 @@
+"""Refresh dates, ranking, sell cutoff, share count and money flow of scripts/test_monthly_momentum.py."""
+
+import dataclasses
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from scripts import test_monthly_momentum as mm
+from src.config import ChargesConfig, TaxConfig
+
+NO_CHARGES = ChargesConfig(enabled=False)
+
+
+def test_refresh_is_last_monday_or_next_trading_day():
+    days = pd.bdate_range("2024-01-01", "2024-07-30")
+    holidays = pd.to_datetime(["2024-03-25", "2024-04-29", "2024-04-30", "2024-05-01"])
+    got = mm.refresh_dates(days.drop(holidays))
+    assert [str(d.date()) for d in got] == [
+        "2024-01-29", "2024-02-26", "2024-03-26",
+        "2024-05-02",  # April's refresh rolls into May
+        "2024-05-27", "2024-06-24", "2024-07-29"]
+
+
+def test_refresh_dropped_when_no_trading_day_is_left():
+    assert mm.refresh_dates(pd.bdate_range("2024-12-02", "2024-12-27")) == []
+
+
+def closes(n=30, end="2024-03-29", seed=1):
+    days = pd.bdate_range("2022-06-01", end)
+    steps = np.random.default_rng(seed).normal(0, 0.02, (len(days), n))
+    return pd.DataFrame(100 * np.exp(steps.cumsum(axis=0)), index=days, columns=[f"S{i:02d}" for i in range(n)])
+
+
+def test_ranking_ignores_refresh_day_and_later_prices():
+    c, day = closes(), pd.Timestamp("2024-01-29")
+    before = mm.rank_stocks(c, day)
+    changed = c.copy()
+    changed.loc[day:] *= np.random.default_rng(2).uniform(0.1, 10, changed.loc[day:].shape)
+    assert mm.rank_stocks(changed, day) == before
+    changed = c.copy()
+    changed.loc["2024-01-26", before[-1]] *= 100  # the previous close does count
+    assert mm.rank_stocks(changed, day) != before
+
+
+def test_ranking_averages_percentiles_at_calendar_lookbacks():
+    day = pd.Timestamp("2024-01-30")  # signal date Monday 29 January
+    c = pd.DataFrame(100.0, index=pd.bdate_range("2022-06-01", day), columns=list("ABC"))
+    # 12 months back is Sunday 29 January 2023, so Friday the 27th is the base
+    c.loc["2023-01-27", "A"] = 50.0
+    c.loc["2023-01-30", "B"] = 1.0  # one day too late to count
+    c.loc["2023-12-29", "C"] = 200.0  # the 1-month base
+    assert mm.rank_stocks(c, day) == ["A", "B", "C"]
+
+
+def test_tied_scores_are_ordered_by_symbol():
+    day = pd.Timestamp("2024-01-30")
+    names = [f"S{i:02d}" for i in range(28)]
+    c = pd.DataFrame(100.0, index=pd.bdate_range("2022-06-01", day), columns=names)
+    # each stock leads on one look-back and trails on another, so every average is the same
+    c.loc["2023-12-29"] = np.arange(100.0, 128)
+    c.loc["2023-10-27"] = np.arange(100.0, 128)[::-1]
+    c.loc["2023-07-28"] = np.arange(100.0, 128)
+    c.loc["2023-01-27"] = np.arange(100.0, 128)[::-1]
+    assert mm.rank_stocks(c, day) == names
+
+
+def test_ranking_skips_under_12_months_of_prices():
+    c, day = closes(), pd.Timestamp("2024-01-29")  # signal date 26 January
+    c.loc[:"2023-01-26", "S00"] = np.nan  # first price one day too late
+    c.loc[:"2023-01-25", "S01"] = np.nan  # exactly 12 months
+    order = mm.rank_stocks(c, day)
+    assert "S00" not in order and "S01" in order
+
+
+def test_rank_50_is_kept_and_51_is_sold():
+    order = [f"S{i}" for i in range(1, 101)]
+    assert mm.to_sell(["S1", "S50", "S51", "S100"], order) == ["S51", "S100"]
+
+
+@pytest.mark.parametrize("target, cash, price, mult, shares", [
+    (10_000, 50_000, 3_000, 1.0, 3), (10_000, 6_500, 3_000, 1.0, 2), (10_000, 50_000, 10_001, 1.0, 0),
+    (10_000, 50_000, 10_000, 1.001, 0), (10_000, -500, 100, 1.0, 0)])
+def test_share_count(target, cash, price, mult, shares):
+    assert mm.share_count(target, cash, price, mult) == shares
+
+
+def flat(n=60, days=("2024-01-01", "2024-01-02", "2024-01-03")):
+    names = [f"S{i:02d}" for i in range(1, n + 1)]
+    return names, pd.DataFrame(100.0, index=pd.to_datetime(days), columns=names)
+
+
+def test_buys_next_rank_when_one_share_is_too_dear_and_keeps_winners_unsized():
+    names, px = flat()
+    px["S01"] = 6_000.0  # above 1,00,000 / 20
+    px.iloc[1:, 1] = 200.0  # S02 doubles
+    first, second = px.index[0], px.index[1]
+    order2 = names[2:51] + ["S01", "S02"] + names[51:]  # S02 falls to 51st
+    r = mm.simulate(px, px, {first: names, second: order2}, 100_000.0, NO_CHARGES, TaxConfig())
+    assert r["plan"] == {first: (0, 20), second: (1, 20)}
+    assert r["past_top"] == 1  # S21 replaces the dear S01; the second refresh buys S22, ranked 20th
+    assert r["trades"] == [(5_000.0, 1)]
+    assert r["curve"]["equity"].iloc[-1] == pytest.approx(105_000 - r["tax"])
+
+
+def test_never_buys_below_the_sell_cutoff():
+    names, px = flat()
+    px[names[10:50]] = 6_000.0
+    r = mm.simulate(px, px, {px.index[0]: names}, 100_000.0, NO_CHARGES, TaxConfig())
+    assert r["plan"][px.index[0]] == (0, 10)
+    assert r["curve"]["cash"].iloc[-1] == pytest.approx(50_000)
+
+
+def test_charges_slippage_and_tax_reach_the_final_value():
+    names, px = flat(80)
+    px.iloc[1:] = 150.0
+    ch = dataclasses.replace(ChargesConfig(), brokerage_pct=0.1 / 1.18)
+    orders = {px.index[0]: names, px.index[1]: names[20:] + names[:20]}  # all 20 are sold and replaced
+    r = mm.simulate(px, px, orders, 100_000.0, ch, TaxConfig())
+    assert r["plan"][px.index[1]] == (20, 20)
+    profit = 20 * 49 * 50  # 50 shares each would not leave room for charges
+    assert r["curve"]["equity"].iloc[-1] == pytest.approx(100_000 + profit - r["charges"] - r["tax"])
+    assert r["charges"] > 0.001 * r["turnover"] + 20 * 15.34  # slippage and DP are both in there
+    assert 0.15 * 1.04 * (profit - r["charges"]) < r["tax"] < 0.15 * 1.04 * profit
+
+
+def test_random_follows_the_plan_and_seed():
+    names, px = flat()
+    plan = {px.index[0]: (0, 20), px.index[1]: (7, 20)}
+    orders = dict.fromkeys(plan, names)
+    runs = [mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), plan, seed) for seed in (1, 1, 2)]
+    assert all(r["plan"] == plan and r["off_plan"] == 0 and len(r["trades"]) == 7 for r in runs)
+    assert runs[0]["curve"].equals(runs[1]["curve"])
