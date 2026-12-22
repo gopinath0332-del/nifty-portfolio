@@ -6,7 +6,9 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version A
   venv/bin/python scripts/test_monthly_momentum.py --version B   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version D   # shown beside A
+  venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
+  venv/bin/python scripts/test_monthly_momentum.py --compare     # A to E in one table, 2020-2024 only
 
 Version A, rules and pass mark fixed before any run:
   - Refresh on the last Monday of each month, or the next trading day if that is a holiday.
@@ -25,6 +27,12 @@ run with Rs 10,00,000, because many shares cost more than Rs 4,000; the pass mar
 
 Version D, the only change: rank on the 12-month return alone, latest month included. A related idea, ranking
 the live strategy's breakouts by 12-month momentum without the latest month, is already Rejected in AGENTS.md.
+
+Version E is version C with 8% of the portfolio in each stock ranked 1-10 and 0.5% in each ranked 11-50. Every
+refresh resizes all holdings to those targets at the open, sales first. A target below one share stays in cash, so
+a holding whose target falls below one share is sold. Its random portfolios copy, each month, how many stocks
+enter, leave and move between E's top 10 and the rest. Tax uses the oldest shares first. A trade runs from the
+first purchase until the stock is fully sold; trims and top-ups are counted separately.
 
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
@@ -57,12 +65,17 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20}  # version -> stocks held
-SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50}  # version -> worst rank that is kept
-LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,)}  # months; 12 sets eligibility
+SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50}  # version -> worst rank that is kept
+LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,),
+             "E": (1, 3, 6, 12)}  # months; 12 sets eligibility
+WEIGHTS = {"E": [0.08] * 10 + [0.005] * 40}  # share of the portfolio by rank, reset at every refresh
+BASELINE = {"E": "C"}  # version it is shown beside, otherwise A
+TOP = 10
 DP = np.linspace(15.00, 15.75, 7)  # tiny cost changes, to show how much one run depends on trade order
 SEEDS = 100
-LARGE_CAPITAL = 1_000_000.0  # version C only
+COMPARE_END = "2024-12-31"  # --compare sees no later price, not even to choose the stocks
+LARGE_CAPITAL = 1_000_000.0  # versions C and E only
 JUMP = 0.20  # leave out stocks with a larger opening gap: mostly demergers and bad data
 SLIPPAGE_PCT = 0.1
 MAX_DD_EXTRA = 5.0
@@ -103,9 +116,35 @@ def share_count(target: float, cash: float, price: float, buy_mult: float) -> in
     return max(int(min(target, cash) // (price * buy_mult)), 0)
 
 
+def rules(version: str) -> dict:
+    return {"slots": SLOTS[version], "sell_below": SELL_BELOW[version], "weights": WEIGHTS.get(version)}
+
+
+def random_orders(orders: Dict[pd.Timestamp, List[str]], opens: pd.DataFrame, size: int, seed: int) -> Dict[pd.Timestamp, List[str]]:
+    """Random rankings whose top 10 and top `size` change by as many names each month as the real ones."""
+    rng, out = np.random.default_rng(seed), {}
+    real_top, real_rest, top, rest = set(), set(), [], []
+    for day, order in orders.items():
+        new_top, new_rest = set(order[:TOP]), set(order[TOP:size])
+        top, rest = list(rng.permutation(top)), list(rng.permutation(rest))
+        old = set(top) | set(rest)
+        down, up = len(real_top & new_rest), len(real_rest & new_top)
+        stay_top, stay_rest = len(real_top & new_top), len(real_rest & new_rest)
+        price = opens.loc[day]
+        fresh = [s for s in rng.permutation(order) if s not in old and price[s] > 0]
+        n = len(new_top) - stay_top - up
+        next_top = top[:stay_top] + rest[stay_rest:stay_rest + up] + fresh[:n]
+        next_rest = rest[:stay_rest] + top[stay_top:stay_top + down] + fresh[n:n + len(new_rest) - stay_rest - down]
+        top, rest = list(rng.permutation(next_top)), list(rng.permutation(next_rest))
+        chosen = set(top) | set(rest)
+        out[day] = top + rest + [s for s in order if s not in chosen]
+        real_top, real_rest = new_top, new_rest
+    return out
+
+
 def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestamp, List[str]], capital: float,
              charges, tax_cfg, plan: Optional[Dict[pd.Timestamp, Tuple[int, int]]] = None, seed: int = 0,
-             slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"]) -> dict:
+             slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"], weights: Optional[List[float]] = None) -> dict:
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh."""
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
@@ -113,13 +152,72 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
     book = CapitalGainsTaxBook(tax_cfg)
     cash, held, trades, closed, curve = capital, {}, [], [], []
     out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
-           "too_dear": 0, "cash_short": 0, "held": 0.0, "holdings": {}}
+           "too_dear": 0, "cash_short": 0, "held": 0.0, "holdings": {}, "trims": 0, "top_ups": 0, "resize_cost": 0.0,
+           "top_weight": 0.0}
 
-    def gain(p: dict, value: float, fee) -> float:
-        return value - p["cost"] - p["deductible"] - (fee.total - fee.stt)  # STT is not deductible
+    def taxable(lots: List[dict], value: float, fee, day: pd.Timestamp) -> List[Tuple[pd.Timestamp, str, float]]:
+        """One gain per purchase. STT is not deductible."""
+        qty = sum(lot["qty"] for lot in lots)
+        return [(day, "LT" if is_long_term(lot["day"], day, tax_cfg.ltcg_holding_months) else "ST",
+                 (value - (fee.total - fee.stt)) * lot["qty"] / qty - lot["cost"] - lot["deductible"]) for lot in lots]
 
-    def kind(p: dict, day: pd.Timestamp) -> str:
-        return "LT" if is_long_term(p["day"], day, tax_cfg.ltcg_holding_months) else "ST"
+    def sell(s: str, qty: int) -> None:
+        nonlocal cash
+        p, value = held[s], qty * price[s]
+        fee = delivery_charges(value, "sell", charges)
+        cash += value - fee.total
+        out["charges"] += fee.total
+        out["turnover"] += value
+        gone, left = [], qty
+        while left:  # oldest shares first
+            lot = p["lots"][0]
+            part = min(left, lot["qty"]) / lot["qty"]
+            taken = {**lot, "qty": min(left, lot["qty"]), "cost": lot["cost"] * part, "deductible": lot["deductible"] * part}
+            gone.append(taken)
+            left -= taken["qty"]
+            for k in ("qty", "cost", "deductible"):
+                lot[k] -= taken[k]
+            if not lot["qty"]:
+                p["lots"].pop(0)
+        for event in taxable(gone, value, fee, day):
+            book.record(*event)
+        p["qty"] -= qty
+        p["got"] += value
+        p["fee"] += fee.total
+        if p["qty"]:
+            out["trims"] += 1
+            out["resize_cost"] += fee.total
+            return
+        pnl = p["got"] - p["paid"] - p["fee"]
+        trades.append((pnl, (day - p["day"]).days))
+        closed.append({"symbol": s, "bought": p["day"], "sold": day, "buy_price": p["paid"] / p["bought"],
+                       "sell_price": price[s], "qty": p["bought"], "cost": p["paid"], "fees": p["fee"],
+                       "pnl": pnl, "days": (day - p["day"]).days, "buy_rank": p["rank"], "sell_rank": order.index(s) + 1})
+        del held[s]
+
+    def buy(s: str, qty: int) -> None:
+        nonlocal cash
+        cost = qty * price[s]
+        fee = delivery_charges(cost, "buy", charges)
+        cash -= cost + fee.total
+        out["charges"] += fee.total
+        out["turnover"] += cost
+        if s in held:
+            out["top_ups"] += 1
+            out["resize_cost"] += fee.total
+        else:
+            out["buys"] += 1
+            out["past_top"] += plan is None and order.index(s) >= slots
+        p = held.setdefault(s, {"lots": [], "qty": 0, "bought": 0, "paid": 0.0, "got": 0.0, "fee": 0.0, "day": day,
+                                "rank": order.index(s) + 1})
+        p["lots"].append({"qty": qty, "cost": cost, "deductible": fee.total - fee.stt, "day": day})
+        p["qty"] += qty
+        p["bought"] += qty
+        p["paid"] += cost
+        p["fee"] += fee.total
+
+    def portfolio_value() -> float:
+        return cash + sum(p["qty"] * (price[s] if price[s] > 0 else cl[i - 1, col[s]]) for s, p in held.items())
 
     for i, day in enumerate(dates):
         if i and fy_of(day) > fy_of(dates[i - 1]):
@@ -130,48 +228,46 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
         if day in orders:
             order = orders[day]
             price = {s: op[i, col[s]] for s in set(order) | set(held)}
-            can_trade = [s for s in held if price[s] > 0]
-            if plan is None:
-                sells, buys, want = to_sell(can_trade, order, sell_below), order[:sell_below], slots
+            can_trade, before = [s for s in held if price[s] > 0], set(held)
+            if weights:
+                total = portfolio_value()
+                goal = {s: share_count(total * w, np.inf, price[s], mult) for s, w in zip(order, weights) if price[s] > 0}
+                out["too_dear"] += sum(q == 0 for q in goal.values())
+                for s in can_trade:
+                    if held[s]["qty"] > goal.get(s, 0):
+                        sell(s, held[s]["qty"] - goal.get(s, 0))
+                for s, q in goal.items():
+                    need = q - (held[s]["qty"] if s in held else 0)
+                    if need > 0:
+                        qty = min(need, share_count(np.inf, cash, price[s], mult))
+                        out["cash_short"] += qty < need
+                        if qty:
+                            buy(s, qty)
+                total = portfolio_value()
+                out["top_weight"] += sum(held[s]["qty"] * price[s] for s in order[:TOP]
+                                         if s in held and price[s] > 0) / total / len(orders)
             else:
-                n_sell, want = plan[day]
-                sells = list(rng.permutation(sorted(can_trade))[:n_sell])
-                buys = [s for s in rng.permutation(order) if s not in held]  # held now, so sold names stay out too
-            for s in sells:
-                p = held.pop(s)
-                value = p["qty"] * price[s]
-                fee = delivery_charges(value, "sell", charges)
-                cash += value - fee.total
-                out["charges"] += fee.total
-                out["turnover"] += value
-                book.record(day, kind(p, day), gain(p, value, fee))
-                pnl = value - p["cost"] - fee.total - p["fee"]
-                trades.append((pnl, (day - p["day"]).days))
-                closed.append({"symbol": s, "bought": p["day"], "sold": day, "buy_price": p["cost"] / p["qty"],
-                               "sell_price": price[s], "qty": p["qty"], "cost": p["cost"], "fees": fee.total + p["fee"],
-                               "pnl": pnl, "days": (day - p["day"]).days, "buy_rank": p["rank"], "sell_rank": order.index(s) + 1})
-            target = (cash + sum(p["qty"] * (price[s] if price[s] > 0 else cl[i - 1, col[s]])
-                                 for s, p in held.items())) / slots
-            for s in buys:
-                if len(held) >= want:
-                    break
-                if s in held or not price[s] > 0:
-                    continue
-                qty = share_count(target, cash, price[s], mult)
-                if not qty:
-                    out["cash_short" if share_count(target, target, price[s], mult) else "too_dear"] += 1
-                    continue
-                cost = qty * price[s]
-                fee = delivery_charges(cost, "buy", charges)
-                cash -= cost + fee.total
-                out["charges"] += fee.total
-                out["turnover"] += cost
-                out["buys"] += 1
-                out["small_buys"] += cost < target / 2
-                out["past_top"] += plan is None and order.index(s) >= slots
-                held[s] = {"qty": qty, "cost": cost, "fee": fee.total, "deductible": fee.total - fee.stt, "day": day,
-                           "rank": order.index(s) + 1}
-            out["plan"][day] = (len(sells), len(held))
+                if plan is None:
+                    sells, buys, want = to_sell(can_trade, order, sell_below), order[:sell_below], slots
+                else:
+                    n_sell, want = plan[day]
+                    sells = list(rng.permutation(sorted(can_trade))[:n_sell])
+                    buys = [s for s in rng.permutation(order) if s not in held]  # held now, so sold names stay out too
+                for s in sells:
+                    sell(s, held[s]["qty"])
+                target = portfolio_value() / slots
+                for s in buys:
+                    if len(held) >= want:
+                        break
+                    if s in held or not price[s] > 0:
+                        continue
+                    qty = share_count(target, cash, price[s], mult)
+                    if not qty:
+                        out["cash_short" if share_count(target, target, price[s], mult) else "too_dear"] += 1
+                        continue
+                    out["small_buys"] += qty * price[s] < target / 2
+                    buy(s, qty)
+            out["plan"][day] = (len(before - set(held)), len(held))
             out["holdings"][day] = set(held)
             out["held"] += len(held) / len(orders)
             out["off_plan"] += plan is not None and out["plan"][day] != plan[day]
@@ -179,13 +275,13 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
         curve.append((cash + sum(p["qty"] * cl[i, col[s]] for s, p in held.items()), cash))
 
     last = dates[-1]
-    still_held = [{"symbol": s, "bought": p["day"], "buy_price": p["cost"] / p["qty"], "last_price": cl[-1, col[s]],
-                   "qty": p["qty"], "cost": p["cost"], "value": p["qty"] * cl[-1, col[s]], "fees": p["fee"]}
-                  for s, p in held.items()]
-    unsold = []
+    still_held, unsold = [], []
     for s, p in held.items():
-        value = p["qty"] * cl[-1, col[s]]
-        unsold.append((last, kind(p, last), gain(p, value, delivery_charges(value, "sell", charges))))
+        value, cost = p["qty"] * cl[-1, col[s]], sum(lot["cost"] for lot in p["lots"])
+        still_held.append({"symbol": s, "bought": p["day"], "buy_price": cost / p["qty"], "last_price": cl[-1, col[s]],
+                           "qty": p["qty"], "cost": cost, "value": value, "fees": p["fee"],
+                           "pnl": p["got"] + value - p["paid"] - p["fee"]})
+        unsold += taxable(p["lots"], value, delivery_charges(value, "sell", charges), last)
     if_sold = book.preview_fy(fy_of(last), unsold).tax
     due = book.settle_fy(fy_of(last)).tax
     curve[-1] = (curve[-1][0] - due, curve[-1][1] - due)
@@ -209,8 +305,9 @@ def metrics(curve: pd.DataFrame, capital: float, trades: List[Tuple[float, int]]
             **{str(y): r * 100 for y, r in (year_end / year_end.shift(1, fill_value=capital) - 1).items()}}
 
 
-def init() -> List[str]:
-    global CFG, DFS, OPENS, CLOSES, ORDERS
+def init(end: str = END) -> List[str]:
+    global CFG, DFS, OPENS, CLOSES, ORDERS, END, YEARS
+    END, YEARS = end, (pd.Timestamp(end) - pd.Timestamp(START)).days / 365.25
     CFG = load_config(env_path=Path("no-such.env"))  # never read .env
     dfs = make_prod_bt(CFG, START, CFG.charges).load_universe_data()
     dfs = {s: d[d["dt"] <= END] for s, d in sorted(dfs.items())}
@@ -233,10 +330,10 @@ def costs(slippage: bool, dp: float):
     return dataclasses.replace(CFG.charges, dp_charge_per_sell=dp, brokerage_pct=CFG.charges.brokerage_pct + slip)
 
 
-def run_production(capital: float, charges) -> dict:
+def run_production(capital: float, charges, banned: Tuple[str, ...] = ()) -> dict:
     bt = make_prod_bt(CFG, START, charges)
     bt.end_date, bt.tax_cfg, bt.initial_capital = pd.Timestamp(END), CFG.tax, capital
-    return bt.run(DFS)
+    return bt.run({s: d for s, d in DFS.items() if s not in banned})
 
 
 def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
@@ -250,13 +347,16 @@ def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
         extra = {"charges": r["total_charges"], "tax": r["total_tax"], "tax_if_sold": r["liquidation_tax_estimate"],
                  "turnover": r["buy_turnover"] + r["sell_turnover"]}
     else:
-        rules = {"slots": SLOTS[version], "sell_below": SELL_BELOW[version]}
-        r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules)
-        if how == "Random":
-            r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, r["plan"], seed, **rules)
+        if how == "Random" and version in WEIGHTS:
+            r = simulate(OPENS, CLOSES, random_orders(ORDERS[version], OPENS, SLOTS[version], seed), capital, charges, CFG.tax,
+                         **rules(version))
+        else:
+            r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules(version))
+        if how == "Random" and version not in WEIGHTS:
+            r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, r["plan"], seed, **rules(version))
         m = metrics(r["curve"], capital, r["trades"])
         extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan",
-                                   "too_dear", "cash_short", "held")}
+                                   "too_dear", "cash_short", "held", "trims", "top_ups", "resize_cost", "top_weight")}
     slip_paid = extra.pop("turnover") * SLIPPAGE_PCT / 100 if slippage else 0.0
     extra["charges"] -= slip_paid
     return {"how": how, "capital": capital, "slippage": slippage, "dp": dp, "seed": seed, **m, **extra, "slip_paid": slip_paid}
@@ -279,13 +379,13 @@ def average_shared(a: Dict[pd.Timestamp, set], b: Dict[pd.Timestamp, set]) -> fl
     return float(np.mean([len(a[day] & b[day]) for day in a]))
 
 
-def print_shared(letter: str, capital: float) -> None:
-    runs = [[simulate(OPENS, CLOSES, ORDERS[v], capital, costs(True, dp), CFG.tax, slots=SLOTS[v],
-                      sell_below=SELL_BELOW[v])["holdings"] for v in ("A", letter)] for dp in DP]
+def print_shared(letter: str, base: str, capital: float) -> None:
+    runs = [[simulate(OPENS, CLOSES, ORDERS[v], capital, costs(True, dp), CFG.tax,
+                      **rules(v))["holdings"] for v in (base, letter)] for dp in DP]
     shared = [average_shared(a, b) for a, b in runs]
     a, b = runs[len(runs) // 2]
     years = pd.Series({day: len(a[day] & b[day]) for day in a}).groupby(lambda d: d.year).mean()
-    print(f"Holdings shared by version A and version {letter} after each refresh, with slippage: {np.median(shared):.1f} on average "
+    print(f"Holdings shared by version {base} and version {letter} after each refresh, with slippage: {np.median(shared):.1f} on average "
           f"({min(shared):.1f} to {max(shared):.1f} across runs). Middle run by year: "
           + ", ".join(f"{y} {v:.1f}" for y, v in years.items()))
 
@@ -318,38 +418,130 @@ def summary(df: pd.DataFrame, index: dict) -> Tuple[List[str], List[List[str]]]:
     return ["Median (range)", *groups, "Nifty 500"], rows
 
 
-def print_results(df: pd.DataFrame, index: dict, version: str) -> None:
+def print_results(df: pd.DataFrame, index: dict, version: str, base: str) -> None:
     headers, rows = summary(df, index)
     print(tabulate(rows, headers=headers, tablefmt="github", disable_numparse=True))
     groups = dict(list(df.groupby("how", sort=False)))
     for name, g in groups.items():
-        if "Version" in name:
+        if name[-1] in WEIGHTS or (name == "Random" and version[-1] in WEIGHTS):
+            m = g[["held", "buys", "trims", "top_ups", "resize_cost", "per_year", "too_dear", "cash_short", "top_weight"]].median()
+            print(f"{name} (medians): {m['held']:.1f} stocks held after a refresh, {m['buys']:.0f} new buys, {m['per_year']:.0f} full "
+                  f"sales a year, {m['trims'] / YEARS:.0f} trims a year, {m['top_ups'] / YEARS:.0f} top-ups a year. Trims and top-ups cost "
+                  f"{rs(m['resize_cost'])} in charges and slippage. Top {TOP} were {m['top_weight']:.0%} of the portfolio after a refresh. "
+                  f"Target below one share: {m['too_dear']:.0f} times ({m['too_dear'] / (len(ORDERS['A']) * SLOTS[version[-1]]):.0%} of targets). "
+                  f"Buys cut short by cash: {m['cash_short']:.0f}")
+        elif "Version" in name:
             m = g[["buys", "small_buys", "past_top", "too_dear", "cash_short", "held"]].median()
             print(f"{name} (medians): {m['held']:.1f} stocks held after a refresh, {m['buys']:.0f} buys, "
                   f"{m['small_buys']:.0f} under half the target amount, {m['past_top']:.0f} past rank {SLOTS[name[-1]]}. "
                   f"Not bought: {m['too_dear']:.0f} times one share cost more than the amount per stock "
                   f"({m['too_dear'] / (m['buys'] + m['too_dear'] + m['cash_short']):.0%} of tries), "
                   f"{m['cash_short']:.0f} times cash had run out")
-    if version != "Version A":
-        a, b = groups["Version A"], groups[version]
-        print(f"{version} minus version A (medians): " + ", ".join(
+    if version != base:
+        a, b = groups[base], groups[version]
+        print(f"{version} minus {base} (medians): " + ", ".join(
             f"{label} {rs(b[k].median() - a[k].median(), sign=True)}"
             for label, k in (("ending value", "end"), ("charges", "charges"), ("slippage", "slip_paid"), ("tax", "tax"))))
     rand = groups["Random"]
-    print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS['A'])}")
+    if version[-1] not in WEIGHTS:
+        print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS['A'])}")
+
+
+def without_best_year(row: pd.Series) -> float:
+    """Yearly return (%) over the other calendar years."""
+    years = sorted(row[[str(y) for y in range(int(START[:4]), int(END[:4]) + 1)]] / 100 + 1)
+    return (np.prod(years[:-1]) ** (1 / (len(years) - 1)) - 1) * 100
+
+
+def top_five(gains: List[Tuple[str, float]]) -> Tuple[Tuple[str, ...], float]:
+    """The 5 most profitable stocks and their share of the total profit."""
+    total = pd.DataFrame(gains, columns=["symbol", "pnl"]).groupby("symbol")["pnl"].sum().sort_values(ascending=False)
+    return tuple(total.index[:5]), total.iloc[:5].sum() / total.sum() * 100
+
+
+def job_without_top_five(a: Tuple[str, str, float, float]) -> dict:
+    """Run once, then again with that run's 5 most profitable stocks never bought."""
+    how, version, capital, dp = a
+    charges = costs(True, dp)
+    if how == "Production":
+        r = run_production(capital, charges)
+        gains = [(t.symbol, t.pnl) for t in r["closed_trades"]]
+        gains += [(s, p["qty"] * (CLOSES[s].ffill().iloc[-1] - p["entry_price"]) - p.get("buy_charges", 0.0))
+                  for s, p in r["open_positions"].items()]
+        assert np.isclose(sum(g for _, g in gains) - r["total_tax"], r["ending_equity"] - capital, rtol=1e-3)
+        banned, share = top_five(gains)
+        curve = run_production(capital, charges, banned)["equity_df"]
+    else:
+        r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules(version))
+        banned, share = top_five([(t["symbol"], t["pnl"]) for t in r["closed"] + r["still_held"]])
+        orders = {day: [s for s in order if s not in banned] for day, order in ORDERS[version].items()}
+        curve = simulate(OPENS, CLOSES, orders, capital, charges, CFG.tax, **rules(version))["curve"]
+    m = metrics(curve, capital, [])
+    return {"how": how, "dp": dp, "banned": ", ".join(banned), "share": share, "end": m["end"], "cagr": m["cagr"], "dd": m["dd"]}
+
+
+def compare() -> None:
+    """Versions A to E beside production, the Nifty 500 and each version's own random portfolios."""
+    left_out = init(COMPARE_END)
+    capital = CFG.capital.total_capital
+    names = {f"Version {v}": v for v in SLOTS}
+    print(f"Versions A to E, {START} to {END}, {rs(capital)}, after charges, tax and {SLIPPAGE_PCT}% slippage per side. "
+          f"Stocks used: {len(DFS)}. Left out: {', '.join(left_out)}")
+    print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
+    runs = [(h, v, capital, dp) for h, v in [*names.items(), ("Production", "A")] for dp in DP]
+    jobs = [(h, v, c, True, dp, 0) for h, v, c, dp in runs]
+    rand_jobs = [("Random", v, capital, True, DP[i % len(DP)], i) for v in SLOTS for i in range(SEEDS)]
+    with get_context("spawn").Pool(8, initializer=init, initargs=(COMPARE_END,)) as pool:
+        less = pool.map_async(job_without_top_five, runs, chunksize=1)
+        df = pd.DataFrame(pool.map(job, jobs + rand_jobs, chunksize=1))
+        less = pd.DataFrame(less.get())
+    df["version"] = [j[1] for j in jobs + rand_jobs]
+    Path("reports").mkdir(exist_ok=True)
+    df.to_csv("reports/monthly_momentum_compare.csv", index=False)
+    less.to_csv("reports/monthly_momentum_compare_without_top5.csv", index=False)
+
+    main_runs, rand, index = df[df["how"] != "Random"], df[df["how"] == "Random"], index_row(capital)
+    headers, rows = summary(main_runs, index)
+    for label, k, f in (("ending value", "end", rs), ("max drawdown", "dd", "{:.1f}%".format), ("t score", "t", "{:.2f}".format)):
+        rows.append([f"Its random picks: {label}"] + [f"{f(g[k].median())} ({f(g[k].min())} to {f(g[k].max())})"
+                                                     for _, g in rand.groupby("version")] + ["-", "-"])
+    print(tabulate(rows, headers=headers, tablefmt="github", disable_numparse=True))
+
+    results = {h: verdict(pd.concat([main_runs, rand[rand["version"] == v]]), index["end"], h) for h, v in names.items()}
+    print()
+    for h, res in results.items():
+        print(f"{h}: {'PASS' if all(res.values()) else 'FAIL'}. " + "; ".join(f"{'pass' if ok else 'FAIL'}: {n}" for n, ok in res.items()))
+
+    print("\nHow much depends on one year or five stocks (medians)")
+    years = [str(y) for y in range(int(START[:4]), int(END[:4]) + 1)]
+    rows = []
+    for h, g in main_runs.groupby("how", sort=False):
+        x = less[less["how"] == h]
+        rows.append([h, g[years].median().idxmax(), f"{g['cagr'].median():.1f}%", f"{g.apply(without_best_year, axis=1).median():.1f}%",
+                     f"{x['share'].median():.0f}%", rs(g["end"].median()), rs(x["end"].median()), f"{x['cagr'].median():.1f}%",
+                     f"{x['dd'].median():.1f}%", x["banned"].iloc[len(DP) // 2]])
+    best = max(years, key=lambda y: index[y])
+    rows.append(["Nifty 500", best, f"{index['cagr']:.1f}%", f"{without_best_year(pd.Series(index)):.1f}%", "-", rs(index["end"]), "-", "-", "-", "-"])
+    print(tabulate(rows, headers=["", "Best year", "CAGR", "Yearly return without it", "Top 5 stocks' share of profit", "Ending value",
+                                  "Ending value without them", "CAGR without them", "Max drawdown without them", "Top 5 (middle run)"],
+                   tablefmt="github", disable_numparse=True))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", choices=tuple(SELL_BELOW), default="A")
-    letter = ap.parse_args().version
-    version = f"Version {letter}"
+    ap.add_argument("--compare", action="store_true")
+    args = ap.parse_args()
+    if args.compare:
+        return compare()
+    letter = args.version
+    version, base = f"Version {letter}", BASELINE.get(letter, "A")
     left_out = init()
     print(f"{version}, {START} to {END}. Stocks used: {len(DFS)}. Left out of every version: {', '.join(left_out)}")
     print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
-    shown = [(f"Version {v}", v) for v in sorted({"A", letter})] + [("Production", letter)]
+    shown = [(f"Version {v}", v) for v in sorted({base, letter})] + [("Production", letter)]
     capital = CFG.capital.total_capital
-    capitals = (capital, LARGE_CAPITAL) if letter == "C" else (capital,)
+    capitals = (capital, LARGE_CAPITAL) if letter in "CE" else (capital,)
     jobs = [(h, v, c, slip, dp, 0) for c in capitals for slip in (True, False) for h, v in shown for dp in DP]
     jobs += [("Random", letter, c, slip, DP[i % len(DP)], i) for c in capitals for slip in (True, False) for i in range(SEEDS)]
     with get_context("spawn").Pool(8, initializer=init) as pool:
@@ -359,9 +551,9 @@ def main() -> None:
     for c in capitals:
         for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
             print(f"\nStarting with {rs(c)}. {label}")
-            print_results(df[(df["capital"] == c) & (df["slippage"] == slip)], index_row(c), version)
-        if letter != "A":
-            print_shared(letter, c)
+            print_results(df[(df["capital"] == c) & (df["slippage"] == slip)], index_row(c), version, f"Version {base}")
+        if letter != base:
+            print_shared(letter, base, c)
     main_runs, index = df[(df["capital"] == capital) & df["slippage"]], index_row(capital)
     res = verdict(main_runs, index["end"], version)
     print("\n" + "\n".join(f"{'PASS' if ok else 'FAIL'}: {name}" for name, ok in res.items()))

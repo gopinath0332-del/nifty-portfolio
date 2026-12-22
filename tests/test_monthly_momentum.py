@@ -89,7 +89,7 @@ def test_ranking_skips_under_12_months_of_prices():
     assert "S00" not in order and "S01" in order
 
 
-@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50), ("D", 50)])
+@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50), ("D", 50), ("E", 50)])
 def test_cutoff_rank_is_kept_and_the_next_is_sold(version, cutoff):
     order = [f"S{i}" for i in range(1, 101)]
     held = ["S1", f"S{cutoff}", f"S{cutoff + 1}", "S100"]
@@ -177,6 +177,77 @@ def test_charges_slippage_and_tax_reach_the_final_value():
     assert 0.15 * 1.04 * (profit - r["charges"]) < r["tax"] < 0.15 * 1.04 * profit
 
 
+def resized(orders, px, capital=100_000.0, charges=NO_CHARGES):
+    return mm.simulate(px, px, orders, capital, charges, TaxConfig(), **mm.rules("E"))
+
+
+def test_version_e_puts_8_percent_in_ranks_1_to_10_and_half_a_percent_in_the_rest():
+    assert sum(mm.WEIGHTS["E"]) == pytest.approx(1)
+    names, px = flat()
+    r = resized({px.index[0]: names}, px)
+    assert {h["symbol"]: h["value"] for h in r["still_held"]} == {s: 8_000 if i < 10 else 500 for i, s in enumerate(names[:50])}
+    assert r["top_weight"] == pytest.approx(0.8)
+
+
+def test_version_e_keeps_cash_when_the_target_is_below_one_share():
+    names, px = flat()
+    px["S20"] = 501.0
+    r = resized({px.index[0]: names}, px)
+    assert "S20" not in {h["symbol"] for h in r["still_held"]} and r["too_dear"] == 1
+    assert r["curve"]["cash"].iloc[-1] == pytest.approx(500)
+
+
+def test_version_e_resizes_up_down_and_out_with_sales_paying_for_buys():
+    names, px = flat()
+    order2 = ["S11"] + names[1:10] + ["S01"] + names[11:49] + ["S51", "S50"] + names[51:]  # S01 and S11 swap, S50 leaves
+    r = resized({px.index[0]: names, px.index[1]: order2}, px)
+    value = {h["symbol"]: h["value"] for h in r["still_held"]}
+    assert (value["S01"], value["S11"], value["S51"]) == (500, 8_000, 500) and "S50" not in value
+    assert (r["trims"], r["top_ups"], r["buys"], len(r["trades"])) == (1, 1, 51, 1)
+    assert r["curve"]["cash"].iloc[-1] == pytest.approx(0)
+
+
+def test_every_resize_pays_charges_and_ends_reconciled():
+    names, px = flat()
+    px.iloc[1:, :5] = 150.0
+    ch = dataclasses.replace(ChargesConfig(), brokerage_pct=0.1 / 1.18)
+    r = resized({px.index[0]: names, px.index[1]: names}, px, 1_000_000.0, ch)
+    assert r["trims"] == 5 and r["top_ups"] > 0 and r["trades"] == []
+    assert r["resize_cost"] > 5 * 15.34
+    assert r["tax"] > 0  # the trims realise gains
+    gain = sum(h["pnl"] for h in r["still_held"])
+    assert r["curve"]["equity"].iloc[-1] == pytest.approx(1_000_000 + gain - r["tax"])
+
+
+def test_partial_sales_are_taxed_on_the_oldest_shares():
+    names = [f"S{i:02d}" for i in range(1, 61)]
+    days = pd.to_datetime(["2022-05-02", "2023-04-03", "2023-06-01", "2023-06-02"])
+    px = pd.DataFrame(100.0, index=days, columns=names)
+    px.iloc[2:, 0] = 400.0
+    low, high = names[1:11] + ["S01"] + names[11:], names  # S01 ranks 11th, then 1st
+    r = resized({days[0]: low, days[1]: high, days[2]: low}, px, 10_000_000.0)
+    # 500 shares from May 2022, 7,500 from April 2023, then trimmed to about 0.5%. Oldest first: 500 sold are long term
+    left = next(h["qty"] for h in r["still_held"] if h["symbol"] == "S01")
+    short = (8_000 - left - 500) * 300
+    long = 500 * 300 - 100_000
+    assert r["tax"] == pytest.approx((short * 0.15 + long * 0.10) * 1.04)
+
+
+def test_random_orders_change_as_many_names_as_the_real_ones():
+    rng, names = np.random.default_rng(3), [f"S{i:02d}" for i in range(80)]
+    days = pd.bdate_range("2024-01-01", periods=8)
+    real = {d: list(rng.permutation(names[:70])) for d in days}
+    fake = mm.random_orders(real, pd.DataFrame(100.0, index=days, columns=names), 50, 1)
+
+    def moves(orders):
+        sets = [(set(o[:10]), set(o[10:50])) for o in orders.values()]
+        return [[len(x & y) for x in a for y in b] for a, b in zip(sets, sets[1:])]
+
+    assert moves(fake) == moves(real) and fake != real
+    assert all(sorted(fake[d]) == sorted(real[d]) for d in days)
+    assert fake == mm.random_orders(real, pd.DataFrame(100.0, index=days, columns=names), 50, 1)
+
+
 def test_random_follows_the_plan_and_seed():
     names, px = flat()
     plan = {px.index[0]: (0, 20), px.index[1]: (7, 20)}
@@ -198,3 +269,13 @@ def test_report_histogram_counts_every_run():
     h = report.histogram({"Random": pd.Series(range(100_000, 200_000, 1_000)), "Version A": pd.Series([2_400_000.0] * 7)})
     assert sum(h["series"]["Random"]) == 100 and h["series"]["Version A"][-1] == 7
     assert h["labels"][-1].endswith("24.0 lakh")
+
+
+def test_without_best_year_drops_only_the_best_one():
+    row = pd.Series({str(y): 10.0 for y in range(2020, 2027)} | {"2021": 300.0})
+    assert mm.without_best_year(row) == pytest.approx(10)
+
+
+def test_top_five_adds_up_each_stock_first():
+    gains = [("A", 10), ("B", 30), ("A", 25), ("C", 5), ("D", 4), ("E", 3), ("F", 2), ("G", -9)]
+    assert mm.top_five(gains) == (("A", "B", "C", "D", "E"), pytest.approx(77 / 70 * 100))
