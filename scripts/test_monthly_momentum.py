@@ -83,6 +83,7 @@ from scripts.test_turtle_classic import make_prod_bt
 from src.charges import buy_cost_multiplier, delivery_charges
 from src.config import load_config
 from src.formatting import rs
+from src.momentum import rank_stocks, share_count, to_sell
 from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
@@ -121,32 +122,11 @@ def refresh_dates(calendar: pd.DatetimeIndex) -> List[pd.Timestamp]:
     return out
 
 
-def rank_stocks(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = LOOKBACKS["A"]) -> List[str]:
-    """Eligible symbols, best first, from closes before `refresh` only."""
-    past = closes.loc[closes.index < refresh].ffill()
-    asof = past.index[-1]
-    returns = pd.DataFrame({m: past.iloc[-1] / past.loc[:asof - pd.DateOffset(months=m)].iloc[-1] - 1
-                            for m in months})
-    score = returns.dropna(subset=[12]).rank(pct=True).mean(axis=1).round(12)  # so float noise cannot order ties
-    return list(score.sort_index().sort_values(ascending=False, kind="stable").index)
-
-
 def below_average(index_close: pd.Series, days: List[pd.Timestamp], length: int = FILTER_DAYS) -> set:
     """Days whose previous index close was below its `length`-day average."""
     past = {day: index_close.loc[index_close.index < day].iloc[-length:] for day in days}
     assert all(len(p) == length for p in past.values()), "not enough index history for the average"
     return {day for day, p in past.items() if p.iloc[-1] < p.mean()}
-
-
-def to_sell(held: List[str], order: List[str], sell_below: int) -> List[str]:
-    """Holdings ranked worse than `sell_below`."""
-    keep = set(order[:sell_below])
-    return [s for s in held if s not in keep]
-
-
-def share_count(target: float, cash: float, price: float, buy_mult: float) -> int:
-    """Whole shares that fit in the amount per stock, charges included."""
-    return max(int(min(target, cash) // (price * buy_mult)), 0)
 
 
 def rules(version: str) -> dict:

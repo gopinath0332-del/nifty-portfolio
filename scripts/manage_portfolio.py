@@ -97,7 +97,7 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
     print("=" * 75)
 
     if not summary["positions"]:
-        print(f"\nNo active strategy positions tracked. All {summary['max_positions']} slots are open for fresh breakouts.\n")
+        print(f"\nNo active strategy positions tracked. All {summary['max_positions']} slots are open.\n")
         return
 
     table_data = []

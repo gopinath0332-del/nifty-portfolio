@@ -2051,3 +2051,11 @@ Median ending value of each pot, from ₹1,00,000 each, with slippage:
 - **t score 3.11:** below 3.29 in all 7 runs with slippage, so it could be luck. It is the ninth idea tried on the same history.
 - **Checks:** for one run, holdings rebuilt from the trade lists showed no stock in both pots at any time, and every sale by version A followed its rules. Version A, production and the first half-and-half test are unchanged by the code change.
 - **Before live use:** the live code cannot tell two pots apart in one account. `PortfolioManager.sync_with_exchange()` adds every unknown stock it finds at Zerodha to the live portfolio (up to `max_positions`), so version A's stocks would take live slots and get the live strategy's sell signals.
+
+---
+
+### 📌 DECISION: VERSION A GOES LIVE (2026-12-22)
+
+The user chose to replace the live breakout strategy with monthly momentum version A, without a paper-trading period. This is the user's decision, not a passed test: version A failed the original pass mark on drawdown (−40.6%), its t score is 3.26 against 3.29, and production did better in 2025 and 2026. Orders are placed by hand.
+
+Check: the live planner (`src/momentum.py`) was run beside the backtest on real prices for 82 monthly checks (1,336 trades). Every share count was the same.

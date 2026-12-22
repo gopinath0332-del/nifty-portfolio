@@ -1,5 +1,7 @@
 # Nifty 500 Momentum & Donchian Trend-Following Strategy
 
+> **Off live since 2026-12-22.** The live strategy is monthly momentum: [MONTHLY_MOMENTUM_RULES.md](MONTHLY_MOMENTUM_RULES.md). This one runs again with `momentum.enabled: false`, and the backtests still use it.
+
 This document specifies the exact **Entry Conditions**, **Exit Conditions**, **Candidate Ranking**, and **Position Sizing & Portfolio Constraints** implemented in `src/strategy.py`, `src/indicators.py`, `src/portfolio.py`, and configured via `config/settings.yaml`.
 
 ---

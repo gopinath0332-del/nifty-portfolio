@@ -56,7 +56,7 @@ class PortfolioManager:
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
 
         self.total_capital: float = float(config.capital.total_capital)
-        self.max_positions: int = int(config.capital.max_positions)
+        self.max_positions: int = int(config.momentum.slots if config.momentum.enabled else config.capital.max_positions)
         self.position_size: float = float(config.capital.position_size or (self.total_capital / max(1, self.max_positions)))
         self.cash_balance: float = self.total_capital
         self.positions: Dict[str, Position] = {}
@@ -100,7 +100,7 @@ class PortfolioManager:
 
         # Always enforce baseline configuration from settings.yaml
         self.total_capital = float(self.config.capital.total_capital)
-        self.max_positions = int(self.config.capital.max_positions)
+        self.max_positions = int(self.config.momentum.slots if self.config.momentum.enabled else self.config.capital.max_positions)
         self.position_size = float(self.config.capital.position_size or (self.total_capital / max(1, self.max_positions)))
 
         try:
@@ -162,6 +162,7 @@ class PortfolioManager:
             "live_cash": None,
             "equity_margin": None,
             "holdings_count": 0,
+            "holdings_ok": False,
             "positions_synced": 0,
             "positions_closed": 0,
             "user_id": None,
@@ -248,6 +249,7 @@ class PortfolioManager:
             except Exception as e:
                 logger.warning("Could not fetch open positions from Kite: %s", e)
 
+            result["holdings_ok"] = holdings_ok and positions_ok
             result["holdings_count"] = len(exchange_stocks)
             result["exchange_prices"] = {
                 sym: {"last_price": d["last_price"], "close_price": d["close_price"]}

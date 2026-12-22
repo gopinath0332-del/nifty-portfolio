@@ -1,7 +1,8 @@
 # Monthly momentum, version A: rules
 
-> **Status: research only.** No real money follows this. The live strategy is in [STRATEGY.md](STRATEGY.md).
-> Code: `scripts/test_monthly_momentum.py --version A`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
+> **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in the results below.
+> It failed the original pass mark; read section 8.
+> Live code: `src/momentum.py`. Backtest: `scripts/test_monthly_momentum.py --version A`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
 
 **The idea:** own the 20 strongest stocks of the Nifty 500, check them once a month, and sell the ones that have become weak.
 
@@ -16,6 +17,24 @@
 | Sell when | Ranked 51 or worse |
 | Amount per new stock | Portfolio value / 20 |
 | Product | Delivery (CNC), long only, no borrowing to buy |
+
+## Live use
+
+The daily scan (Mon–Fri 16:05) makes the list. **You place every order yourself.**
+
+1. **Thursday and Friday before the last Monday:** Discord sends the sell list, the buy list and the stocks to keep. The newest list counts. Thursday's is there in case Friday is a market holiday.
+2. **Last Monday, after the open** (next trading day if closed): sell first, then buy.
+3. **Every evening:** a portfolio summary. There are no daily sell signals and no stop-loss.
+
+- Share counts use the last closing price, so Monday's cost will differ a little. If money runs short, buy fewer of the lowest-ranked stock.
+- To make a list on any day: `venv/bin/python scripts/run_daily_scan.py --rebalance`. It shows what is still left to do. Do not use it to trade more often.
+- **First list:** it sells all breakout stocks (bought before `momentum.start_date`). One that is also in the new top 20 is only brought to the normal size.
+- A stock with an opening gap above 20% in the last 12 months is not bought. One already held is ranked as usual.
+- A holding without a fresh price is left alone and named in the message. If more than 5% of all stocks lack one, no list is made and an error is sent.
+- Every stock in the Zerodha account counts as part of the portfolio, up to 20. Keep other investments in another account.
+- Cash is worked out from the ₹2,00,000 budget and trade profits. It does not know about charges or tax, so check your real balance.
+- `data/nifty500.csv` must be updated by hand when the index changes (usually end of March and September).
+- To go back: `momentum.enabled: false` in `config/settings.yaml`.
 
 ## 1. When
 
@@ -103,4 +122,4 @@ One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after char
 - **It could be luck:** the t score is just under 3.29, and five versions were tried on the same data.
 - **The live strategy did better in 2025 and 2026.**
 - **A few stocks make most of the profit:** the best five made 40%.
-- **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance.
+- **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.

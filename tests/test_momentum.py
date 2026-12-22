@@ -1,0 +1,141 @@
+"""Live monthly momentum list. It must match the research backtest."""
+
+from datetime import date
+from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from scripts import test_monthly_momentum as mm
+from src import momentum
+from src.config import AppConfig, ChargesConfig, MomentumConfig, TaxConfig, load_config
+from src.discord_notifier import RECEIPT_WIDTH, DiscordNotifier
+
+FREE = ChargesConfig(enabled=False)
+
+
+def names(n):
+    return [f"S{i:02d}" for i in range(1, n + 1)]
+
+
+def test_list_days_cover_a_friday_holiday():
+    due = [d.date() for d in pd.date_range("2026-12-01", "2027-02-28") if momentum.list_is_due(d.date())]
+    assert due == [date(2026, 12, 24), date(2026, 12, 25), date(2027, 1, 21), date(2027, 1, 22), date(2027, 2, 18), date(2027, 2, 19)]
+
+
+def test_plan_matches_the_backtest_every_month():
+    days = pd.bdate_range("2022-01-03", "2024-12-31")
+    rng = np.random.default_rng(7)
+    px = pd.DataFrame(300 * np.exp(rng.normal(0.0005, 0.03, (len(days), 80)).cumsum(axis=0)), index=days, columns=names(80))
+    px["S01"] *= 40  # often too dear for one share
+    orders = {d: mm.rank_stocks(px, d) for d in mm.refresh_dates(days) if d >= pd.Timestamp("2023-02-01")}
+    charges = ChargesConfig()
+    steps = mm.simulate_steps(px, px, orders, 200_000.0, charges, TaxConfig(enabled=False, regimes=[
+        {"effective_from": "2018-04-01", "stcg_pct": 0.0, "ltcg_pct": 0.0, "ltcg_exemption": 0.0}]))
+    held, cash, sold, bought = {}, 200_000.0, 0, 0
+    book = next(steps)
+    mult = mm.buy_cost_multiplier(charges)
+    for day, order in orders.items():
+        assert {s: p["qty"] for s, p in book.items()} == held
+        price = px.loc[day].to_dict()
+        sells, buys = momentum.plan_trades(order, price, held, cash, charges, 20, 50)
+        for s, q in sells.items():
+            cash += q * price[s] - mm.delivery_charges(q * price[s], "sell", charges).total
+            del held[s]
+        for s, q in buys.items():
+            cash -= q * price[s] * mult
+            held[s] = q
+        sold, bought = sold + len(sells), bought + len(buys)
+        try:
+            book = steps.send(())
+        except StopIteration as done:
+            assert done.value["holdings"][day] == set(held)
+            assert done.value["curve"]["cash"].iloc[-1] == pytest.approx(cash, abs=0.01)
+    assert sold > 50 and bought > 70
+
+
+def test_first_list_clears_old_stocks_and_resizes_the_ones_it_wants():
+    order = names(60)
+    held = {"OLD": 100, "S30": 50, "S01": 300, "S02": 10}  # S30 would normally be kept
+    prices = {s: 100.0 for s in order} | {"OLD": 100.0}
+    sells, buys = momentum.plan_trades(order, prices, held, 154_000.0, FREE, 20, 50, start_over=True)
+    assert sells == {"OLD": 100, "S30": 50, "S01": 200}
+    assert buys == {"S02": 90} | {s: 100 for s in order[2:20]}
+
+
+def test_holding_without_a_price_is_left_alone_and_uses_a_place():
+    order = names(60)
+    prices = {s: 100.0 for s in order}
+    for start_over in (False, True):
+        sells, buys = momentum.plan_trades(order, prices, {"HALTED": 5}, 200_000.0, FREE, 20, 50, start_over)
+        assert not sells and len(buys) == 19
+
+
+def candles(count=60, last="2026-12-24"):
+    days = pd.bdate_range(end=last, periods=300)
+    return {s: pd.DataFrame({"open": c, "close": c}, index=days)
+            for i, s in enumerate(names(count)) for c in [np.linspace(100, 300 - i, 300)]}, days[-1]
+
+
+def build(data, day, held=None, entry=(), prices=None, count=60, today=date(2026, 12, 25)):
+    cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28"))
+    return momentum.build_rebalance(cfg, data, day, count, held or {}, list(entry), 200_000.0, prices or {}, today)
+
+
+def test_build_skips_price_jumps_and_uses_thursday_when_friday_is_a_holiday():
+    data, day = candles()
+    data["S01"] = data["S01"].copy()
+    data["S01"].iloc[-30:] *= 1.5
+    plan = build(data, day)
+    assert (plan.trade_date, plan.price_date, plan.ranked) == ("2026-12-28", "2026-12-24", 59)
+    assert [t.symbol for t in plan.buys] == names(21)[1:] and not plan.start_over
+
+
+def test_build_keeps_a_suspended_holding_and_sells_one_outside_the_list():
+    data, day = candles()
+    data["S60"] = data["S60"].iloc[:-3]
+    plan = build(data, day, {"S60": 5, "GONE": 7}, ["2026-12-28", "2026-12-28"], {"S60": 90.0, "GONE": 50.0})
+    assert plan.no_price == ["S60"] and [(t.symbol, t.quantity, t.rank) for t in plan.sells] == [("GONE", 7, None)]
+    assert build(data, day, {"S30": 5}, ["2026-11-11"]).start_over
+    assert not build(data, day, {"S30": 5}, ["2026-12-28"]).start_over
+
+
+def test_build_stops_on_old_or_missing_prices():
+    data, day = candles()
+    with pytest.raises(RuntimeError, match="Newest price"):
+        build(data, day, today=date(2027, 1, 22))
+    with pytest.raises(RuntimeError, match="Only 60 of 70"):
+        build(data, day, count=70)
+
+
+def test_intraday_candles_are_not_saved_or_used():
+    from datetime import datetime
+    from src.universe import StockInfo
+
+    raw = pd.DataFrame({"date": ["2026-12-21 00:00:00+05:30", "2026-12-22 00:00:00+05:30"], "open": 1.0, "close": [1.0, 2.0]})
+    with patch.object(momentum.MarketDataFetcher, "fetch_daily_candles", return_value=raw) as fetch:
+        stocks = [StockInfo("AAA", "", "", 1)]
+        data, day = momentum.load_candles(AppConfig(), None, stocks, datetime(2026, 12, 22, 11, 0))
+        assert day == pd.Timestamp("2026-12-21") and len(data["AAA"]) == 1 and not fetch.call_args.kwargs["use_cache"]
+        data, day = momentum.load_candles(AppConfig(), None, stocks, datetime(2026, 12, 22, 16, 5))
+        assert day == pd.Timestamp("2026-12-22") and fetch.call_args.kwargs["use_cache"]
+
+
+def test_discord_lists_fit_the_box_and_the_message_limit():
+    trade = momentum.RebalanceTrade("LONGSYMBOLNAME", 12345, 1_23_456.7, 50)
+    plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, names(20), ["X"], True)
+    notifier = DiscordNotifier("https://example.invalid")
+    with patch.object(notifier, "send_embed") as send:
+        notifier.notify_rebalance(plan)
+    assert len(send.call_args_list) == 3
+    for call in send.call_args_list:
+        text = call.args[1]
+        assert len(text) <= 4096
+        assert all(len(line) == RECEIPT_WIDTH for line in text.splitlines() if line[:1] in "┌│├└")
+    assert "SELL" in send.call_args_list[0].args[0]
+
+
+def test_live_settings_match_version_a():
+    m = load_config(env_path="no-such.env").momentum
+    assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["A"], mm.SELL_BELOW["A"], mm.LOOKBACKS["A"])

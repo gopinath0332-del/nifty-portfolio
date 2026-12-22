@@ -16,6 +16,7 @@ import requests
 
 from src.strategy import EntryCandidate, ExitSignal, ScanResult
 from src.formatting import inr, rs
+from src.momentum import Rebalance, RebalanceTrade
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +102,7 @@ class DiscordNotifier:
                     "fields": fields or [],
                     "timestamp": datetime.utcnow().isoformat(),
                     "footer": {
-                        "text": footer or "Nifty 500 Donchian Portfolio Engine • Pi 5"
+                        "text": footer or "Nifty 500 Portfolio Engine • Pi 5"
                     },
                 }
             ]
@@ -217,6 +218,37 @@ class DiscordNotifier:
             desc += f"\n\n-# 📋 Watchlist: {ru_text}"
 
         return desc
+
+    def notify_rebalance(self, plan: Rebalance) -> None:
+        """Send the monthly momentum sell and buy lists."""
+        when = datetime.strptime(plan.trade_date, "%Y-%m-%d").strftime("%d %b")
+        intro = f"Place on **{when}** after the open (next trading day if closed). Prices: {plan.price_date}."
+        early = "\nA newer list replaces this one." if plan.trade_date > datetime.now().strftime("%Y-%m-%d") else ""
+
+        def receipt(title: str, trades: List[RebalanceTrade], footer: str) -> str:
+            rows = [f"{t.symbol[:10]:<10} {t.quantity:>5} {t.rank or '-':>6}" for t in trades]
+            box = _build_receipt_box(f"{title} ({len(trades)})", f"{'TICKER':<10} {'QTY':>5} {'RANK':>6}", rows, footer)
+            prices = "\n".join(f"• `{t.symbol}`: {t.quantity} x {rs(t.price, 2)} = {rs(t.quantity * t.price)}" for t in trades)
+            return f"```text\n{box}\n```\n{prices}"
+
+        if plan.sells:
+            first = "**First list: this also clears the breakout stocks.**\n" if plan.start_over else ""
+            total = sum(t.quantity * t.price for t in plan.sells)
+            self.send_embed(f"🔴 MOMENTUM: SELL {len(plan.sells)} FIRST [{when}]",
+                            f"{first}{intro}{early}\n" + receipt("SELL ORDERS", plan.sells, f"TOT: Rs {inr(total)}"), COLOR_EXIT)
+        if plan.buys:
+            total = sum(t.quantity * t.price for t in plan.buys)
+            self.send_embed(f"🟢 MOMENTUM: THEN BUY {len(plan.buys)} [{when}]",
+                            f"{intro}{early}\n" + receipt("BUY ORDERS", plan.buys, _buy_total_footer(total)), COLOR_BUY)
+        notes = []
+        if not plan.sells and not plan.buys:
+            notes.append("Nothing to sell or buy this month.")
+        if plan.kept:
+            notes.append(f"**Keep ({len(plan.kept)}):** {', '.join(plan.kept)}")
+        if plan.no_price:
+            notes.append(f"⚠️ **No recent price, left alone:** {', '.join(plan.no_price)}")
+        if notes:
+            self.send_embed(f"⚪ MOMENTUM: KEEP [{when}]", "\n".join(notes), COLOR_SUMMARY)
 
     def notify_portfolio_summary(self, summary: Dict[str, Any], scan_date: Optional[str] = None) -> None:
         """Send daily summary in retro terminal receipt format."""
