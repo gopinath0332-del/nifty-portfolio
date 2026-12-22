@@ -1,6 +1,6 @@
 # AGENTS.md — Nifty 500 Momentum & Donchian Trend-Following Engine
 
-**Live strategy since 2026-12-22 (user's decision): monthly momentum, version A** ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The breakout strategy described below is switched off live (`momentum.enabled: false` brings it back) and is still what "production" means in the backtests and the research log.
+**Live strategy since 2026-12-22 (user's decision): monthly momentum, version L** (top 20, sell below rank 100; version A sold below 50) ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The breakout strategy described below is switched off live (`momentum.enabled: false` brings it back) and is still what "production" means in the backtests and the research log.
 
 Automated post-market scanner, portfolio manager and backtester for NSE Nifty 500 equities (Zerodha Kite Connect), deployed on a Raspberry Pi 5 via systemd. Python 3, pandas, no web framework.
 
@@ -30,8 +30,8 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Single test | `venv/bin/python -m pytest tests/test_strategy.py -k <name>` | No |
 | Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `../backtest-data/stocks-nse/daily/` is populated |
 | HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
-| Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
-| How many stocks to hold | `venv/bin/python scripts/test_portfolio_size.py`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`) | No |
+| Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C\|L]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
+| How many stocks to hold | `venv/bin/python scripts/test_portfolio_size.py`, `scripts/test_size_and_cutoff.py`, the same with `--follow-up`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`) | No |
 | Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
@@ -67,18 +67,19 @@ scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks re
 scripts/generate_html_report.py # Chart.js HTML report
 scripts/monthly_momentum_html.py # Chart.js reports for the monthly momentum versions (research, not live)
 scripts/test_portfolio_size.py, portfolio_size_html.py # Best number of stocks for the live strategy (research), and its report
+scripts/test_size_and_cutoff.py # Number of stocks and sell cutoff together (research); shown in the same report
 scripts/live_strategy_report.py # Live strategy vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_live_strategy_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py
+tests/                    # Real pytest suite: test_live_strategy_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
 doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
 doc/DONCHIAN_TURTLE_RULES.md # Portable classic Turtle/Donchian spec for commodity futures (gold); rejected for equities here
-doc/MONTHLY_MOMENTUM_RULES.md # Rules of monthly momentum version A (research only, not live)
+doc/MONTHLY_MOMENTUM_RULES.md # Rules of the live monthly momentum strategy (version L)
 doc/research/RESEARCH_LOG.md # Every benchmark study, full tables
 doc/IMPROVEMENTS.md       # Backlog of research ideas
 pine/stock-donchain.pine  # Original TradingView script (historical; strategy has since evolved)
@@ -156,6 +157,8 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Monthly momentum version V: Zerodha Varsity recipe, top 12 by 12-month return, sell outside the top 12, first trading day (`test_monthly_momentum.py --version V`) | Aim met, nothing adopted — median ₹58.42L vs A's ₹23.78L, 7/7 runs, t 4.15, but DD −51.1% and CUPID is 50% of the final portfolio; without its 5 best stocks it beats A on only 9 of 18 trading days. The 12-month ranking (version D) holds up better: 17 of 18. Survivorship bias probably helps both |
 | Monthly momentum version W: version A, but buys only within 10% of the 52-week high (`test_monthly_momentum.py --version W`) | Rejected — median ₹22.85L vs A's ₹23.78L, below it in 7/7 runs; beats A on 10 of 18 refresh days (14 needed); worst fall about 1 point smaller. Also selling on the rule is worse. The ranking already favours such stocks |
 | Monthly momentum: how many stocks to hold, 5 to 50 (`test_portfolio_size.py`) | Keep 20 — highest median at 7 stocks (₹34.32L vs ₹25.20L over 18 refresh days), but behind 20 without the 5 best stocks. 10 stocks: ₹28.96L, ahead on 14 of 18 days, same Sharpe, unluckiest worst fall −50.1% vs −40.9%. Above about 24 is worse |
+| Monthly momentum: number of stocks and sell cutoff together, 62 pairs (`test_size_and_cutoff.py`) | **Passes; 20 / 100 adopted by the user on 2026-12-22 as version L** — selling below rank 100 or later beats 20 / 50 at every size; 21 pairs pass all checks. Highest is 10 / 125 (₹45.01L vs ₹25.20L) but its unluckiest worst fall is −64.5%. 20 / 100: ₹36.72L, ahead on 15 of 18 days, worst fall about the same. Random picks also gain from selling later, so part of it is lower costs and survivorship bias |
+| Monthly momentum version L, the live rule: version A but sell below rank 100 (`test_monthly_momentum.py --version L`) | **Live (user's decision)** — median ₹43.87L vs A's ₹23.78L on the last Monday, DD −40.0% vs −40.6%, t 4.14, beat 100/100 random runs. Chosen after seeing the data. CUPID made 37% of the profit: without it ₹26.88L vs ₹20.06L, and ahead on only 13 of 18 other refresh days |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

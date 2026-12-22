@@ -1,8 +1,9 @@
-# Monthly momentum, version A: rules
+# Monthly momentum, version L: rules
 
-> **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in the results below.
-> It failed the original pass mark; read section 8.
-> Live code: `src/momentum.py`. Backtest: `scripts/test_monthly_momentum.py --version A`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
+> **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in section 5 and "Breakout" in section 7.
+> **Version L since 2026-12-22, also the user's decision:** version A, but selling below rank 100 instead of 50.
+> Both failed the original pass mark on the worst fall; read section 8.
+> Live code: `src/momentum.py`. Backtest: `scripts/test_monthly_momentum.py --version L`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
 
 **The idea:** own the 20 strongest stocks of the Nifty 500, check them once a month, and sell the ones that have become weak.
 
@@ -14,7 +15,7 @@
 | Stocks held | 20 |
 | Check | Once a month |
 | Ranking periods | 1, 3, 6 and 12 months, equal weight |
-| Sell when | Ranked 51 or worse |
+| Sell when | Ranked 101 or worse |
 | Amount per new stock | Portfolio value / 20 |
 | Product | Delivery (CNC), long only, no borrowing to buy |
 
@@ -51,7 +52,7 @@ Use closing prices **up to the previous trading day only**.
 
 ## 3. Sell first
 
-At that day's open, sell all shares of every holding ranked **51 or worse**, or no longer in the ranking. Keep everything ranked 1 to 50. If a stock does not trade that day, keep it until the next check.
+At that day's open, sell all shares of every holding ranked **101 or worse**, or no longer in the ranking. Keep everything ranked 1 to 100. If a stock does not trade that day, keep it until the next check.
 
 ## 4. Then buy
 
@@ -60,11 +61,13 @@ At that day's open, sell all shares of every holding ranked **51 or worse**, or 
 3. Go down the ranking from rank 1. Buy stocks not already held until 20 are held.
 4. Buy whole shares only, with buying charges included in the amount.
 5. If one share costs more than the amount, or the stock does not trade that day, skip to the next rank.
-6. Never buy a stock ranked 51 or worse. Leave the money in cash instead.
+6. Never buy a stock ranked 101 or worse. In practice purchases are almost always from the top 20 or just below. Leave the money in cash instead.
 
 **Example:** with a portfolio of ₹5,00,000, each new stock gets ₹25,000. A share at ₹1,200 means 20 shares, about ₹24,000 plus charges.
 
 ## 5. What it does not do
+
+These tests were run on version A (sell below rank 50), not repeated for version L.
 
 - No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
 - No limit per sector. At most 5 stocks per sector was tested and rejected: same worst fall, no extra profit
@@ -73,7 +76,7 @@ At that day's open, sell all shares of every holding ranked **51 or worse**, or 
 - No trimming or topping up: winners are left to grow
 - No trades between monthly checks
 
-### Option: keep 25% in cash (version G)
+### Option: keep 25% in cash (version G, tested with version A)
 
 This makes the falls smaller and keeps money ready for tax. Only the buying step changes:
 
@@ -90,7 +93,7 @@ Keep two separate pots of equal size and follow each strategy's own rules in its
 **No shared stocks.** In one account a stock must be in only one pot:
 
 - The pot that owns a stock first keeps it. The other pot cannot buy it until it is sold.
-- The blocked pot takes its next choice: version A the next rank (never below 50), the live strategy its next breakout.
+- The blocked pot takes its next choice: version A the next rank (never below its sell cutoff), the live strategy its next breakout.
 - If both want the same stock on the same morning, the live strategy gets it.
 
 With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making the pots equal each January then cost more growth (32.5% a year, estimated) for a smaller fall (−26.4%).
@@ -105,23 +108,27 @@ With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making t
 
 ## 7. Results
 
-One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after charges, tax and slippage:
+One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after charges, tax and slippage. "Breakout" is the strategy that was live before:
 
-| | Version A | Live strategy | Nifty 500 |
-| :--- | :--- | :--- | :--- |
-| Ending value | ₹23,78,083 | ₹10,87,283 | ₹4,89,541 |
-| Growth per year (CAGR) | 43.5% | 28.0% | 14.0% |
-| Max drawdown | −40.6% | −29.2% | −38.3% |
-| t score (3.29 needed) | 3.26 | 2.50 | 1.26 |
-| Sales per year | 96 | 70 | - |
-| Average holding | 73 days | 46 days | - |
-| Trades that make money | 46.3% | 38.7% | - |
+| | Version L (live) | Version A (sell below 50) | Breakout | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹43,86,921 | ₹23,78,083 | ₹10,87,283 | ₹4,89,541 |
+| Growth per year (CAGR) | 57.0% | 43.5% | 28.0% | 14.0% |
+| Max drawdown | −40.0% | −40.6% | −29.2% | −38.3% |
+| t score (3.29 needed) | 4.14 | 3.26 | 2.50 | 1.26 |
+| Sales per year | 50 | 96 | 70 | - |
+| Average holding | 137 days | 73 days | 46 days | - |
+| Trades that make money | 49.1% | 46.3% | 38.7% | - |
+
+The last Monday is a lucky day for version L. Over 18 other days of the month the median was 52.9% a year against 44.7% for version A, ahead on 15 of 18.
 
 ## 8. Read before using
 
-- **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing.
-- **It fell too far for the original pass mark** (at most 5 points worse than the live strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **It could be luck:** the t score is just under 3.29, and thirteen ideas were tried on the same data.
-- **The live strategy did better in 2025 and 2026.**
-- **A few stocks make most of the profit:** the best five made 40%.
+- **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing. Holding longer gains most from this.
+- **One stock, CUPID, made 37% of the profit** and was 40% of the portfolio at the end. Without it, version L ended at ₹26,87,638 and version A at ₹20,05,877. Over 18 other days version L then led on 13, with a median of ₹22,56,485 against ₹19,83,253.
+- **One stock can grow very large,** because winners are never trimmed.
+- **Expect falls deeper than 40%.** With sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.
+- **It fell too far for the original pass mark** (at most 5 points worse than the breakout strategy). The user dropped that limit on 2026-12-22, after seeing the results.
+- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Fourteen ideas were tried in all.
+- **The breakout strategy did better in 2025.**
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.

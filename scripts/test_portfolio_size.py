@@ -33,7 +33,7 @@ from __future__ import annotations
 import sys
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -73,12 +73,14 @@ def orders_for(day: int) -> Dict[pd.Timestamp, List[str]]:
     return {d: rank_stocks(closes, d) for d in nth_days(mm.CLOSES.index, day, closes.index[0])}
 
 
-def run(kind: str, day: int, orders: dict, size: int, dp: float = DP) -> Tuple[dict, dict]:
+def run(kind: str, day: int, orders: dict, size: int, dp: float = DP,
+        cutoff: Optional[int] = None) -> Tuple[dict, dict]:
     capital = mm.LARGE_CAPITAL if kind == "large" else mm.CFG.capital.total_capital
-    cutoff = int(size * 2.5) if kind == "scaled" else mm.SELL_BELOW["A"]
+    cutoff = cutoff or (int(size * 2.5) if kind == "scaled" else mm.SELL_BELOW["A"])
     r = mm.simulate(mm.OPENS, mm.CLOSES, orders, capital, mm.costs(True, dp), mm.CFG.tax, slots=size, sell_below=cutoff)
     m = mm.metrics(r["curve"], capital, r["trades"])
-    row = {"kind": kind, "day": day, "size": size, "dp": dp, "capital": capital, **m,
+    row = {"kind": kind, "day": day, "size": size, "cutoff": cutoff, "dp": dp, "capital": capital, **m,
+           "after_exit": m["end"] - r["tax_if_sold"],
            **{k: r[k] for k in ("held", "buys", "too_dear", "charges", "tax")}}
     for name, years in PERIODS.items():
         row[name] = (np.prod([1 + m[str(y)] / 100 for y in years]) - 1) * 100

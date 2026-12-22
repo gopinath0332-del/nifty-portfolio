@@ -1,7 +1,7 @@
 """
 scripts/live_strategy_report.py
 ===============================
-HTML report of the live strategy (monthly momentum, version A) from January 2019, against the Nifty 50, before, during
+HTML report of the live strategy (monthly momentum, version L) from January 2019, against the Nifty 50, before, during
 and after the corona crash.
 
   venv/bin/python scripts/extend_daily_history.py    # once, for the 2017-2018 prices
@@ -29,6 +29,7 @@ from scripts import test_monthly_momentum as mm
 from scripts.monthly_momentum_html import AQUA, BLUE, CSS, LIGHT, TABLE_JS, cell, heatmap, long_date, monthly_returns, pct, signed, table
 from src.formatting import inr, rs
 
+LIVE = "L"  # the version in scripts/test_monthly_momentum.py that matches config/settings.yaml
 START = "2019-01-01"
 OUT = Path("reports/live_strategy_2019_present.html")
 NIFTY_CSV = "../backtest-data/index-india/nse_index_daily.csv"
@@ -108,13 +109,13 @@ def main() -> None:
     args = (mm.END, START, True)
     left_out = mm.init(*args)
     capital = mm.CFG.capital.total_capital
-    jobs = [("Version A", "A", capital, True, dp, 0) for dp in mm.DP]
-    jobs += [("Random", "A", capital, True, mm.DP[i % len(mm.DP)], i) for i in range(mm.SEEDS)]
+    jobs = [(f"Version {LIVE}", LIVE, capital, True, dp, 0) for dp in mm.DP]
+    jobs += [("Random", LIVE, capital, True, mm.DP[i % len(mm.DP)], i) for i in range(mm.SEEDS)]
     with get_context("spawn").Pool(8, initializer=mm.init, initargs=args) as pool:
         df = pd.DataFrame(pool.map(mm.job, jobs, chunksize=4))
-    runs, rand = df[df["how"] == "Version A"], df[df["how"] == "Random"]
+    runs, rand = df[df["how"] == f"Version {LIVE}"], df[df["how"] == "Random"]
     middle = runs.sort_values("end").iloc[len(runs) // 2]
-    run = mm.simulate(mm.OPENS, mm.CLOSES, mm.ORDERS["A"], capital, mm.costs(True, middle["dp"]), mm.CFG.tax, **mm.rules("A"))
+    run = mm.simulate(mm.OPENS, mm.CLOSES, mm.ORDERS[LIVE], capital, mm.costs(True, middle["dp"]), mm.CFG.tax, **mm.rules(LIVE))
     value = with_base(run["curve"]["equity"], capital)
     assert np.isclose(value.iloc[-1], middle["end"])
     market = nifty(run["curve"].index, capital)
@@ -183,10 +184,10 @@ def main() -> None:
     cost_rows = [[a, f(runs[k].median()), f"{f(runs[k].min())} to {f(runs[k].max())}", f(rand[k].median()), f"{f(rand[k].min())} to {f(rand[k].max())}"]
                  for a, k, f in other]
     beaten = int((rand["end"] < runs["end"].median()).sum())
-    first = min(mm.ORDERS["A"])
+    first = min(mm.ORDERS[LIVE])
     html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live strategy since January 2019</title><style>{CSS}</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></head><body><main>
-<header><h1>Live strategy since January 2019</h1><p>Monthly momentum, version A: the 20 strongest Nifty 500 stocks, checked once a month.</p>
+<header><h1>Live strategy since January 2019</h1><p>Monthly momentum, version {LIVE}: buys the {mm.SLOTS[LIVE]} strongest Nifty 500 stocks, checks them once a month and sells those ranked below {mm.SELL_BELOW[LIVE]}.</p>
 <p class="note">Backtest, {long_date(START)} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage per side.</p>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
 <div class="tiles">{tile_html}</div>
@@ -195,7 +196,7 @@ def main() -> None:
 Random picks from the same list ended at {rs(rand["end"].median())} (middle of 100), against {rs(market.iloc[-1])} for the Nifty 50. The strategy beat {beaten} of 100.</li>
 <li>The longer the test, the bigger this effect: the list is almost 8 years newer than the first purchase.</li>
 <li>The index lines have no dividends, costs or tax. Dividends are not counted for the strategy either.</li>
-<li>The rules were chosen after looking at 2020 to 2026. Only 2019 was not used before.</li></ul></section>
+<li>The rules were chosen after looking at 2020 to 2026. The sell cutoff of rank 100 was chosen last, also with June 2018 to December 2019 in view.</li></ul></section>
 <section><h3>Strategy against the market</h3>{table(["", *curves], head)}</section>
 <section><h3>Before, during and after corona</h3><p class="note">The phases were fixed before running. A yearly rate is shown only for periods of a year or more, and
 Sharpe only for periods over about six months. The strategy held cash until its first check on {long_date(first)}.</p>{table(phase_head, phase_rows)}</section>
@@ -223,7 +224,7 @@ portfolios buy and sell as often as the strategy.</p>{table(["", "Strategy, midd
 <li><strong>Risk rating:</strong> this report's own scale, not an official one. It is the worse of two scores. Yearly volatility: up to 10% low, 15% moderate, 20% moderately
 high, 25% high, above that very high. Worst fall: up to 10% low, 20% moderate, 30% moderately high, 40% high, above that very high.</li>
 <li><strong>Left out</strong> because of an opening gap above 20%, mostly demergers or bad data: {escape(", ".join(left_out))}. {len(mm.DFS)} stocks remain; at the first check
-{len(mm.ORDERS["A"][first])} had a full year of prices.</li></ul></section>
+{len(mm.ORDERS[LIVE][first])} had a full year of prices.</li></ul></section>
 </main><script>const DATA = {json.dumps(data)};{JS}{TABLE_JS}</script></body></html>"""
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(html, encoding="utf-8")
@@ -234,7 +235,7 @@ high, 25% high, above that very high. Worst fall: up to 10% low, 20% moderate, 3
     print("\n" + tabulate([[c.split(">")[1].split("<")[0] if "<" in c else c for c in r] for r in fall_rows],
                           headers=["Peak", "Low", "Regained", "Days", "Strategy", "Nifty 50"], tablefmt="github", disable_numparse=True))
     print("\n" + tabulate(cost_rows, headers=["", "Middle", "Range", "Random", "Range"], tablefmt="github", disable_numparse=True))
-    print(f"\nFirst check {first.date()}, {len(mm.ORDERS['A'][first])} stocks ranked. Left out: {', '.join(left_out)}\nBeat {beaten} of 100 random. Wrote {OUT}")
+    print(f"\nFirst check {first.date()}, {len(mm.ORDERS[LIVE][first])} stocks ranked. Left out: {', '.join(left_out)}\nBeat {beaten} of 100 random. Wrote {OUT}")
 
 
 if __name__ == "__main__":

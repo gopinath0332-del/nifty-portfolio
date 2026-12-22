@@ -24,7 +24,8 @@ def test_list_days_cover_a_friday_holiday():
     assert due == [date(2026, 12, 24), date(2026, 12, 25), date(2027, 1, 21), date(2027, 1, 22), date(2027, 2, 18), date(2027, 2, 19)]
 
 
-def test_plan_matches_the_backtest_every_month():
+@pytest.mark.parametrize("cutoff", [30, 50])  # 80 made-up stocks, so the live cutoff of 100 would never sell
+def test_plan_matches_the_backtest_every_month(cutoff):
     days = pd.bdate_range("2022-01-03", "2024-12-31")
     rng = np.random.default_rng(7)
     px = pd.DataFrame(300 * np.exp(rng.normal(0.0005, 0.03, (len(days), 80)).cumsum(axis=0)), index=days, columns=names(80))
@@ -32,14 +33,14 @@ def test_plan_matches_the_backtest_every_month():
     orders = {d: mm.rank_stocks(px, d) for d in mm.refresh_dates(days) if d >= pd.Timestamp("2023-02-01")}
     charges = ChargesConfig()
     steps = mm.simulate_steps(px, px, orders, 200_000.0, charges, TaxConfig(enabled=False, regimes=[
-        {"effective_from": "2018-04-01", "stcg_pct": 0.0, "ltcg_pct": 0.0, "ltcg_exemption": 0.0}]))
+        {"effective_from": "2018-04-01", "stcg_pct": 0.0, "ltcg_pct": 0.0, "ltcg_exemption": 0.0}]), sell_below=cutoff)
     held, cash, sold, bought = {}, 200_000.0, 0, 0
     book = next(steps)
     mult = mm.buy_cost_multiplier(charges)
     for day, order in orders.items():
         assert {s: p["qty"] for s, p in book.items()} == held
         price = px.loc[day].to_dict()
-        sells, buys = momentum.plan_trades(order, price, held, cash, charges, 20, 50)
+        sells, buys = momentum.plan_trades(order, price, held, cash, charges, 20, cutoff)
         for s, q in sells.items():
             cash += q * price[s] - mm.delivery_charges(q * price[s], "sell", charges).total
             del held[s]
@@ -139,6 +140,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
     assert "SELL" in send.call_args_list[0].args[0]
 
 
-def test_live_settings_match_version_a():
+def test_live_settings_match_version_l():
     m = load_config(env_path="no-such.env").momentum
-    assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["A"], mm.SELL_BELOW["A"], mm.LOOKBACKS["A"])
+    assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["L"], mm.SELL_BELOW["L"], mm.LOOKBACKS["L"])
+    assert m.sell_below_rank == 100

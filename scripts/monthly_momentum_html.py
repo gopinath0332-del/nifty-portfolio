@@ -35,6 +35,7 @@ RULES = {
     "A": "Holds 20 stocks. Sells below rank 50.",
     "B": "Same as version A, but sells below rank 20.",
     "C": "Same as version A, but holds 50 stocks with 1/50 of the portfolio in each.",
+    "L": "The live rule. Same as version A, but sells below rank 100.",
 }
 
 
@@ -142,6 +143,10 @@ def money_section(version: str, df: pd.DataFrame, capital: float, n: int) -> tup
     gains = pd.concat([pd.DataFrame(run["closed"]).set_index("symbol")["pnl"],
                        pd.Series({h["symbol"]: h["value"] - h["cost"] - h["fees"] for h in run["still_held"]}, dtype=float)])
     gains = gains.groupby(level=0).sum().sort_values(ascending=False)
+    star = gains.index[0]
+    without = {v: mm.simulate(mm.OPENS, mm.CLOSES, {d: [s for s in o if s != star] for d, o in mm.ORDERS[v].items()}, capital,
+                              mm.costs(True, dp), mm.CFG.tax, **mm.rules(v))["curve"]["equity"].iloc[-1] for v in sorted({"A", version})}
+    weight = sum(h["value"] for h in run["still_held"] if h["symbol"] == star) / curve["equity"].iloc[-1]
     shown = pd.concat([gains.head(12), gains.tail(8)])
     held = {d: h for d, (_, h) in run["plan"].items()}
 
@@ -217,7 +222,8 @@ the first refresh is on 27 January.</p>{heatmap(monthly_returns(curve["equity"],
 <div class="chart"><canvas id="hist-{n}"></canvas></div></section>
 <section><h3>Which stocks made the money</h3><p class="note">Best 12 and worst 8 of {len(gains)} stocks, after charges and slippage, before
 tax. Includes stocks still held. The top 10 made {gains.head(10).sum() / gains.sum():.0%} of the total gain; {escape(gains.index[0])} alone
-made {gains.iloc[0] / gains.sum():.0%}.</p><div class="chart tall"><canvas id="stocks-{n}"></canvas></div></section>
+made {gains.iloc[0] / gains.sum():.0%} and was {weight:.0%} of the portfolio at the end.
+<strong>If {escape(star)} could never be bought: {", ".join(f"version {v} ends at {rs(e)}" for v, e in without.items())}.</strong></p><div class="chart tall"><canvas id="stocks-{n}"></canvas></div></section>
 <div class="pair"><section><h3>Cash, % of portfolio</h3><p class="note">Drops below zero in April when tax
 is due before the next sales, and on the last day for the current year's tax. January 2020 (all cash) is cut off.</p>
 <div class="chart short"><canvas id="cash-{n}"></canvas></div></section>
@@ -369,7 +375,7 @@ results were seen; {"this version fails with it" if gap > mm.MAX_DD_EXTRA else "
 ideas were tried on this data: {"it clears the bar" + (", but only just" if t < mm.T_NEEDED + 0.1 else "") if t >= mm.T_NEEDED else "could be luck"}.</p></section>
 <section class="warn"><h3>These results look better than reality</h3><ul>
 <li>The test uses today's Nifty 500 list. Stocks that dropped out are missing, and stocks that joined after rising are included.</li>
-<li>Five versions, A to E, were tried on the same history, so none of them is fresh evidence.</li>
+<li>Fourteen ideas were tried on the same history, so none of these results is fresh evidence.</li>
 <li>Old prices are adjusted for later splits and bonuses, so shares look cheaper than they were at the time.</li>
 <li>Dividends are not counted for anything. The Nifty 500 line has no costs or tax.</li></ul></section>
 {"".join(p[0] for p in parts)}

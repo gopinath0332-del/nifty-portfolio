@@ -11,6 +11,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version H   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version V   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version W   # shown beside A
+  venv/bin/python scripts/test_monthly_momentum.py --version L   # shown beside A; the live rule since 2026-12-22
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
@@ -65,6 +66,9 @@ strategy's rule and limit). Others are skipped for the next rank, never past ran
 Its random portfolios obey the rule too. Fixed before running: W succeeds if it ends above A in all 7 runs after costs, and
 on at least 14 of the first 18 trading days of the month when each is used as the refresh day.
 
+Version L, the only change from A: sell holdings ranked 101st or worse. Chosen by the user on 2026-12-22 after the results of
+scripts/test_size_and_cutoff.py, so its run here describes the live rule and is not a fresh test.
+
 --split puts half the money in version A and half in the production strategy, as two separate pots that never
 exchange money. It also estimates resetting them to half and half every January, from their daily returns and
 without the cost of moving money. Random runs replace A's pot only. Each pot pays its own tax, so a loss in one
@@ -106,10 +110,10 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20, "V": 12, "W": 20}  # version -> stocks held
-SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50, "V": 12, "W": 50}  # version -> worst rank that is kept
+SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20, "V": 12, "W": 20, "L": 20}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50, "V": 12, "W": 50, "L": 100}  # version -> worst rank that is kept
 LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,),
-             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12), "V": (12,), "W": (1, 3, 6, 12)}  # months; 12 sets eligibility
+             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12), "V": (12,), "W": (1, 3, 6, 12), "L": (1, 3, 6, 12)}  # months; 12 sets eligibility
 WEIGHTS = {"E": [0.08] * 10 + [0.005] * 40}  # share of the portfolio by rank, reset at every refresh
 CASH_KEPT = {"G": 0.25}  # share of the portfolio that buying cannot use
 MAX_PER_SECTOR = {"H": 5}

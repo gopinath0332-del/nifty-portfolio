@@ -89,10 +89,10 @@ def test_ranking_skips_under_12_months_of_prices():
     assert "S00" not in order and "S01" in order
 
 
-@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50), ("D", 50), ("E", 50)])
+@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50), ("D", 50), ("E", 50), ("L", 100)])
 def test_cutoff_rank_is_kept_and_the_next_is_sold(version, cutoff):
-    order = [f"S{i}" for i in range(1, 101)]
-    held = ["S1", f"S{cutoff}", f"S{cutoff + 1}", "S100"]
+    order = [f"S{i}" for i in range(1, 201)]
+    held = ["S1", f"S{cutoff}", f"S{cutoff + 1}", "S200"]
     assert mm.to_sell(held, order, mm.SELL_BELOW[version]) == held[2:]
 
 

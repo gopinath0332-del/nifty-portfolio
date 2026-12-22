@@ -1,7 +1,7 @@
 """
 src/momentum.py
 ===============
-Monthly momentum (version A of the research): own the 20 strongest Nifty 500 stocks, check once a month.
+Monthly momentum (version L of the research): own the 20 strongest Nifty 500 stocks, check once a month.
 Rules: doc/MONTHLY_MOMENTUM_RULES.md. The ranking and sizing functions are shared with scripts/test_monthly_momentum.py.
 
 This module only works out a list of trades. It never places an order.

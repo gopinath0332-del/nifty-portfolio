@@ -2416,3 +2416,118 @@ Ending value under other conditions:
 - **More than about 24 is worse** with the rank 50 cutoff: 25 beat 20 on 4 of 18 days and 30 on 2.
 - **Check 4 is hard on small portfolios by design.** The random-removal test was added after seeing the results as a fairer view: 10 beat 20 in 66% of 90 pairs, 12 in 66%, 7 in 73%. That is a tilt, not proof.
 - **Limits:** survivorship bias helps small portfolios most, the 18 days share the same stocks and years, and this is the thirteenth idea on the same history.
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO: NUMBER OF STOCKS AND SELL CUTOFF TOGETHER (run 2026-12-22)
+
+Script: `scripts/test_size_and_cutoff.py` (then `--follow-up`), shown in `reports/portfolio_size.html`. 62 pairs of 10 to 40 stocks and a sell cutoff of rank 30 to 150. Buying also stops at the cutoff. Same period, costs and 18 refresh days as the entry above.
+
+- **Rule, fixed before running:** the pair with the highest median ending value replaces 20 / 50 only if its neighbours in the grid also win, it wins on at least 14 of 18 days, it is better in both 2020–2024 and 2025–2026, and it still wins without the 5 best stocks (chosen across all 62 pairs, so the figures differ a little from the entry above).
+
+Median ending value:
+
+| Stocks | below 30 | below 40 | below 50 | below 60 | below 75 | below 100 | below 125 | below 150 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 10 | ₹23,39,453 | ₹26,42,558 | ₹28,96,336 | ₹31,17,757 | ₹36,26,992 | ₹44,29,096 | ₹45,01,005 | ₹41,47,490 |
+| 12 | ₹24,47,732 | ₹24,12,873 | ₹31,24,155 | ₹29,01,543 | ₹36,17,637 | ₹44,05,092 | ₹41,05,106 | ₹42,35,409 |
+| 15 | ₹23,25,072 | ₹23,98,417 | ₹28,59,198 | ₹32,13,120 | ₹34,97,896 | ₹41,37,845 | ₹37,46,445 | ₹40,01,615 |
+| 20 | ₹22,13,900 | ₹22,75,811 | ₹25,19,612 | ₹27,07,893 | ₹30,50,665 | ₹36,71,525 | ₹35,51,608 | ₹36,80,253 |
+| 25 | ₹20,80,862 | ₹21,99,144 | ₹22,69,746 | ₹25,85,195 | ₹31,03,407 | ₹33,61,564 | ₹33,94,017 | ₹35,38,671 |
+| 30 | ₹21,16,096 | ₹20,78,618 | ₹21,23,914 | ₹24,47,355 | ₹30,26,093 | ₹29,89,487 | ₹31,69,786 | ₹32,11,922 |
+| 35 | - | ₹21,50,114 | ₹21,53,870 | ₹22,61,897 | ₹27,56,203 | ₹28,39,376 | ₹30,64,246 | ₹32,34,343 |
+| 40 | - | ₹20,86,791 | ₹20,59,458 | ₹23,82,930 | ₹26,76,444 | ₹27,63,391 | ₹28,41,342 | ₹29,09,673 |
+
+Days (of 18) on which it ends above 20 / 50:
+
+| Stocks | below 30 | below 40 | below 50 | below 60 | below 75 | below 100 | below 125 | below 150 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 10 | 7 | 9 | 14 | 16 | 16 | 18 | 17 | 16 |
+| 12 | 7 | 10 | 15 | 14 | 17 | 18 | 17 | 17 |
+| 15 | 5 | 8 | 13 | 13 | 12 | 17 | 16 | 17 |
+| 20 | 3 | 4 | 0 | 11 | 13 | 15 | 17 | 18 |
+| 25 | 3 | 4 | 4 | 8 | 13 | 15 | 18 | 18 |
+| 30 | 2 | 2 | 2 | 5 | 14 | 15 | 16 | 17 |
+| 35 | - | 3 | 2 | 3 | 8 | 14 | 15 | 17 |
+| 40 | - | 2 | 3 | 4 | 8 | 12 | 11 | 14 |
+
+| Stocks / cutoff | Ending value | If all sold and taxed | CAGR | Worst fall | Unluckiest worst fall | Sharpe | Sales a year | Profit from 5 stocks | Without the 5 best stocks |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 20 / 50 | ₹25,19,612 | ₹24,13,685 | 44.7% | −39.2% | −40.9% | 1.26 | 96 | 41% | ₹16,33,495 |
+| 20 / 75 | ₹30,50,665 | ₹28,75,529 | 48.8% | −40.3% | −49.8% | 1.38 | 68 | 56% | ₹17,63,484 |
+| 20 / 100 | ₹36,71,525 | ₹34,09,262 | 52.9% | −39.5% | −41.5% | 1.51 | 52 | 57% | ₹17,97,092 |
+| 20 / 150 | ₹36,80,253 | ₹34,24,419 | 53.0% | −40.1% | −52.7% | 1.52 | 36 | 61% | ₹20,89,151 |
+| 30 / 100 | ₹29,89,487 | ₹28,22,435 | 48.4% | −38.9% | −43.2% | 1.43 | 82 | 46% | ₹18,64,663 |
+| 15 / 100 | ₹41,37,845 | ₹38,25,517 | 55.6% | −40.3% | −44.7% | 1.50 | 38 | 67% | ₹18,08,345 |
+| 10 / 125 | ₹45,01,005 | ₹41,53,101 | 57.5% | −46.7% | −64.5% | 1.47 | 21 | 77% | ₹16,96,150 |
+
+**Result: passes, nothing adopted.** The highest pair, 10 / 125, passes all four checks, and so do 20 others.
+- **The sell cutoff matters more than the number of stocks.** Below rank 100 or later beats 20 / 50 at every size.
+- **10 / 125 carries the most risk:** worst fall −64.5% on its unluckiest refresh day against −40.9%, five stocks made 77% of the profit, and 10 is the edge of the grid.
+- **20 / 100 is the smallest change that passes:** ahead on 15 of 18 days, also after selling everything and paying the tax. The worst fall is about the same and sales drop from 96 to 52 a year. Preferring it is a judgement made after seeing the results.
+- **Expect deeper falls all the same:** on the unluckiest day 20 / 75 fell 49.8% and 20 / 125 fell 56.5%, so the 41.5% of 20 / 100 is probably lucky.
+- **Year by year** 20 / 100 was worse than 20 / 50 in 2022, 2024 and 2025, and much better in 2026 (75.6% against 34.6%).
+- **Best pair of 2020–2024, 20 / 150,** was number 16 of 62 in 2025–2026 and still ahead of 20 / 50 (50% against 26%).
+
+Follow-up, added after seeing the grid, because holding longer also gains most from using today's stock list:
+
+| 20 stocks, CAGR | below 50 | below 75 | below 100 | below 150 | below 200 | below 300 | below 500 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| The ranking | 44.7% | 48.8% | 52.9% | 53.0% | 56.0% | 51.0% | 51.0% |
+| Random stocks, same trades (90 runs) | 22.2% | 22.4% | 24.8% | 25.7% | 25.9% | 27.3% | 30.5% |
+| The ranking, no costs or tax | 54.3% | 56.7% | 58.9% | 57.6% | 58.6% | 53.1% | 51.0% |
+| June 2018 to December 2019 | −0.5% | 1.1% | 3.2% | 5.5% | 7.8% | 4.3% | 1.8% |
+
+- **Part of the gain is not skill.** From rank 50 to 100 the ranking gained 8.2 points a year and random stocks with the same trades 2.6. Without costs and tax the ranking gained 4.6, so lower costs and tax are close to half of it.
+- **It also worked in June 2018 to December 2019,** which the grid did not use: 20 / 100 beat 20 / 50 on 17 of 18 days. This uses the same stock list, so it has the same bias.
+- **Later than about rank 200 the gain fades,** so the ranking's sell signal does have value.
+- **Limits:** 62 pairs were tried at once, the 18 days share the same stocks and years, and this is the fourteenth idea on the same history.
+
+---
+
+### 📌 DECISION: SELL BELOW RANK 100 (VERSION L) GOES LIVE (2026-12-22)
+
+The user changed the live sell cutoff from rank 50 to 100 after the entry above (`momentum.sell_below_rank: 100`). Still 20 stocks. No monthly check had been traded with the old cutoff.
+
+Check: the live planner (`src/momentum.py`) with the live settings gave the same holdings and share counts as the backtest on real prices for 83 monthly checks (733 trades).
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION L: THE LIVE RULE (run 2026-12-22)
+
+Script: `scripts/test_monthly_momentum.py --version L`; reports `reports/monthly_momentum_L.html` and `reports/live_strategy_2019_present.html`. This describes the live rule. It is not a fresh test, because the cutoff was chosen on the same data.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, last Monday of the month, after charges, tax and 0.1% slippage:
+
+| Median (range) | Version A | Version L | Production | Random (100, matched to L) | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹23,78,083 (₹22,85,342 to ₹24,44,580) | ₹43,86,921 (₹43,54,201 to ₹46,90,426) | ₹10,87,283 (₹7,66,376 to ₹11,97,696) | ₹8,72,232 (₹5,86,095 to ₹20,06,097) | ₹4,89,541 |
+| CAGR | 43.5% | 57.0% | 28.0% | 24.0% | 14.0% |
+| Max drawdown | −40.6% | −40.0% | −29.2% | −40.6% | −38.3% |
+| Sharpe | 1.24 | 1.57 | 0.95 | 0.84 | 0.48 |
+| t score | 3.26 | 4.14 | 2.50 | 2.22 | 1.26 |
+| Win rate | 46.3% | 49.1% | 38.7% | 58.0% | - |
+| Trades per year | 96 | 50 | 70 | 50 | - |
+| Average holding (days) | 73 | 137 | 46 | 138 | - |
+| Tax | ₹3,17,951 | ₹2,66,662 | ₹1,74,143 | ₹1,02,719 | - |
+| Extra tax if all sold at the end | ₹1,32,671 | ₹3,33,237 | ₹28,237 | ₹2,657 | - |
+| 2020 | 39.4% | 68.0% | 3.8% | 25.2% | 16.4% |
+| 2021 | 129.0% | 152.6% | 59.5% | 59.1% | 30.2% |
+| 2022 | 2.2% | 13.2% | −1.5% | 7.6% | 3.0% |
+| 2023 | 93.3% | 87.0% | 66.2% | 61.0% | 25.8% |
+| 2024 | 48.3% | 57.6% | 26.6% | 25.0% | 15.2% |
+| 2025 | −9.5% | −7.4% | 2.5% | 1.0% | 6.7% |
+| 2026 (to 11 Dec) | 39.7% | 72.4% | 48.9% | 2.1% | 1.5% |
+
+Without its biggest winners (one run per refresh day, DP ₹15.375):
+
+| Ending value | Version A | Version L | L ahead on |
+| :--- | :--- | :--- | :--- |
+| Last Monday | ₹24,01,050 | ₹43,54,201 | - |
+| Last Monday, CUPID never bought | ₹20,05,877 | ₹26,87,638 | - |
+| Median of 18 refresh days | ₹25,19,612 | ₹36,71,525 | 15 of 18 |
+| Median of 18, CUPID never bought | ₹19,83,253 | ₹22,56,485 | 13 of 18 |
+| Median of 18, each run's 5 best stocks never bought | ₹16,11,155 | ₹17,38,047 | 13 of 18 |
+
+- **Original pass mark:** fails only on the worst fall (10.8 points worse than production; the user dropped that limit). It beat 100 of 100 random runs.
+- **CUPID is most of the lead over version A.** It made 37% of the profit and was 40% of the portfolio at the end (15% with version A). Without it L still leads, but on 13 of 18 days, one short of the 14 used as a bar in earlier entries.
+- **From January 2019** (middle of 7 runs): ₹47,80,720, 49.1% a year, worst fall −39.5%, Sharpe 1.46, beta 0.87. Version A: ₹32,25,160, 41.9%, −38.9%, 1.27, 0.89. 2019 itself was the same (12.1% against 12.6%).
+- **Survivorship bias** inflates this more than version A, because it holds longer.
