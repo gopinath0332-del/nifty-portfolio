@@ -1,8 +1,8 @@
 {
   "total_capital": 200000.0,
   "position_size": 10000.0,
-  "max_positions": 10,
-  "cash_balance": 170484.55,
+  "max_positions": 20,
+  "cash_balance": 3842.62,
   "positions": {
     "PETRONET": {
       "symbol": "PETRONET",
@@ -15,26 +15,114 @@
       "industry": "Oil Gas & Consumable Fuels",
       "partial_taken": false
     },
-    "PNB": {
-      "symbol": "PNB",
-      "entry_date": "2026-11-11",
-      "entry_price": 123.49,
-      "quantity": 85,
-      "invested_amount": 10496.65,
+    "ACE": {
+      "symbol": "ACE",
+      "entry_date": "2026-12-22",
+      "entry_price": 1284.122916,
+      "quantity": 24,
+      "invested_amount": 30818.95,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Capital Goods",
+      "partial_taken": false
+    },
+    "BSE": {
+      "symbol": "BSE",
+      "entry_date": "2026-12-22",
+      "entry_price": 4341.0,
+      "quantity": 6,
+      "invested_amount": 26046.0,
       "stop_exit_level": 0.0,
       "notes": "Auto-synced from Demat Holdings",
       "industry": "Financial Services",
       "partial_taken": false
     },
-    "UNIONBANK": {
-      "symbol": "UNIONBANK",
-      "entry_date": "2026-11-11",
-      "entry_price": 186.79,
-      "quantity": 55,
-      "invested_amount": 10273.45,
+    "CHOICEIN": {
+      "symbol": "CHOICEIN",
+      "entry_date": "2026-12-22",
+      "entry_price": 799.2,
+      "quantity": 2,
+      "invested_amount": 1598.4,
       "stop_exit_level": 0.0,
       "notes": "Auto-synced from Demat Holdings",
       "industry": "Financial Services",
+      "partial_taken": false
+    },
+    "CIPLA": {
+      "symbol": "CIPLA",
+      "entry_date": "2026-12-22",
+      "entry_price": 1460.0,
+      "quantity": 21,
+      "invested_amount": 30660.0,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Healthcare",
+      "partial_taken": false
+    },
+    "DLF": {
+      "symbol": "DLF",
+      "entry_date": "2026-12-22",
+      "entry_price": 808.45,
+      "quantity": 38,
+      "invested_amount": 30721.1,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Realty",
+      "partial_taken": false
+    },
+    "LAURUSLABS": {
+      "symbol": "LAURUSLABS",
+      "entry_date": "2026-12-22",
+      "entry_price": 2508.0,
+      "quantity": 6,
+      "invested_amount": 15048.0,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Healthcare",
+      "partial_taken": false
+    },
+    "MCX": {
+      "symbol": "MCX",
+      "entry_date": "2026-12-22",
+      "entry_price": 3824.9,
+      "quantity": 8,
+      "invested_amount": 30599.2,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Financial Services",
+      "partial_taken": false
+    },
+    "POONAWALLA": {
+      "symbol": "POONAWALLA",
+      "entry_date": "2026-12-22",
+      "entry_price": 540.0,
+      "quantity": 1,
+      "invested_amount": 540.0,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Financial Services",
+      "partial_taken": false
+    },
+    "RUBICON": {
+      "symbol": "RUBICON",
+      "entry_date": "2026-12-22",
+      "entry_price": 2133.2,
+      "quantity": 10,
+      "invested_amount": 21332.0,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Healthcare",
+      "partial_taken": false
+    },
+    "WELSPUNLIV": {
+      "symbol": "WELSPUNLIV",
+      "entry_date": "2026-12-22",
+      "entry_price": 282.69,
+      "quantity": 7,
+      "invested_amount": 1978.83,
+      "stop_exit_level": 0.0,
+      "notes": "Auto-synced from Demat Holdings",
+      "industry": "Textiles",
       "partial_taken": false
     }
   },
@@ -90,8 +178,34 @@
       "pnl": 635.4,
       "pnl_pct": 6.04,
       "exit_reason": "Sold externally on Zerodha Exchange"
+    },
+    {
+      "symbol": "PNB",
+      "entry_date": "2026-11-11",
+      "exit_date": "2026-12-22",
+      "entry_price": 123.49,
+      "exit_price": 141.73,
+      "quantity": 85,
+      "invested_amount": 10496.65,
+      "exit_amount": 12047.05,
+      "pnl": 1550.4,
+      "pnl_pct": 14.77,
+      "exit_reason": "Sold externally on Zerodha Exchange"
+    },
+    {
+      "symbol": "UNIONBANK",
+      "entry_date": "2026-11-11",
+      "exit_date": "2026-12-22",
+      "entry_price": 186.79,
+      "exit_price": 193.7,
+      "quantity": 55,
+      "invested_amount": 10273.45,
+      "exit_amount": 10653.5,
+      "pnl": 380.05,
+      "pnl_pct": 3.7,
+      "exit_reason": "Sold externally on Zerodha Exchange"
     }
   ],
   "last_scan_date": null,
-  "last_updated": "2026-11-26T13:06:26.613018"
+  "last_updated": "2026-12-22T20:04:52.926004"
 }

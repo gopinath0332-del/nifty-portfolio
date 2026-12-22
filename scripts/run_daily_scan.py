@@ -198,6 +198,11 @@ def main() -> None:
             print(f"\nKeep ({len(plan.kept)}): {', '.join(f'{s} x{q}' for s, q in plan.kept.items()) or '-'}")
             if plan.no_price:
                 print(f"No recent price, left alone: {', '.join(plan.no_price)}")
+            if plan.skipped:
+                print(f"Skipped, one share costs more than the money for it (about {rs(plan.amount)} per stock): "
+                      + ", ".join(f"#{t.rank} {t.symbol} {rs(t.price)}" for t in plan.skipped))
+            if plan.gapped:
+                print(f"Left out, opening gap above 20% in 12 months: {', '.join(plan.gapped)}")
 
         if result and result.exits:
             print("\n🔴 EXITS TO CLOSE (Sell on Kite):")

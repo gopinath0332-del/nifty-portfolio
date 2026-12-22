@@ -48,6 +48,9 @@ class Rebalance:
     kept: Dict[str, int] = field(default_factory=dict)  # shares left after the sales
     no_price: List[str] = field(default_factory=list)
     start_over: bool = False
+    skipped: List[RebalanceTrade] = field(default_factory=list)  # ranked above the last purchase, but one share cost too much
+    amount: float = 0.0  # portfolio value / slots, before charges
+    gapped: List[str] = field(default_factory=list)  # left out of the ranking for a large opening gap
 
 
 def last_monday(day: date) -> date:
@@ -176,6 +179,8 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     sells, buys = plan_trades(order, prices, held, cash, config.charges, m.slots, m.sell_below_rank, start_over)
 
     rank = {s: i for i, s in enumerate(order, 1)}
+    kept = {s: q - sells.get(s, 0) for s, q in held.items() if s in prices and q > sells.get(s, 0)}
+    last_bought = max((rank[s] for s in buys), default=0)
     trades = lambda d: [RebalanceTrade(s, q, prices[s], rank.get(s)) for s, q in d.items()]
     monday = last_monday(today)
     return Rebalance(
@@ -184,7 +189,10 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
         ranked=len(order),
         sells=trades(sells),
         buys=trades(buys),
-        kept={s: q - sells.get(s, 0) for s, q in held.items() if s in prices and q > sells.get(s, 0)},
+        kept=kept,
         no_price=[s for s in held if s not in prices],
         start_over=start_over and bool(held),
+        skipped=[RebalanceTrade(s, 0, prices[s], rank[s]) for s in order[:last_bought] if s not in buys and s not in kept],
+        amount=(cash + sum(q * prices[s] for s, q in held.items() if s in prices)) / m.slots,
+        gapped=sorted(gapped),
     )

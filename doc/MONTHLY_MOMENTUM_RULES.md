@@ -31,6 +31,7 @@ The daily scan (Mon–Fri 16:05) makes the list. **You place every order yoursel
 - To make a list on any day: `venv/bin/python scripts/run_daily_scan.py --rebalance`. It shows what is still left to do. Do not use it to trade more often.
 - **First list:** it sells all breakout stocks (bought before `momentum.start_date`). One that is also in the new top 20 is only brought to the normal size.
 - A stock with an opening gap above 20% in the last 12 months is not bought. One already held is ranked as usual.
+- The message also names stocks skipped because one share costs more than the amount per stock, and stocks left out for such a gap. There is nothing to do for them.
 - A holding without a fresh price is left alone and named in the message. If more than 5% of all stocks lack one, no list is made and an error is sent.
 - Every stock in the Zerodha account counts as part of the portfolio, up to 20. Keep other investments in another account.
 - Cash is worked out from the ₹2,00,000 budget and trade profits. It does not know about charges or tax, so check your real balance.

@@ -93,6 +93,19 @@ def test_build_skips_price_jumps_and_uses_thursday_when_friday_is_a_holiday():
     assert [t.symbol for t in plan.buys] == names(21)[1:] and not plan.start_over
 
 
+def test_build_names_the_stocks_it_skips():
+    data, day = candles()
+    for s in ("S02", "S25"):  # S25 ranks below the last purchase, so it was never tried
+        data[s] = data[s] * 100
+    data["S50"] = data["S50"].copy()
+    data["S50"].iloc[-30:] *= 1.5
+    plan = build(data, day, {"S01": 3}, ["2026-12-28"])
+    assert [(t.symbol, t.rank) for t in plan.skipped] == [("S02", 2)] and plan.skipped[0].price > plan.amount
+    assert plan.amount == pytest.approx((200_000 + 3 * data["S01"]["close"].iloc[-1]) / 20)
+    assert plan.gapped == ["S50"] and "S02" not in [t.symbol for t in plan.buys]
+    assert not build(*candles()).skipped
+
+
 def test_build_keeps_a_suspended_holding_and_sells_one_outside_the_list():
     data, day = candles()
     data["S60"] = data["S60"].iloc[:-3]
@@ -127,7 +140,8 @@ def test_intraday_candles_are_not_saved_or_used():
 
 def test_discord_lists_fit_the_box_and_the_message_limit():
     trade = momentum.RebalanceTrade("LONGSYMBOLNAME", 12345, 1_23_456.7, 50)
-    plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, {s: 1_000 for s in names(20)} | {trade.symbol: 7}, ["X"], True)
+    plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, {s: 1_000 for s in names(20)} | {trade.symbol: 7}, ["X"], True,
+                              [trade] * 80, 1_23_456.0, names(20))
     notifier = DiscordNotifier("https://example.invalid")
     with patch.object(notifier, "send_embed") as send:
         notifier.notify_rebalance(plan)
@@ -137,6 +151,8 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
         assert len(text) <= 4096
         assert all(len(line) == RECEIPT_WIDTH for line in text.splitlines() if line[:1] in "┌│├└")
     assert "(keep 7)" in send.call_args_list[0].args[1] and "(keep" not in send.call_args_list[1].args[1]
+    notes = send.call_args_list[2].args[1]
+    assert "about ₹1,23,456 per stock" in notes and "#50 `LONGSYMBOLNAME` ₹1,23,457" in notes and "in 12 months:** S01, S02" in notes
     assert "SELL" in send.call_args_list[0].args[0]
 
 

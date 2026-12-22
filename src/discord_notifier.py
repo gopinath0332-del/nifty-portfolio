@@ -248,6 +248,11 @@ class DiscordNotifier:
             notes.append(f"**Keep ({len(plan.kept)}):** {', '.join(f'{s} x{q}' for s, q in plan.kept.items())}")
         if plan.no_price:
             notes.append(f"⚠️ **No recent price, left alone:** {', '.join(plan.no_price)}")
+        if plan.skipped:
+            notes.append(f"**Skipped, one share costs more than the money for it (about {rs(plan.amount)} per stock):**\n"
+                         + "\n".join(f"#{t.rank} `{t.symbol}` {rs(t.price)}" for t in plan.skipped))
+        if plan.gapped:
+            notes.append(f"**Left out, opening gap above 20% in 12 months:** {', '.join(plan.gapped)}")
         if notes:
             self.send_embed(f"⚪ MOMENTUM: KEEP [{when}]", "\n".join(notes), COLOR_SUMMARY)
 
