@@ -10,6 +10,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version F   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
+  venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
   venv/bin/python scripts/test_monthly_momentum.py --compare     # A to E in one table, 2020-2024 only
   venv/bin/python scripts/test_monthly_momentum.py --compare --all-data   # the same table in one run over all the data
   venv/bin/python scripts/test_monthly_momentum.py --version A --start 2025-01-01   # fresh start on a later date
@@ -46,6 +47,11 @@ Version G, the only change from A: 25% of the portfolio is kept in cash. At each
 be used for buying, and each new stock gets 75% of the portfolio / 20. Nothing is sold just to refill the cash,
 which earns no interest. Same aim as version F, fixed before running.
 
+--split puts half the money in version A and half in the production strategy, as two separate pots that never
+exchange money. It also estimates resetting them to half and half every January, from their daily returns and
+without the cost of moving money. Random runs replace A's pot only. Each pot pays its own tax, so a loss in one
+does not reduce the other's tax. Same aim as version F, fixed before running.
+
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
 
@@ -58,6 +64,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import sys
+from functools import lru_cache
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -445,7 +452,8 @@ def summary(df: pd.DataFrame, index: dict) -> Tuple[List[str], List[List[str]]]:
               ("Extra tax if all sold at the end", "tax_if_sold", rs)]
     fields += [(str(y), str(y), pct) for y in range(int(START[:4]), int(END[:4]) + 1)]
     groups = dict(list(df.groupby("how", sort=False)))
-    rows = [[label] + [f"{f(g[k].median())} ({f(g[k].min())} to {f(g[k].max())})" for g in groups.values()]
+    rows = [[label] + [f"{f(g[k].median())} ({f(g[k].min())} to {f(g[k].max())})" if g[k].notna().any() else "-"
+                       for g in groups.values()]
             + [f(index[k]) if pd.notna(index.get(k, np.nan)) else "-"] for label, k, f in fields]
     return ["Median (range)", *groups, "Nifty 500"], rows
 
@@ -477,6 +485,73 @@ def print_results(df: pd.DataFrame, index: dict, version: str, base: str) -> Non
     rand = groups["Random"]
     if version[-1] not in WEIGHTS:
         print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS['A'])}")
+
+
+def reset_every_january(a: pd.Series, b: pd.Series) -> pd.Series:
+    """Value of two pots put back to half and half at the start of each calendar year, moving money for free."""
+    total, out = a.iloc[0] + b.iloc[0], []
+    before = None
+    for _, days in a.groupby(a.index.year):
+        x, y = a[days.index], b[days.index]
+        start = (x.iloc[0], y.iloc[0]) if before is None else before
+        out.append(total / 2 * (x / start[0] + y / start[1]))
+        total, before = out[-1].iloc[-1], (x.iloc[-1], y.iloc[-1])
+    return pd.concat(out)
+
+
+half_production = lru_cache(None)(lambda capital, slippage, dp: run_production(capital, costs(slippage, dp)))
+
+
+def job_split(a: Tuple[str, float, bool, float, int]) -> List[dict]:
+    """Half in version A (or its random picks), half in production."""
+    how, capital, slippage, dp, seed = a
+    half, charges = capital / 2, costs(slippage, dp)
+    m = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax)
+    if how == "Random":
+        m = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax, m["plan"], seed)
+    p = half_production(half, slippage, dp)
+    mine, live = m["curve"], p["equity_df"][["equity", "cash"]]
+    assert list(mine.index) == list(live.index)
+    slip = (m["turnover"] + p["buy_turnover"] + p["sell_turnover"]) * SLIPPAGE_PCT / 100 if slippage else 0.0
+    trades = m["trades"] + [(t.pnl, t.holding_days) for t in p["closed_trades"]]
+    base = {"slippage": slippage, "dp": dp, "seed": seed, "a_share": mine["equity"].iloc[-1] / (mine + live)["equity"].iloc[-1],
+            "correlation": mine["equity"].pct_change().corr(live["equity"].pct_change())}
+    rows = [{**base, "how": how, **metrics(mine + live, capital, trades), "charges": m["charges"] + p["total_charges"] - slip,
+             "slip_paid": slip, "tax": m["tax"] + p["total_tax"], "tax_if_sold": m["tax_if_sold"] + p["liquidation_tax_estimate"]}]
+    if how != "Random":
+        reset = pd.DataFrame({"equity": reset_every_january(mine["equity"], live["equity"]), "cash": np.nan})
+        rows.append({**base, "how": "Reset every January", **metrics(reset, capital, [])})
+    return rows
+
+
+def split() -> None:
+    init()
+    capital, name = CFG.capital.total_capital, "Half and half"
+    print(f"Half in version A, half in production, {START} to {END}, starting with {rs(capital)}. Stocks used: {len(DFS)}.")
+    print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
+    whole = [(h, "A", capital, slip, dp, 0) for slip in (True, False) for h in ("Version A", "Production") for dp in DP]
+    halves = [(name, capital, slip, dp, 0) for slip in (True, False) for dp in DP]
+    halves += [("Random", capital, slip, DP[i % len(DP)], i) for slip in (True, False) for i in range(SEEDS)]
+    with get_context("spawn").Pool(8, initializer=init) as pool:
+        halves.sort(key=lambda j: j[2:4])  # same costs together, so each production run is reused
+        parts = pool.map_async(job_split, halves, chunksize=len(halves) // (2 * len(DP)) + 1)
+        df = pd.DataFrame(pool.map(job, whole, chunksize=1) + [row for rows in parts.get() for row in rows])
+    Path("reports").mkdir(exist_ok=True)
+    df.to_csv("reports/monthly_momentum_split.csv", index=False)
+    index = index_row(capital)
+    for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
+        headers, rows = summary(df[df["slippage"] == slip], index)
+        print(f"\n{label}\n" + tabulate(rows, headers=headers, tablefmt="github", disable_numparse=True))
+    main_runs = df[df["slippage"]]
+    med = main_runs.groupby("how").median(numeric_only=True)
+    print()
+    for h in (name, "Reset every January"):
+        better = med.loc[h, "dd"] - med.loc["Version A", "dd"]
+        ok = better >= DD_BETTER and med.loc[h, "end"] > med.loc["Production", "end"]
+        print(f"{h}: " + "; ".join(f"{'pass' if v else 'FAIL'}: {k}" for k, v in verdict(main_runs, index["end"], h).items())
+              + f". Worst fall {better:.1f} points smaller than version A's, {DD_BETTER:g} needed. AIM {'MET' if ok else 'MISSED'}")
+    print(f"Version A's pot was {med.loc[name, 'a_share']:.0%} of the money at the end. "
+          f"Daily returns of the two pots have a correlation of {med.loc[name, 'correlation']:.2f}")
 
 
 def without_best_year(row: pd.Series) -> float:
@@ -566,7 +641,10 @@ def main() -> None:
     ap.add_argument("--compare", action="store_true")
     ap.add_argument("--all-data", action="store_true", help="with --compare: run to the last date instead of 2024")
     ap.add_argument("--start", default=START, help="first day, YYYY-MM-DD; rankings still use earlier prices")
+    ap.add_argument("--split", action="store_true", help="half in version A, half in production")
     args = ap.parse_args()
+    if args.split:
+        return split()
     if args.compare:
         return compare(END if args.all_data else COMPARE_END)
     letter = args.version

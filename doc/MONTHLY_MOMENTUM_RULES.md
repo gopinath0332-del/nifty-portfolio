@@ -62,6 +62,10 @@ This makes the falls smaller and keeps money ready for tax. Only the buying step
 
 In the test the worst fall was −30.3% instead of −40.6%, and growth was 31.2% a year instead of 43.5%.
 
+### Option: half in version A, half in the live strategy
+
+Keep two separate pots of equal size and follow each strategy's own rules in its own pot. In the test the worst fall was −28.6% instead of −40.6%, and growth was 37.1% a year instead of 43.5%. Version A's pot grew to about two thirds of the money, so consider making them equal again each January.
+
 ## 6. Costs and tax in the test
 
 - Zerodha delivery charges, plus 0.1% slippage on each buy and sell.

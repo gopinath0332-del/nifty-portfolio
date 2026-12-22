@@ -318,3 +318,10 @@ def test_version_g_does_not_spend_the_kept_cash_after_winners_grow():
     orders = {px.index[0]: names, px.index[1]: order2}
     r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("G"))
     assert r["plan"][px.index[1]] == (1, 19)  # S20 is sold, its money refills the cash
+
+
+def test_reset_every_january_starts_each_year_half_and_half():
+    days = pd.to_datetime(["2020-01-01", "2020-12-31", "2021-01-01", "2021-12-31"])
+    a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%
+    b = pd.Series([100.0, 100.0, 100.0, 50.0], index=days)  # flat, then halves
+    assert mm.reset_every_january(a, b).tolist() == pytest.approx([200, 400, 420, 320])
