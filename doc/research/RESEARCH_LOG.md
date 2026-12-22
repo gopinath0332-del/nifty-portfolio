@@ -2223,3 +2223,37 @@ Stress tests, chosen after seeing the result (one run each, DP ₹15.375). A, D 
 - **Tax:** about ₹4,99,785 more would be due if everything were sold on the last day (A: ₹1,32,671).
 - **t score 4.15** clears 3.29, but this is the eleventh idea tried on the same history, the list is biased, and one stock dominates.
 - **Checks:** a separate rewrite of the rules gave the same 286 sales and pre-tax ending value for one run. Version A and production were identical to the entries above.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION A FROM JANUARY 2019: BEFORE AND AFTER CORONA (run 2026-12-22)
+
+Script: `scripts/live_strategy_report.py`, which writes `reports/live_strategy_2019_present.html`. Version A's rules, costs and tax are unchanged; only the start moves to 2019-01-01 (first check 2019-01-28, 328 stocks ranked). Prices come from the new `../backtest-data/stocks-nse/daily-from-2017/`. The phases and the risk scale were fixed before running. This describes the live strategy; it is not a new idea or a pass/fail test.
+- ⚠️ **Survivorship bias: these results look better than reality,** and more so than in the 2020 test, because today's Nifty 500 list is almost 8 years newer than the first purchase. Random picks from the same list ended at a median ₹8,05,422 against ₹4,76,429 for the Nifty 50.
+- **Left out** (opening gap above 20%), beyond the 20 stocks of the 2020 test: ADANIENT, AVANTIFEED, HOMEFIRST, MAZDOCK.
+
+Middle one of 7 runs (range ₹31,72,300 to ₹34,23,208), ₹2,00,000 to 2026-12-11, after charges, tax and slippage. Annualized over calendar time, so slightly lower than the 252-day CAGR used in the entries above. The indices have no dividends, costs or tax.
+
+| | Version A | Nifty 50 | Nifty 500 |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹32,25,160 | ₹4,76,429 | ₹5,27,442 |
+| Total return | +1512.6% | +138.2% | +163.7% |
+| Annualized return | +41.9% | +11.5% | +13.0% |
+| Sharpe | 1.27 | 0.37 | 0.44 |
+| Beta against the Nifty 50 | 0.89 | 1.00 | 0.97 |
+| Max drawdown | −38.9% | −38.4% | −38.3% |
+| Volatility per year | 25.7% | 17.3% | 17.1% |
+| Risk rating (own scale) | Very high | High | High |
+
+| Period | Version A | Nifty 50 | Version A worst fall | Nifty 50 worst fall |
+| :--- | :--- | :--- | :--- | :--- |
+| Before corona: 2019-01-01 to 2020-02-19 | +34.6% | +11.4% | −16.6% | −11.4% |
+| Crash: 2020-02-20 to 2020-03-23 | −38.6% | −37.2% | −38.9% | −37.2% |
+| Recovery: 2020-03-24 to 2020-12-31 | +133.0% | +83.7% | −11.6% | −10.5% |
+| After corona: 2021-01-01 to 2026-12-11 | +738.0% | +85.4% | −33.4% | −17.2% |
+
+- **No protection in the crash:** it fell as much as the market, then regained its peak on 2020-06-23.
+- **2019 was ordinary:** +12.6% against +11.8% for the Nifty 50. It is the only year not used when the rules were chosen.
+- **Its own deep falls came later:** −33.4% in 2022 (535 days below the peak) and −31.4% in 2025 (489 days), while the Nifty 50 fell 15.0% and 7.7% between the same days.
+- **Five stocks made 39% of the profit** (CUPID, BSE, MTARTECH, SANSERA, TARIL). Without them one run ends at ₹21,66,040.
+- **Checks:** a separate rewrite of the rules gave the same 750 sales and pre-tax ending value for one run, and the same Sharpe, beta and worst fall.

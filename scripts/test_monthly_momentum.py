@@ -362,11 +362,15 @@ def metrics(curve: pd.DataFrame, capital: float, trades: List[Tuple[float, int]]
             **{str(y): r * 100 for y, r in (year_end / year_end.shift(1, fill_value=capital) - 1).items()}}
 
 
-def init(end: str = END, start: str = START) -> List[str]:
-    global CFG, DFS, OPENS, CLOSES, ORDERS, START, END, YEARS
+def init(end: str = END, start: str = START, from_2017: bool = False) -> List[str]:
+    """Load prices. from_2017: the longer files of scripts/extend_daily_history.py, for a start before 2020."""
+    global CFG, DFS, OPENS, CLOSES, ORDERS, START, END, YEARS, INDEX_CSV
+    if from_2017:
+        INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX_from_2017.csv"
     START, END, YEARS = start, end, (pd.Timestamp(end) - pd.Timestamp(start)).days / 365.25
     CFG = load_config(env_path=Path("no-such.env"))  # never read .env
-    dfs = make_prod_bt(CFG, START, CFG.charges).load_universe_data()
+    dfs = make_prod_bt(CFG, START, CFG.charges).load_universe_data(
+        f"../backtest-data/stocks-nse/{'daily-from-2017' if from_2017 else 'daily'}")
     dfs = {s: d[d["dt"] <= END] for s, d in sorted(dfs.items())}
     dfs = {s: d for s, d in dfs.items() if len(d)}
     gap = {s: (d["open"] / d["close"].shift(1) - 1).abs().max() for s, d in dfs.items()}

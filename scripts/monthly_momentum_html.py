@@ -311,6 +311,9 @@ if (window.Chart) {
   }
 } else document.querySelector('.offline').style.display = 'block';
 
+"""
+
+TABLE_JS = """
 document.querySelectorAll('.sortable table').forEach(t => t.querySelectorAll('th').forEach((th, i) => {
   const button = document.createElement('button'); button.textContent = th.textContent; th.replaceChildren(button);
   let up = false;
@@ -379,7 +382,7 @@ ideas were tried on this data: {"it clears the bar" + (", but only just" if t < 
 <li><strong>Costs:</strong> Zerodha delivery charges, capital-gains tax paid each April, {mm.SLIPPAGE_PCT}% slippage per side.</li>
 <li><strong>Random picks:</strong> 100 portfolios with version {version}'s own number of sales and holdings each month.</li>
 <li><strong>Left out everywhere</strong> (opening gap above {mm.JUMP:.0%}): {escape(", ".join(left_out))}.</li></ul></section>
-</main><script>const DATA = {json.dumps([p[1] for p in parts], ensure_ascii=False)};{JS}</script></body></html>"""
+</main><script>const DATA = {json.dumps([p[1] for p in parts], ensure_ascii=False)};{JS}{TABLE_JS}</script></body></html>"""
     out = csv.with_suffix(".html")
     out.write_text(html, encoding="utf-8")
     return out
