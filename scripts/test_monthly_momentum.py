@@ -11,6 +11,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
+  venv/bin/python scripts/test_monthly_momentum.py --split --unique   # the same, never owning the same stock twice
   venv/bin/python scripts/test_monthly_momentum.py --compare     # A to E in one table, 2020-2024 only
   venv/bin/python scripts/test_monthly_momentum.py --compare --all-data   # the same table in one run over all the data
   venv/bin/python scripts/test_monthly_momentum.py --version A --start 2025-01-01   # fresh start on a later date
@@ -51,6 +52,9 @@ which earns no interest. Same aim as version F, fixed before running.
 exchange money. It also estimates resetting them to half and half every January, from their daily returns and
 without the cost of moving money. Random runs replace A's pot only. Each pot pays its own tax, so a loss in one
 does not reduce the other's tax. Same aim as version F, fixed before running.
+
+--unique: a stock held by one pot cannot be bought by the other. The blocked pot takes its next choice. When both want
+a stock at the same open, production goes first.
 
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
@@ -172,11 +176,25 @@ def random_orders(orders: Dict[pd.Timestamp, List[str]], opens: pd.DataFrame, si
     return out
 
 
-def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestamp, List[str]], capital: float,
+def simulate(*args, **kwargs) -> dict:
+    """Run `simulate_steps` on its own."""
+    steps = simulate_steps(*args, **kwargs)
+    try:
+        next(steps)
+        while True:
+            steps.send(())
+    except StopIteration as done:
+        return done.value
+
+
+def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestamp, List[str]], capital: float,
              charges, tax_cfg, plan: Optional[Dict[pd.Timestamp, Tuple[int, int]]] = None, seed: int = 0,
              slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"], weights: Optional[List[float]] = None,
-             no_buy: frozenset = frozenset(), cash_kept: float = 0.0) -> dict:
-    """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh."""
+             no_buy: frozenset = frozenset(), cash_kept: float = 0.0):
+    """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh.
+
+    Stops before each refresh: yields the current holdings and is sent the stocks it may not buy (not used with `weights`).
+    """
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
     rng, mult = np.random.default_rng(seed), buy_cost_multiplier(charges)
@@ -257,6 +275,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
             out["tax"] += due
 
         if day in orders:
+            taken = yield held
             order = orders[day]
             price = {s: op[i, col[s]] for s in set(order) | set(held)}
             can_trade, before = [s for s in held if price[s] > 0], set(held)
@@ -293,7 +312,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
                 for s in buys:
                     if len(held) >= want:
                         break
-                    if s in held or not price[s] > 0:
+                    if s in held or s in taken or not price[s] > 0:
                         continue
                     qty = share_count(target, cash - kept, price[s], mult)
                     if not qty:
@@ -365,9 +384,10 @@ def costs(slippage: bool, dp: float):
     return dataclasses.replace(CFG.charges, dp_charge_per_sell=dp, brokerage_pct=CFG.charges.brokerage_pct + slip)
 
 
-def run_production(capital: float, charges, banned: Tuple[str, ...] = ()) -> dict:
+def run_production(capital: float, charges, banned: Tuple[str, ...] = (), blocked=None, on_positions=None) -> dict:
     bt = make_prod_bt(CFG, START, charges)
     bt.end_date, bt.tax_cfg, bt.initial_capital = pd.Timestamp(END), CFG.tax, capital
+    bt.blocked_symbols, bt.on_positions = blocked, on_positions
     return bt.run({s: d for s, d in DFS.items() if s not in banned})
 
 
@@ -502,14 +522,38 @@ def reset_every_january(a: pd.Series, b: pd.Series) -> pd.Series:
 half_production = lru_cache(None)(lambda capital, slippage, dp: run_production(capital, costs(slippage, dp)))
 
 
-def job_split(a: Tuple[str, float, bool, float, int]) -> List[dict]:
+def run_unique(capital: float, charges, plan=None, seed: int = 0) -> Tuple[dict, dict]:
+    """Version A (or random picks) and production side by side, never holding the same stock."""
+    steps, mine = simulate_steps(OPENS, CLOSES, ORDERS["A"], capital, charges, CFG.tax, plan, seed), {}
+    mine["held"] = next(steps)
+
+    def on_positions(day: pd.Timestamp, live: set) -> None:
+        if day in ORDERS["A"]:
+            try:
+                mine["held"] = steps.send(live)
+            except StopIteration as done:
+                mine["result"], mine["held"] = done.value, done.value["holdings"][day]
+        assert not live & set(mine["held"])
+
+    production = run_production(capital, charges, blocked=lambda day: mine["held"], on_positions=on_positions)
+    return mine["result"], production
+
+
+unique_halves = lru_cache(None)(lambda capital, slippage, dp: run_unique(capital, costs(slippage, dp)))
+
+
+def job_split(a: Tuple[str, float, bool, float, int, bool]) -> List[dict]:
     """Half in version A (or its random picks), half in production."""
-    how, capital, slippage, dp, seed = a
+    how, capital, slippage, dp, seed, unique = a
     half, charges = capital / 2, costs(slippage, dp)
-    m = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax)
-    if how == "Random":
-        m = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax, m["plan"], seed)
-    p = half_production(half, slippage, dp)
+    if unique:
+        m, p = unique_halves(half, slippage, dp)
+        if how == "Random":
+            m, p = run_unique(half, charges, m["plan"], seed)
+    else:
+        m, p = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax), half_production(half, slippage, dp)
+        if how == "Random":
+            m = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax, m["plan"], seed)
     mine, live = m["curve"], p["equity_df"][["equity", "cash"]]
     assert list(mine.index) == list(live.index)
     slip = (m["turnover"] + p["buy_turnover"] + p["sell_turnover"]) * SLIPPAGE_PCT / 100 if slippage else 0.0
@@ -524,20 +568,21 @@ def job_split(a: Tuple[str, float, bool, float, int]) -> List[dict]:
     return rows
 
 
-def split() -> None:
+def split(unique: bool) -> None:
     init()
     capital, name = CFG.capital.total_capital, "Half and half"
-    print(f"Half in version A, half in production, {START} to {END}, starting with {rs(capital)}. Stocks used: {len(DFS)}.")
+    print(f"Half in version A, half in production, {'never the same stock' if unique else 'stocks may be in both'}, {START} to {END}, starting with {rs(capital)}. Stocks used: {len(DFS)}.")
     print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
     whole = [(h, "A", capital, slip, dp, 0) for slip in (True, False) for h in ("Version A", "Production") for dp in DP]
-    halves = [(name, capital, slip, dp, 0) for slip in (True, False) for dp in DP]
-    halves += [("Random", capital, slip, DP[i % len(DP)], i) for slip in (True, False) for i in range(SEEDS)]
+    halves = [(name, capital, slip, dp, 0, unique) for slip in (True, False) for dp in DP]
+    halves += [("Random", capital, slip, DP[i % len(DP)], i, unique) for slip in ((True,) if unique else (True, False))
+               for i in range(SEEDS)]  # unique random runs each need a full production run, so only with slippage
     with get_context("spawn").Pool(8, initializer=init) as pool:
         halves.sort(key=lambda j: j[2:4])  # same costs together, so each production run is reused
         parts = pool.map_async(job_split, halves, chunksize=len(halves) // (2 * len(DP)) + 1)
         df = pd.DataFrame(pool.map(job, whole, chunksize=1) + [row for rows in parts.get() for row in rows])
     Path("reports").mkdir(exist_ok=True)
-    df.to_csv("reports/monthly_momentum_split.csv", index=False)
+    df.to_csv(f"reports/monthly_momentum_split{'_unique' if unique else ''}.csv", index=False)
     index = index_row(capital)
     for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
         headers, rows = summary(df[df["slippage"] == slip], index)
@@ -642,9 +687,10 @@ def main() -> None:
     ap.add_argument("--all-data", action="store_true", help="with --compare: run to the last date instead of 2024")
     ap.add_argument("--start", default=START, help="first day, YYYY-MM-DD; rankings still use earlier prices")
     ap.add_argument("--split", action="store_true", help="half in version A, half in production")
+    ap.add_argument("--unique", action="store_true", help="with --split: a stock can be in one pot only")
     args = ap.parse_args()
     if args.split:
-        return split()
+        return split(args.unique)
     if args.compare:
         return compare(END if args.all_data else COMPARE_END)
     letter = args.version

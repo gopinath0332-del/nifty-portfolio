@@ -325,3 +325,12 @@ def test_reset_every_january_starts_each_year_half_and_half():
     a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%
     b = pd.Series([100.0, 100.0, 100.0, 50.0], index=days)  # flat, then halves
     assert mm.reset_every_january(a, b).tolist() == pytest.approx([200, 400, 420, 320])
+
+
+def test_stocks_taken_by_the_other_pot_are_replaced_by_the_next_rank():
+    names, px = flat()
+    steps = mm.simulate_steps(px, px, {px.index[0]: names}, 100_000.0, NO_CHARGES, TaxConfig())
+    assert not next(steps)
+    with pytest.raises(StopIteration) as done:
+        steps.send({"S02", "S05"})
+    assert done.value.value["holdings"][px.index[0]] == {s for s in names[:22] if s not in ("S02", "S05")}

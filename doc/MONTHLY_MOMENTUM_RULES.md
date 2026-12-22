@@ -66,6 +66,16 @@ In the test the worst fall was −30.3% instead of −40.6%, and growth was 31.2
 
 Keep two separate pots of equal size and follow each strategy's own rules in its own pot. In the test the worst fall was −28.6% instead of −40.6%, and growth was 37.1% a year instead of 43.5%. Version A's pot grew to about two thirds of the money, so consider making them equal again each January.
 
+**No shared stocks.** In one account a stock must be in only one pot:
+
+- The pot that owns a stock first keeps it. The other pot cannot buy it until it is sold.
+- The blocked pot takes its next choice: version A the next rank (never below 50), the live strategy its next breakout.
+- If both want the same stock on the same morning, the live strategy gets it.
+
+With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making the pots equal each January then cost more growth (32.5% a year, estimated) for a smaller fall (−26.4%).
+
+> **Do not run both in one Zerodha account yet.** The live code adds any stock it does not know to the live portfolio, and would then give sell signals for version A's stocks.
+
 ## 6. Costs and tax in the test
 
 - Zerodha delivery charges, plus 0.1% slippage on each buy and sell.
