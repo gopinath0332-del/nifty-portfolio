@@ -9,6 +9,8 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --compare     # A to E in one table, 2020-2024 only
+  venv/bin/python scripts/test_monthly_momentum.py --compare --all-data   # the same table in one run over all the data
+  venv/bin/python scripts/test_monthly_momentum.py --version A --start 2025-01-01   # fresh start on a later date
 
 Version A, rules and pass mark fixed before any run:
   - Refresh on the last Monday of each month, or the next trading day if that is a holiday.
@@ -305,9 +307,9 @@ def metrics(curve: pd.DataFrame, capital: float, trades: List[Tuple[float, int]]
             **{str(y): r * 100 for y, r in (year_end / year_end.shift(1, fill_value=capital) - 1).items()}}
 
 
-def init(end: str = END) -> List[str]:
-    global CFG, DFS, OPENS, CLOSES, ORDERS, END, YEARS
-    END, YEARS = end, (pd.Timestamp(end) - pd.Timestamp(START)).days / 365.25
+def init(end: str = END, start: str = START) -> List[str]:
+    global CFG, DFS, OPENS, CLOSES, ORDERS, START, END, YEARS
+    START, END, YEARS = start, end, (pd.Timestamp(end) - pd.Timestamp(start)).days / 365.25
     CFG = load_config(env_path=Path("no-such.env"))  # never read .env
     dfs = make_prod_bt(CFG, START, CFG.charges).load_universe_data()
     dfs = {s: d[d["dt"] <= END] for s, d in sorted(dfs.items())}
@@ -480,9 +482,10 @@ def job_without_top_five(a: Tuple[str, str, float, float]) -> dict:
     return {"how": how, "dp": dp, "banned": ", ".join(banned), "share": share, "end": m["end"], "cagr": m["cagr"], "dd": m["dd"]}
 
 
-def compare() -> None:
+def compare(end: str) -> None:
     """Versions A to E beside production, the Nifty 500 and each version's own random portfolios."""
-    left_out = init(COMPARE_END)
+    suffix = "" if end == COMPARE_END else "_all_data"
+    left_out = init(end)
     capital = CFG.capital.total_capital
     names = {f"Version {v}": v for v in SLOTS}
     print(f"Versions A to E, {START} to {END}, {rs(capital)}, after charges, tax and {SLIPPAGE_PCT}% slippage per side. "
@@ -491,14 +494,14 @@ def compare() -> None:
     runs = [(h, v, capital, dp) for h, v in [*names.items(), ("Production", "A")] for dp in DP]
     jobs = [(h, v, c, True, dp, 0) for h, v, c, dp in runs]
     rand_jobs = [("Random", v, capital, True, DP[i % len(DP)], i) for v in SLOTS for i in range(SEEDS)]
-    with get_context("spawn").Pool(8, initializer=init, initargs=(COMPARE_END,)) as pool:
+    with get_context("spawn").Pool(8, initializer=init, initargs=(end,)) as pool:
         less = pool.map_async(job_without_top_five, runs, chunksize=1)
         df = pd.DataFrame(pool.map(job, jobs + rand_jobs, chunksize=1))
         less = pd.DataFrame(less.get())
     df["version"] = [j[1] for j in jobs + rand_jobs]
     Path("reports").mkdir(exist_ok=True)
-    df.to_csv("reports/monthly_momentum_compare.csv", index=False)
-    less.to_csv("reports/monthly_momentum_compare_without_top5.csv", index=False)
+    df.to_csv(f"reports/monthly_momentum_compare{suffix}.csv", index=False)
+    less.to_csv(f"reports/monthly_momentum_compare_without_top5{suffix}.csv", index=False)
 
     main_runs, rand, index = df[df["how"] != "Random"], df[df["how"] == "Random"], index_row(capital)
     headers, rows = summary(main_runs, index)
@@ -531,12 +534,16 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", choices=tuple(SELL_BELOW), default="A")
     ap.add_argument("--compare", action="store_true")
+    ap.add_argument("--all-data", action="store_true", help="with --compare: run to the last date instead of 2024")
+    ap.add_argument("--start", default=START, help="first day, YYYY-MM-DD; rankings still use earlier prices")
     args = ap.parse_args()
     if args.compare:
-        return compare()
+        return compare(END if args.all_data else COMPARE_END)
     letter = args.version
     version, base = f"Version {letter}", BASELINE.get(letter, "A")
-    left_out = init()
+    period = (END, args.start)
+    suffix = "" if args.start == START else f"_from_{args.start}"
+    left_out = init(*period)
     print(f"{version}, {START} to {END}. Stocks used: {len(DFS)}. Left out of every version: {', '.join(left_out)}")
     print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
     shown = [(f"Version {v}", v) for v in sorted({base, letter})] + [("Production", letter)]
@@ -544,10 +551,10 @@ def main() -> None:
     capitals = (capital, LARGE_CAPITAL) if letter in "CE" else (capital,)
     jobs = [(h, v, c, slip, dp, 0) for c in capitals for slip in (True, False) for h, v in shown for dp in DP]
     jobs += [("Random", letter, c, slip, DP[i % len(DP)], i) for c in capitals for slip in (True, False) for i in range(SEEDS)]
-    with get_context("spawn").Pool(8, initializer=init) as pool:
+    with get_context("spawn").Pool(8, initializer=init, initargs=period) as pool:
         df = pd.DataFrame(pool.map(job, jobs, chunksize=1))
     Path("reports").mkdir(exist_ok=True)
-    df.to_csv(f"reports/monthly_momentum_{letter}.csv", index=False)
+    df.to_csv(f"reports/monthly_momentum_{letter}{suffix}.csv", index=False)
     for c in capitals:
         for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
             print(f"\nStarting with {rs(c)}. {label}")

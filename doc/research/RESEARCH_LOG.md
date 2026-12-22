@@ -1699,3 +1699,103 @@ Script: `scripts/test_monthly_momentum.py --compare`. Same rules, costs and pass
 - **Production's own fall varies** from −26.5% to −39.1% across its 7 runs. The pass mark uses the median, as fixed before any run.
 - **No 2025–2026 test was run.** The rule was to stop if none passed. Version A's full-period run was repeated only to check the code change, and gave the recorded figures exactly. It is not unseen data: the full-period entries above already include those years for all five versions, and all five lost money in 2025.
 - **Checks:** version A, production and its random picks match the first 2020–2024 entry exactly. The top 5 test was repeated separately for one run of each version.
+
+**Update, 2026-12-22: the user dropped the drawdown limit** ("ignore the drawdown. i can afford the drawdown"). This was decided after seeing the results, so it is a change of the pass mark, not a pass under the original one.
+- **On the other three parts, all five versions pass on 2020–2024.** B (t 3.27) and E (t 3.05) are below 3.29, so they could be luck.
+- **Choice: version A**, by the rule fixed earlier: A if it passes. D is not chosen for its higher return.
+- **Status: approved by the user and run once; result in the next entry.** Those years are already in the full-period entries, so a good result would be weak evidence. Nothing is adopted.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION A: ONE CHECK ON 2025–2026 (run 2026-12-22)
+
+Script: `scripts/test_monthly_momentum.py --version A --start 2025-01-01`. A fresh ₹2,00,000 on 2025-01-01, to 2026-12-11, with 23 refreshes. Rules, costs, comparisons and the 476 stocks are the same as the full-period entry; rankings still use earlier prices. Run once, nothing changed after seeing it.
+- **Not unseen data:** the full-period entries already covered these years, so even a good result would have been weak evidence.
+- ⚠️ **Survivorship bias: these results look better than reality.** Today's Nifty 500 list is used, as in the entries above.
+
+Median, with the range in brackets, after charges, tax and slippage:
+
+| | Version A | Production | Random (100, matched to A) | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹3,04,285 (₹3,04,220 to ₹3,04,382) | **₹3,52,363** (₹3,35,476 to ₹3,55,972) | ₹2,22,226 (₹1,71,569 to ₹2,56,018) | ₹2,16,548 |
+| CAGR | 24.5% (24.5% to 24.5%) | 34.4% (31.0% to 35.1%) | 5.7% (−7.7% to 13.8%) | 4.2% |
+| Max drawdown | −16.4% (all runs) | −13.0% (−13.0% to −12.0%) | −17.1% (−27.1% to −11.9%) | −14.8% |
+| Sharpe | 0.80 | 1.26 (1.23 to 1.29) | 0.04 (−0.73 to 0.48) | −0.09 |
+| t score | 1.11 | 1.76 (1.71 to 1.80) | 0.06 (−1.02 to 0.67) | −0.13 |
+| Win rate | 44.3% | 43.8% (39.2% to 43.9%) | 48.6% (39.5% to 56.8%) | - |
+| Trades per year | 95 | 59 (58 to 62) | 95 | - |
+| Average holding (days) | 67 | 48 (45 to 48) | 68 (65 to 70) | - |
+| Charges | ₹7,128 | ₹7,160 | ₹7,200 | - |
+| Slippage | ₹3,837 | ₹4,823 | ₹3,887 | - |
+| Tax | ₹8,033 | ₹30,146 | ₹5,303 | - |
+| Extra tax if all sold at the end | ₹15,997 | ₹8,706 | ₹292 | - |
+| Average cash | 5.5% | 24.6% | 9.6% | 0% |
+| 2025 | 7.6% | 19.0% | 8.4% | 6.7% |
+| 2026 (to 11 Dec) | 41.4% | 48.1% | −0.2% | 1.5% |
+
+Without slippage the medians were ₹3,08,497 for A, ₹3,56,226 for production and ₹2,25,133 for random.
+
+| Pass mark (medians, after all costs) | Result |
+| :--- | :--- |
+| Ends above the Nifty 500 | Pass |
+| Ends above production | **Fail** (₹48,078 lower, below in all 7 runs) |
+| Beats at least 95% of random runs | Pass (100 of 100) |
+| Max drawdown (limit dropped by the user, reported only) | 3.4 points worse than production |
+
+**Verdict: FAIL, so version A stays Rejected.** This does not depend on the drawdown limit: production made more, with a smaller fall and more cash unused.
+- **t score 1.11:** could be luck. Under two years is too short to reach 3.29 without an extreme result.
+- **One stock carries it:** CUPID made 45% of A's pre-tax gain. With A's 5 best stocks never bought, it ended at ₹2,22,473 (one run each).
+- **2025 differs from the full-period run** (+7.6% here, −9.5% there) because this one starts in cash until 2025-01-27 with no older holdings. From the end of 2024 the full run gained 24.6% in total, against 52.1% here, so the start date matters a lot.
+- **The narrow range is not extra proof:** all 7 runs made nearly the same trades.
+- **B to E were not run here,** because the rule allowed only the chosen version. Trying the others until one passes would make the result meaningless.
+- **Checks:** a separate rewrite of the rules gave the same 185 sales and pre-tax ending value for one run, and the rankings equal those of the full-period run.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSIONS A TO E: ALL DATA IN ONE RUN, DRAWDOWN NOT JUDGED (run 2026-12-22)
+
+Script: `scripts/test_monthly_momentum.py --compare --all-data`. The user asked to "ignore the year gap. test all data", so this is one unbroken run from 2020-01-01 to 2026-12-11. It starts once with ₹2,00,000 and reinvests all profits. Rules and costs are unchanged. These are the same results as the full-period entries above, now in one table; only the test without the best year and top 5 stocks is new.
+- ⚠️ **Survivorship bias: these results look better than reality.** Today's Nifty 500 list is used, as in the entries above.
+
+Medians after charges, tax and slippage, with the range in brackets for the main figures:
+
+| | A (main) | B | C | D | E | Production | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹23,78,083 (₹22,85,342 to ₹24,44,580) | ₹21,31,660 (₹21,12,893 to ₹21,73,569) | ₹19,51,027 (₹18,96,052 to ₹19,80,420) | ₹28,09,523 (₹28,02,415 to ₹37,41,471) | ₹14,71,281 (₹14,70,033 to ₹14,75,710) | ₹10,87,283 (₹7,66,376 to ₹11,97,696) | ₹4,89,541 |
+| CAGR | 43.5% (42.7% to 44.1%) | 41.3% (41.1% to 41.7%) | 39.5% (38.9% to 39.8%) | 47.1% (47.0% to 53.4%) | 33.8% (33.8% to 33.9%) | 28.0% (21.7% to 29.9%) | 14.0% |
+| Max drawdown (reported only) | −40.6% (−40.6% to −40.6%) | −39.5% (−39.5% to −39.5%) | −35.1% (−35.1% to −35.1%) | −41.9% (−41.9% to −41.9%) | −39.5% (−39.5% to −39.5%) | −29.2% (−40.1% to −27.4%) | −38.3% |
+| Sharpe | 1.24 | 1.18 | 1.26 | 1.33 | 0.99 | 0.95 | 0.48 |
+| t score | 3.26 (3.20 to 3.29) | 3.11 (3.09 to 3.13) | 3.31 (3.26 to 3.33) | 3.52 (3.51 to 3.94) | 2.61 (2.61 to 2.62) | 2.50 (1.94 to 2.68) | 1.26 |
+| 2020 | 39.4% | 35.7% | 21.1% | 57.3% | 16.2% | 3.8% | 16.4% |
+| 2021 | 129.0% | 107.1% | 97.9% | 167.6% | 85.6% | 59.5% | 30.2% |
+| 2022 | 2.2% | 5.3% | 17.0% | −10.0% | 25.7% | −1.5% | 3.0% |
+| 2023 | 93.3% | 93.0% | 96.2% | 88.4% | 102.6% | 66.2% | 25.8% |
+| 2024 | 48.3% | 58.0% | 54.8% | 61.4% | 34.7% | 26.6% | 15.2% |
+| 2025 | −9.5% | −5.4% | −7.0% | −14.5% | −11.0% | 2.5% | 6.7% |
+| 2026 (to 11 Dec) | 39.7% | 25.5% | 23.6% | 42.5% | 11.9% | 48.9% | 1.5% |
+| Its 100 random picks: ending value | ₹7,53,656 | ₹7,44,719 | ₹6,72,608 | ₹10,23,383 | ₹5,95,894 | - | - |
+
+| Pass mark, drawdown limit dropped by the user | A | B | C | D | E |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ends above the Nifty 500 | Pass | Pass | Pass | Pass | Pass |
+| Ends above production | Pass | Pass | Pass | Pass | Pass |
+| Beats at least 95% of random picks | Pass (100%) | Pass (100%) | Pass (100%) | Pass (100%) | Pass (100%) |
+| t score against 3.29 (reported) | 3.26, could be luck | 3.11, could be luck | 3.31 | 3.52 | 2.61, could be luck |
+
+| | Best year | Yearly return without it | Top 5 stocks' share of profit | Ending value without them | CAGR without them |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| A | 2021 | 31.5% | 40% | ₹16,62,900 | 36.2% |
+| B | 2021 | 31.5% | 40% | ₹14,62,912 | 33.7% |
+| C | 2021 | 30.5% | 27% | ₹15,06,975 | 34.3% |
+| D | 2021 | 31.8% | 43% | ₹19,63,242 | 39.6% |
+| E | 2023 | 24.0% | 49% | ₹10,08,318 | 26.6% |
+| Production | 2023 | 21.5% | 29% | ₹8,96,847 | 24.5% |
+| Nifty 500 | 2021 | 11.1% | - | - | - |
+
+**Verdict: all five pass the changed pass mark, and version A is the choice** by the rule fixed earlier (A if it passes). Nothing is adopted.
+- **It is a changed mark.** The drawdown limit was dropped after the results were seen. Under the original one all five are Rejected.
+- **The lead was built in 2020–2024.** Production beat all five in 2025 and again in 2026, and beat A in the separate 2025–2026 check above.
+- **A's t score is just under 3.29,** so it could be luck. C and D clear it, but they are among five versions tried on the same history, and survivorship bias inflates them all.
+- **Not one year or five stocks:** every version stays ahead of production without either. CUPID was the most profitable stock in every version.
+- **No unseen data is left.** Only new months, followed on paper, could test this properly.
+- **Checks:** every version, its random picks and production match the earlier full-period files.
