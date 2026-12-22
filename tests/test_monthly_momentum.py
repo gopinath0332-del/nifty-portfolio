@@ -279,3 +279,72 @@ def test_without_best_year_drops_only_the_best_one():
 def test_top_five_adds_up_each_stock_first():
     gains = [("A", 10), ("B", 30), ("A", 25), ("C", 5), ("D", 4), ("E", 3), ("F", 2), ("G", -9)]
     assert mm.top_five(gains) == (("A", "B", "C", "D", "E"), pytest.approx(77 / 70 * 100))
+
+
+def test_filter_uses_the_average_up_to_the_previous_close():
+    days = pd.bdate_range("2023-01-02", periods=210)
+    index = pd.Series(100.0, index=days)
+    index.iloc[204] = 90.0
+    index.iloc[205] = 150.0
+    # the 90 close blocks the next day only; the filter day's own close is never used
+    assert mm.below_average(index, [days[204], days[205], days[206]]) == {days[205]}
+
+
+def test_version_f_sells_but_does_not_buy_on_a_blocked_day():
+    names, px = flat()
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 falls to rank 51
+    orders = {px.index[0]: names, px.index[1]: order2}
+    free = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig())
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), no_buy={px.index[1]})
+    assert free["plan"][px.index[1]] == (1, 20) and r["plan"][px.index[1]] == (1, 19)
+    assert r["curve"]["cash"].iloc[-1] == pytest.approx(5_000)
+    fake = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), r["plan"], 1, no_buy={px.index[1]})
+    assert fake["plan"] == r["plan"]
+
+
+def test_version_g_keeps_a_quarter_in_cash():
+    names, px = flat()
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 falls to rank 51 and is replaced
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("G"))
+    assert {h["value"] for h in r["still_held"]} == {3_700}  # 75% / 20 is 3,750: 37 whole shares of 100
+    assert len(r["still_held"]) == 20 and (r["curve"]["cash"] >= 25_000).all()
+
+
+def test_version_g_does_not_spend_the_kept_cash_after_winners_grow():
+    names, px = flat()
+    px.iloc[1:, :5] = 1_000.0  # stocks are now far more than 75% of the portfolio
+    order2 = names[:19] + names[20:51] + ["S20"] + names[51:]
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("G"))
+    assert r["plan"][px.index[1]] == (1, 19)  # S20 is sold, its money refills the cash
+
+
+def test_version_h_takes_the_next_rank_when_a_sector_is_full(monkeypatch):
+    names, px = flat()
+    monkeypatch.setattr(mm, "SECTORS", {s: "X" if i < 8 or i == 25 else s for i, s in enumerate(names)})
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 (sector X) falls to rank 51 and frees a place in X
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("H"))
+    first, second = r["holdings"].values()
+    assert first == set(names[:5]) | set(names[8:23])  # S06-S08 skipped, S21-S23 fill in
+    assert second == first - {"S01"} | {"S06"} and r["sector_skips"] == 3
+    fake = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), r["plan"], 1, **mm.rules("H"))
+    assert fake["plan"] == r["plan"]
+    assert all(sum(mm.SECTORS[s] == "X" for s in h) <= 5 for h in fake["holdings"].values())
+
+
+def test_reset_every_january_starts_each_year_half_and_half():
+    days = pd.to_datetime(["2020-01-01", "2020-12-31", "2021-01-01", "2021-12-31"])
+    a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%
+    b = pd.Series([100.0, 100.0, 100.0, 50.0], index=days)  # flat, then halves
+    assert mm.reset_every_january(a, b).tolist() == pytest.approx([200, 400, 420, 320])
+
+
+def test_stocks_taken_by_the_other_pot_are_replaced_by_the_next_rank():
+    names, px = flat()
+    steps = mm.simulate_steps(px, px, {px.index[0]: names}, 100_000.0, NO_CHARGES, TaxConfig())
+    assert not next(steps)
+    with pytest.raises(StopIteration) as done:
+        steps.send({"S02", "S05"})
+    assert done.value.value["holdings"][px.index[0]] == {s for s in names[:22] if s not in ("S02", "S05")}

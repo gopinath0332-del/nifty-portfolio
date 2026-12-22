@@ -40,6 +40,14 @@ market_regime:
   index_symbol: "NIFTY 500"
   ema_len: 50 # EMA period for index trend filter
 
+momentum:
+  # Monthly momentum (version A). Rules: doc/MONTHLY_MOMENTUM_RULES.md. It replaces the breakout signals in the live scan;
+  # the breakout settings above are then used by backtests only.
+  enabled: true # false = go back to the breakout strategy
+  slots: 20 # Stocks held; each new one gets portfolio value / 20
+  sell_below_rank: 50 # Sell a holding ranked 51 or worse; never buy one either
+  start_date: "2026-12-28" # Holdings bought before this belong to the breakout strategy and are cleared in the first list
+
 execution:
   schedule_time: "16:05" # Post-market scan time (HH:MM IST)
   timezone: "Asia/Kolkata"

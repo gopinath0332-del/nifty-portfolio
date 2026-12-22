@@ -648,6 +648,32 @@ def test_backtester_partial_profit_taking():
     assert res["ending_equity"] > 200000.0
 
 
+def test_backtester_skips_stocks_blocked_by_another_pot():
+    """A blocked stock is not bought, the next breakout takes its place, and holdings are reported."""
+    from scripts.backtest import PortfolioBacktester
+    from src.indicators import compute_indicators
+
+    dates = pd.bdate_range(start="2026-01-01", periods=60)
+    data = {}
+    for sym, top in (("BEST", 112.0), ("NEXT", 110.0)):
+        closes = np.full(60, 100.0)
+        closes[51:] = top
+        data[sym] = compute_indicators(pd.DataFrame({
+            "date": dates, "dt": dates, "open": closes, "high": closes + 1.0, "low": closes - 1.0, "close": closes,
+            "volume": np.full(60, 100000)}), entry_len=50, exit_len=20, lookback_52w=252)
+
+    def held(blocked):
+        bt = PortfolioBacktester(initial_capital=200000.0, max_positions=1, use_market_regime=False, use_stage_2=False,
+                                 within_52w_pct=50.0, start_date="2026-01-01")
+        seen = {}
+        bt.blocked_symbols, bt.on_positions = (lambda day: blocked), seen.__setitem__
+        bt.run(data)
+        return seen[dates[52]]
+
+    assert held(()) == {"BEST"}
+    assert held({"BEST"}) == {"NEXT"}
+
+
 def test_max_stock_price_filter():
     """Verify max_stock_price is disabled by default in config and filters expensive stocks when explicitly enabled."""
     from src.config import load_config

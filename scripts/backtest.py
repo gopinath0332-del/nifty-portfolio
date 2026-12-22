@@ -106,6 +106,10 @@ class PortfolioBacktester:
         self.breakeven_trigger = breakeven_trigger
         # (symbol, signal date) pairs whose entry signal is ignored (research: event blackouts)
         self.skip_entries = skip_entries or set()
+        # Research: a second pot run beside this one (off by default). `blocked_symbols(date)` gives stocks not to buy
+        # at that open; `on_positions(date, symbols)` reports what is held after that open's trades.
+        self.blocked_symbols = None
+        self.on_positions = None
         # None => no capital-gains tax (pre-tax results)
         self.tax_cfg = tax_cfg if (tax_cfg is not None and tax_cfg.enabled) else None
         # None => frictionless (legacy research scripts); pass cfg.charges for realistic results
@@ -374,13 +378,14 @@ class PortfolioBacktester:
             current_equity = cash + open_pos_val
 
             available_slots = self.max_positions - len(positions)
+            blocked = self.blocked_symbols(current_dt) if self.blocked_symbols else ()
             for entry_item in pending_entries:
                 if available_slots <= 0:
                     break
                 sym = entry_item[0]
                 low_20_prev = entry_item[3] if len(entry_item) > 3 else 0.0
 
-                if sym in positions or sym not in stock_date_maps:
+                if sym in positions or sym in blocked or sym not in stock_date_maps:
                     continue
 
                 # Sector Diversification Limit Check (Max N stocks per sector)
@@ -444,6 +449,8 @@ class PortfolioBacktester:
                         }
                         available_slots -= 1
             pending_entries.clear()
+            if self.on_positions:
+                self.on_positions(current_dt, set(positions))
 
             # ---------------------------------------------------------
             # Step C: Evaluate TODAY'S SIGNALS on EOD CLOSE

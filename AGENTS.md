@@ -1,5 +1,7 @@
 # AGENTS.md — Nifty 500 Momentum & Donchian Trend-Following Engine
 
+**Live strategy since 2026-12-22 (user's decision): monthly momentum, version A** ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The breakout strategy described below is switched off live (`momentum.enabled: false` brings it back) and is still what "production" means in the backtests and the research log.
+
 Automated post-market scanner, portfolio manager and backtester for NSE Nifty 500 equities (Zerodha Kite Connect), deployed on a Raspberry Pi 5 via systemd. Python 3, pandas, no web framework.
 
 This file is the single source of truth for AI coding agents (Claude Code reads it via `CLAUDE.md`, Gemini via `GEMINI.md`). Keep it short: detailed results live in [`doc/research/RESEARCH_LOG.md`](doc/research/RESEARCH_LOG.md), the precise rule spec in [`doc/STRATEGY.md`](doc/STRATEGY.md).
@@ -30,6 +32,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
 | Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
+| Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
 | Populate candle cache | `venv/bin/python scripts/fetch_5yr_data.py --start 2019-01-01` (~8 min, chunked <2000-day requests) | Yes (Kite) |
 | Discord format preview | `venv/bin/python scripts/test_notification.py` | Posts to Discord — ask first |
@@ -51,7 +54,8 @@ src/kite_client.py        # get_kite_client(): Kite auth shared with nifty-strik
 src/universe.py           # Nifty 500 universe + instrument token mapping
 src/market_data.py        # MarketDataFetcher: rate-limited (3 req/s) candles + CSV cache
 src/indicators.py         # compute_indicators(), evaluate_breakout_and_exit() (vectorised), exit_reason() (exit rules shared by live scan + backtest)
-src/strategy.py           # StrategyEngine.run_daily_scan(): exits → regime → entries → ranking
+src/momentum.py           # LIVE monthly momentum: ranking and sizing (shared with the backtest), candle checks, sell/buy list. Never places orders
+src/strategy.py           # Breakout strategy (off while momentum.enabled): StrategyEngine.run_daily_scan(): exits → regime → entries → ranking
 src/portfolio.py          # PortfolioManager: state JSON, risk sizing, sector caps, exchange sync
 src/discord_notifier.py   # 27-char mobile "receipt" Discord messages
 src/logger.py             # Rotating file logs (logs/), errors.log, sys.excepthook → Discord
@@ -62,19 +66,22 @@ scripts/generate_html_report.py # Chart.js HTML report
 scripts/monthly_momentum_html.py # Chart.js reports for the monthly momentum versions (research, not live)
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py
+tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest)
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
 doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
 doc/DONCHIAN_TURTLE_RULES.md # Portable classic Turtle/Donchian spec for commodity futures (gold); rejected for equities here
+doc/MONTHLY_MOMENTUM_RULES.md # Rules of monthly momentum version A (research only, not live)
 doc/research/RESEARCH_LOG.md # Every benchmark study, full tables
 doc/IMPROVEMENTS.md       # Backlog of research ideas
 pine/stock-donchain.pine  # Original TradingView script (historical; strategy has since evolved)
 ```
 
-Execution flow of a scan (`StrategyEngine.run_daily_scan`): (1) evaluate exits on open positions → (2) Nifty 500 ≥ 50 EMA regime gate → (3) scan universe for entries → (4) rank by `breakout% × RVOL`, enforce slots/sector caps, size sequentially against projected cash.
+Live flow (`momentum.enabled: true`): sync with Zerodha → on the Thursday and Friday before the last Monday of the month (or with `--rebalance`) fetch 450 days of candles, build the sell/buy list, post it → portfolio summary every day. Thursday's list covers a Friday holiday, when the shared Kite auto-login does not run. The momentum candles have their own cache, `data/cache/momentum_candles/`: the breakout scan's 365-day files are too short and are never extended backwards. Holdings bought before `momentum.start_date` are cleared by the first list.
+
+Execution flow of a breakout scan (`StrategyEngine.run_daily_scan`, momentum off): (1) evaluate exits on open positions → (2) Nifty 500 ≥ 50 EMA regime gate → (3) scan universe for entries → (4) rank by `breakout% × RVOL`, enforce slots/sector caps, size sequentially against projected cash.
 
 ---
 
@@ -135,7 +142,12 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Monthly momentum version C: same as A but 50 stocks at 1/50 each (`test_monthly_momentum.py --version C`) | Rejected: failed its pass mark — median ₹19.51L, below A's ₹23.78L in 7/7 runs; DD −35.1% vs −29.2% (limit: 5 points worse), t 3.31. With ₹10L the DD is −38.0% |
 | Monthly momentum version D: same as A but ranks on the 12-month return alone (`test_monthly_momentum.py --version D`; related to the Rejected 12-month breakout ranking above) | Rejected: failed its pass mark — median ₹28.10L, above A's ₹23.78L in 7/7 runs, but DD −41.9% vs −29.2% (limit: 5 points worse); t 3.52; one CUPID purchase moves the result by about ₹9L |
 | Monthly momentum version E: same as C but 8% in each of ranks 1-10 and 0.5% in each of ranks 11-50, resized monthly (`test_monthly_momentum.py --version E`) | Rejected: failed its pass mark — median ₹14.71L, below C's ₹19.51L in 7/7 runs; DD −39.5% vs −29.2% (limit: 5 points worse), t 2.61 (could be luck). With ₹10L: ₹82.76L vs C's ₹98.24L, DD −41.6% |
-| Monthly momentum, final comparison of versions A to E on 2020–2024 (`test_monthly_momentum.py --compare`) | **Rejected, all five** — each beat the Nifty 500, production and at least 95% of random picks, but every worst fall (−35.1% to −41.9%) broke the limit of 5 points worse than production (−28.2%). Profit does not hinge on one year or 5 stocks. No separate 2025–2026 test, since none passed |
+| Monthly momentum, final comparison of versions A to E on 2020–2024 (`test_monthly_momentum.py --compare`) | **Rejected, all five, under the original pass mark** — on 2020–2024 each beat the Nifty 500, production and at least 95% of random picks, but every worst fall (−35.1% to −41.9%) broke the limit of 5 points worse than production (−28.2%). Profit does not hinge on one year or 5 stocks. The user then dropped the drawdown limit, so A was checked once on 2025–2026 (`--version A --start 2025-01-01`) and still failed: ₹3.04L vs production's ₹3.52L, below it in 7/7 runs. Over all data in one run (`--compare --all-data`) all five pass once drawdown is not judged: A ₹23.78L vs ₹10.87L, t 3.26 (could be luck), but production beat all five in 2025 and in 2026. Nothing adopted |
+| Monthly momentum version F: version A plus a market filter, no buying when the Nifty 500 is below its 200-day average (`test_monthly_momentum.py --version F`) | Rejected — worst fall unchanged at −40.6% (first blocked check came after the March 2020 low); median ₹16.14L, below A's ₹23.78L in 7/7 runs; t 2.87 |
+| Monthly momentum version G: version A with 25% of the portfolio kept in cash (`test_monthly_momentum.py --version G`) | Passes the original pass mark, drawdown limit included; nothing adopted — median ₹12.83L vs production's ₹10.87L and A's ₹23.78L, DD −30.3% vs −29.2% and −40.6%; t 2.97 (could be luck); production was better in 2023, 2025 and 2026 |
+| Half in monthly momentum version A, half in production, never rebalanced (`test_monthly_momentum.py --split`) | Passes the original pass mark, drawdown limit included; nothing adopted — median ₹17.34L vs production's ₹10.87L and A's ₹23.78L, DD −28.6% vs −29.2% and −40.6%; t 3.24 (could be luck); production alone was better in 2025 and 2026 |
+| Half in monthly momentum version A, half in production, a stock in one pot only (`test_monthly_momentum.py --split --unique`) | Passes the original pass mark; nothing adopted — median ₹16.31L vs ₹17.34L with shared stocks, DD −30.3%, t 3.11 (could be luck); production's pot pays for the rule (₹3.29L vs ₹5.80L from ₹1L). Not usable live yet: `sync_with_exchange()` would import version A's stocks into the live portfolio |
+| Monthly momentum version H: version A with at most 5 stocks per sector (`test_monthly_momentum.py --version H`) | Rejected — worst fall unchanged at −40.6% (no sector was over 5 before the 2020 crash); median ₹23.07L vs A's ₹23.78L, below it in 7/7 runs with slippage but above in 4/7 without; t 3.24 (could be luck) |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
@@ -156,7 +168,7 @@ Do **not** paste full benchmark tables into this file.
 
 ---
 
-## 📈 Core strategy specification (live parameters)
+## 📈 Breakout strategy specification (off live since 2026-12-22; used by the backtests)
 
 The system runs an optimized **Turtle System 2** trend-following model with strict risk management:
 

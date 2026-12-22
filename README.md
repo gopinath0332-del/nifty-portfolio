@@ -1,5 +1,7 @@
 # Nifty 500 Donchian Breakout Portfolio Engine
 
+> **Live strategy since 2026-12-22: monthly momentum** (20 strongest stocks, checked once a month). See [doc/MONTHLY_MOMENTUM_RULES.md](doc/MONTHLY_MOMENTUM_RULES.md). The breakout strategy below is switched off live and used by the backtests.
+
 An automated post-market portfolio engine for **Nifty 500 stocks** running a **Turtle System 2 / Stage 2 momentum** strategy (50-day Donchian breakout near 52-week highs, two-tier trend exits, 1.25% risk-based sizing), built on Zerodha Kite Connect and deployed on a **Raspberry Pi 5**.
 
 ---

@@ -68,6 +68,15 @@ class MarketRegimeConfig:
 
 
 @dataclass
+class MomentumConfig:
+    """Monthly momentum. When enabled it replaces the breakout signals in the daily scan."""
+    enabled: bool = False
+    slots: int = 20
+    sell_below_rank: int = 50
+    start_date: str = ""  # holdings bought before this date belong to the breakout strategy
+
+
+@dataclass
 class ExecutionConfig:
     schedule_time: str = "16:05"
     timezone: str = "Asia/Kolkata"
@@ -121,6 +130,7 @@ class AppConfig:
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
     filters: FilterConfig = field(default_factory=FilterConfig)
     market_regime: MarketRegimeConfig = field(default_factory=MarketRegimeConfig)
+    momentum: MomentumConfig = field(default_factory=MomentumConfig)
     execution: ExecutionConfig = field(default_factory=ExecutionConfig)
     charges: ChargesConfig = field(default_factory=ChargesConfig)
     tax: TaxConfig = field(default_factory=TaxConfig)
@@ -191,6 +201,7 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
     strategy_data = raw_cfg.get("strategy", {})
     filter_data = raw_cfg.get("filters", {})
     regime_data = raw_cfg.get("market_regime", {})
+    momentum_data = raw_cfg.get("momentum", {}) or {}
     exec_data = raw_cfg.get("execution", {})
     files_data = raw_cfg.get("files", {})
     charges_data = raw_cfg.get("charges", {}) or {}
@@ -245,6 +256,12 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
             index_token=int(regime_data.get("index_token", 268041)),
             index_symbol=str(regime_data.get("index_symbol", "NIFTY 500")),
             ema_len=int(regime_data.get("ema_len", 50)),
+        ),
+        momentum=MomentumConfig(
+            enabled=bool(momentum_data.get("enabled", False)),
+            slots=int(momentum_data.get("slots", 20)),
+            sell_below_rank=int(momentum_data.get("sell_below_rank", 50)),
+            start_date=str(momentum_data.get("start_date") or ""),
         ),
         execution=ExecutionConfig(
             schedule_time=str(exec_data.get("schedule_time", "16:05")),

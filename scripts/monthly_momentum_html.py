@@ -263,7 +263,7 @@ td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 .heatmap td{padding:3px}.heat{display:block;padding:7px 4px;border-radius:4px;text-align:center;min-width:58px}
 .checks{list-style:none;padding:0;margin-top:8px}.checks li{padding:5px 0}
 .tag{display:inline-block;min-width:52px;text-align:center;border-radius:5px;padding:1px 8px;margin-right:10px;font-size:12px;font-weight:700;color:#0f172a}
-.tag.pass{background:#34d399}.tag.fail{background:#f87171}
+.tag.pass{background:#34d399}.tag.fail{background:#f87171}.tag.skip{background:#94a3b8}
 .warn{border-left:4px solid #fbbf24}.warn ul{padding-left:20px;margin-top:6px}
 .filter{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:14px}
 .offline{display:none;color:#fbbf24}
@@ -337,10 +337,13 @@ def build(version: str, left_out: List[str]) -> Path:
     judged = df[(df["capital"] == capitals[0]) & df["slippage"]]
     index_end = mm.index_row(capitals[0])["end"]
     checks = mm.verdict(judged, index_end, name)
-    med = judged.groupby("how")[["end", "dd", "t"]].median()
+    checks = {k: ok for k, ok in checks.items() if not k.startswith("worst fall")}  # the user dropped this limit on 2026-12-22
+    years = [str(y) for y in range(int(mm.START[:4]), int(mm.END[:4]) + 1)]
+    med = judged.groupby("how")[["end", "dd", "t", *years]].median()
     passed, t = all(checks.values()), med.loc[name, "t"]
+    behind = [y for y in years if med.loc["Production", y] > med.loc[name, y]]
     items = "".join(f'<li><span class="tag {"pass" if ok else "fail"}">{"PASS" if ok else "FAIL"}</span>{escape(k[0].upper() + k[1:])}</li>'
-                    for k, ok in checks.items())
+                    for k, ok in checks.items()) + '<li><span class="tag skip">NOT JUDGED</span>Worst fall compared with production</li>'
     links = "".join(f"<span>Version {v}</span>" if v == version else f'<a href="monthly_momentum_{v}.html">Version {v}</a>' for v in RULES)
     jumps = "".join(f'<a href="#m{n}">Starting with {rs(c)}</a>' for n, c in enumerate(capitals)) if len(capitals) > 1 else ""
     gap = med.loc["Production", "dd"] - med.loc[name, "dd"]
@@ -352,15 +355,18 @@ def build(version: str, left_out: List[str]) -> Path:
 <p class="note">{long_date(mm.START)} to {long_date(mm.END)} in one run. {len(mm.DFS)} Nifty 500 stocks,
 {len(mm.ORDERS[version])} monthly refreshes.</p><nav>{links}</nav><nav>{jumps}</nav>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
-<section><h3>{"Passes" if passed else "Fails"} the pass mark</h3>
+<section><h3>{"Passes" if passed else "Fails"} the pass mark, with the worst fall not judged</h3>
 <p>Ended at {rs(med.loc[name, "end"])} from {rs(capitals[0])}, against {rs(med.loc["Production", "end"])} for production and {rs(index_end)}
 for the Nifty 500. Its worst fall was {pct(med.loc[name, "dd"])} against {pct(med.loc["Production", "dd"])} for production:
-{gap:.1f} points deeper, with a limit of {mm.MAX_DD_EXTRA:g}.</p><ul class="checks">{items}</ul>
+{gap:.1f} points deeper.</p><ul class="checks">{items}</ul>
+<p>Production did better in {" and ".join(filter(None, [", ".join(behind[:-1]), *behind[-1:]])) or "no year"}.</p>
+<p class="note">The first pass mark also allowed a worst fall at most {mm.MAX_DD_EXTRA:g} points deeper than production. That limit was dropped after the
+results were seen; {"this version fails with it" if gap > mm.MAX_DD_EXTRA else "this version meets it too"}.</p>
 <p class="note">Judged on medians with {rs(capitals[0])}, after all costs. The t score is {t:.2f} against {mm.T_NEEDED}, a high bar because dozens of
 ideas were tried on this data: {"it clears the bar" + (", but only just" if t < mm.T_NEEDED + 0.1 else "") if t >= mm.T_NEEDED else "could be luck"}.</p></section>
 <section class="warn"><h3>These results look better than reality</h3><ul>
 <li>The test uses today's Nifty 500 list. Stocks that dropped out are missing, and stocks that joined after rising are included.</li>
-<li>Versions A, B and C were all tried on the same history, so none of them is fresh evidence.</li>
+<li>Five versions, A to E, were tried on the same history, so none of them is fresh evidence.</li>
 <li>Old prices are adjusted for later splits and bonuses, so shares look cheaper than they were at the time.</li>
 <li>Dividends are not counted for anything. The Nifty 500 line has no costs or tax.</li></ul></section>
 {"".join(p[0] for p in parts)}
