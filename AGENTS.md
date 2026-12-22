@@ -31,6 +31,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `../backtest-data/stocks-nse/daily/` is populated |
 | HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
 | Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
+| How many stocks to hold | `venv/bin/python scripts/test_portfolio_size.py`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`) | No |
 | Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
@@ -65,11 +66,12 @@ scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/a
 scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
 scripts/generate_html_report.py # Chart.js HTML report
 scripts/monthly_momentum_html.py # Chart.js reports for the monthly momentum versions (research, not live)
+scripts/test_portfolio_size.py, portfolio_size_html.py # Best number of stocks for the live strategy (research), and its report
 scripts/live_strategy_report.py # Live strategy vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_live_strategy_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest)
+tests/                    # Real pytest suite: test_live_strategy_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
@@ -153,6 +155,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Monthly momentum version H: version A with at most 5 stocks per sector (`test_monthly_momentum.py --version H`) | Rejected — worst fall unchanged at −40.6% (no sector was over 5 before the 2020 crash); median ₹23.07L vs A's ₹23.78L, below it in 7/7 runs with slippage but above in 4/7 without; t 3.24 (could be luck) |
 | Monthly momentum version V: Zerodha Varsity recipe, top 12 by 12-month return, sell outside the top 12, first trading day (`test_monthly_momentum.py --version V`) | Aim met, nothing adopted — median ₹58.42L vs A's ₹23.78L, 7/7 runs, t 4.15, but DD −51.1% and CUPID is 50% of the final portfolio; without its 5 best stocks it beats A on only 9 of 18 trading days. The 12-month ranking (version D) holds up better: 17 of 18. Survivorship bias probably helps both |
 | Monthly momentum version W: version A, but buys only within 10% of the 52-week high (`test_monthly_momentum.py --version W`) | Rejected — median ₹22.85L vs A's ₹23.78L, below it in 7/7 runs; beats A on 10 of 18 refresh days (14 needed); worst fall about 1 point smaller. Also selling on the rule is worse. The ranking already favours such stocks |
+| Monthly momentum: how many stocks to hold, 5 to 50 (`test_portfolio_size.py`) | Keep 20 — highest median at 7 stocks (₹34.32L vs ₹25.20L over 18 refresh days), but behind 20 without the 5 best stocks. 10 stocks: ₹28.96L, ahead on 14 of 18 days, same Sharpe, unluckiest worst fall −50.1% vs −40.9%. Above about 24 is worse |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

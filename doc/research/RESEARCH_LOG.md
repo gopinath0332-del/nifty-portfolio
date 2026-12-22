@@ -2343,3 +2343,76 @@ Stress tests (one run each, DP ₹15.375), 18 portfolios per rule:
 - **Without slippage** W ended above A in 2 of 7 runs.
 - **t score 3.28:** just below 3.29. It is the twelfth idea tried on the same history.
 - **Checks:** a separate rewrite of the rules gave the same 675 sales and pre-tax ending value for one run. Version A and production were identical to the entries above.
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO: HOW MANY STOCKS TO HOLD (run 2026-12-22)
+
+Scripts: `scripts/test_portfolio_size.py`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`). Version A with every size from 5 to 30, then 35, 40, 45 and 50. Only the number of stocks changes; it still sells below rank 50. 2020-01-01 to 2026-12-11, ₹2,00,000, after charges, tax and 0.1% slippage per side.
+
+- **Rule, fixed before running:** take the size with the highest median ending value over 18 refresh days (1st to 18th trading day of the month). It replaces 20 only if it passes all four checks below. Worst fall is not judged (limit dropped by the user on 2026-12-22).
+- **Check of the script:** on the last Monday, 20 and 50 stocks gave ₹23,78,083 and ₹19,51,027, the same as versions A and C.
+
+Medians of 18 refresh days:
+
+| Stocks | Ending value | CAGR | Worst fall | Worst fall, unluckiest day | Sharpe | Ends above 20 | 2020–2024 | 2025–2026 | Profit from 5 stocks |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 5 | ₹29,44,284 | 48.1% | −47.4% | −52.8% | 1.13 | 13 of 18 | 896% | 55% | 92% |
+| 6 | ₹31,96,065 | 49.9% | −43.8% | −53.3% | 1.19 | 14 of 18 | 967% | 46% | 84% |
+| 7 | ₹34,32,184 | 51.4% | −43.2% | −52.8% | 1.26 | 15 of 18 | 987% | 43% | 76% |
+| 8 | ₹33,78,283 | 51.0% | −42.1% | −49.9% | 1.28 | 15 of 18 | 928% | 47% | 71% |
+| 9 | ₹33,70,550 | 51.0% | −42.4% | −50.1% | 1.32 | 15 of 18 | 1023% | 36% | 64% |
+| 10 | ₹28,96,336 | 47.7% | −41.5% | −50.1% | 1.25 | 14 of 18 | 999% | 34% | 61% |
+| 11 | ₹30,16,885 | 48.6% | −40.3% | −47.5% | 1.27 | 16 of 18 | 1018% | 34% | 58% |
+| 12 | ₹31,24,155 | 49.4% | −40.3% | −47.5% | 1.31 | 15 of 18 | 945% | 36% | 56% |
+| 13 | ₹30,16,556 | 48.6% | −40.6% | −45.0% | 1.31 | 16 of 18 | 1004% | 33% | 54% |
+| 14 | ₹29,25,378 | 47.9% | −40.4% | −44.3% | 1.29 | 12 of 18 | 915% | 33% | 51% |
+| 15 | ₹28,59,198 | 47.5% | −39.9% | −43.5% | 1.29 | 13 of 18 | 966% | 28% | 51% |
+| 16 | ₹25,48,581 | 45.0% | −39.5% | −43.5% | 1.25 | 11 of 18 | 950% | 29% | 48% |
+| 17 | ₹25,88,424 | 45.3% | −39.3% | −43.1% | 1.27 | 13 of 18 | 872% | 24% | 47% |
+| 18 | ₹26,49,381 | 45.8% | −39.4% | −42.1% | 1.27 | 12 of 18 | 875% | 28% | 44% |
+| 19 | ₹25,89,866 | 45.3% | −39.4% | −41.2% | 1.27 | 10 of 18 | 816% | 25% | 42% |
+| 20 | ₹25,19,612 | 44.7% | −39.2% | −40.9% | 1.26 | - | 816% | 26% | 41% |
+| 21 | ₹26,13,145 | 45.5% | −39.1% | −40.9% | 1.29 | 12 of 18 | 868% | 24% | 38% |
+| 22 | ₹25,44,057 | 45.0% | −39.1% | −40.7% | 1.27 | 11 of 18 | 846% | 27% | 37% |
+| 23 | ₹25,09,506 | 44.7% | −39.2% | −40.0% | 1.28 | 9 of 18 | 909% | 28% | 35% |
+| 24 | ₹25,32,511 | 44.9% | −38.8% | −39.9% | 1.28 | 9 of 18 | 895% | 27% | 35% |
+| 25 | ₹22,69,746 | 42.6% | −38.8% | −40.1% | 1.23 | 4 of 18 | 817% | 24% | 32% |
+| 26 | ₹23,16,822 | 43.0% | −38.9% | −39.9% | 1.25 | 4 of 18 | 834% | 24% | 33% |
+| 27 | ₹22,39,395 | 42.3% | −38.7% | −39.8% | 1.24 | 4 of 18 | 812% | 25% | 31% |
+| 28 | ₹21,92,796 | 41.9% | −38.5% | −39.7% | 1.23 | 2 of 18 | 813% | 24% | 31% |
+| 29 | ₹22,38,106 | 42.3% | −38.6% | −39.8% | 1.25 | 3 of 18 | 816% | 24% | 30% |
+| 30 | ₹21,23,914 | 41.2% | −38.7% | −40.2% | 1.22 | 2 of 18 | 826% | 23% | 29% |
+| 35 | ₹21,53,870 | 41.5% | −38.7% | −40.5% | 1.25 | 2 of 18 | 801% | 21% | 26% |
+| 40 | ₹20,59,458 | 40.6% | −38.2% | −40.6% | 1.25 | 3 of 18 | 750% | 21% | 26% |
+| 45 | ₹19,56,865 | 39.5% | −38.3% | −41.2% | 1.23 | 2 of 18 | 760% | 15% | 24% |
+| 50 | ₹20,22,774 | 40.2% | −35.4% | −38.6% | 1.28 | 1 of 18 | 785% | 15% | 23% |
+
+Ending value under other conditions:
+
+| Stocks | Last Monday (7 runs) | Sells below 2.5 × size | From ₹10,00,000 | Without the 5 best stocks | Random 20% of stocks missing (90 runs) | Ends above 20 then |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 5 | ₹46,44,814 | ₹19,11,678 | ₹1,40,44,323 | ₹10,46,857 | ₹31,81,385 | 67% |
+| 7 | ₹37,08,055 | ₹20,89,636 | ₹1,82,94,973 | ₹11,95,091 | ₹32,74,877 | 73% |
+| 10 | ₹32,17,037 | ₹24,51,016 | ₹1,54,45,959 | ₹14,63,955 | ₹28,46,641 | 66% |
+| 12 | ₹27,34,836 | ₹24,47,732 | ₹1,49,03,268 | ₹14,29,299 | ₹27,84,968 | 66% |
+| 15 | ₹25,09,188 | ₹22,20,619 | ₹1,44,94,037 | ₹14,96,773 | ₹28,33,077 | 67% |
+| 20 | ₹23,78,083 | ₹25,19,612 | ₹1,26,10,933 | ₹15,77,095 | ₹25,80,766 | - |
+| 25 | ₹23,27,816 | ₹26,87,779 | ₹1,18,42,192 | ₹15,70,384 | ₹24,70,798 | 28% |
+| 30 | ₹24,23,691 | ₹30,26,093 | ₹1,10,14,993 | ₹16,03,836 | ₹23,26,729 | 19% |
+| 35 | ₹19,76,191 | ₹30,89,652 | ₹1,08,85,537 | ₹16,05,015 | ₹21,86,738 | 16% |
+| 40 | ₹18,10,738 | ₹27,63,391 | ₹1,02,01,119 | ₹15,63,299 | ₹21,42,189 | 11% |
+| 50 | ₹19,51,027 | ₹28,01,494 | ₹99,53,501 | ₹15,01,746 | ₹20,45,816 | 7% |
+
+| Check for 7 stocks, the highest median | Result |
+| :--- | :--- |
+| The sizes next to it (6 and 8) also beat 20 | Pass |
+| Ends above 20 on at least 14 of 18 days (did on 15) | Pass |
+| Better than 20 in 2020-2024 and also in 2025-2026 | Pass |
+| Still better than 20 without the 5 best stocks | **Fail** |
+
+**Verdict: keep 20.** Fewer stocks made more, but not reliably.
+- **10 against 20:** ₹28,96,336 against ₹25,19,612, ahead on 14 of 18 days. The Sharpe is the same (1.25 and 1.26), so the extra return came with extra risk. The worst fall on the unluckiest day was −50.1% against −40.9%.
+- **A few winners explain the lead:** five stocks made 61% of the profit with 10 stocks and 41% with 20. Without the 5 best stocks, 10 ended below 20 (₹14.64L against ₹15.77L).
+- **The sell rule matters as much as the size:** when the sell cutoff shrinks with the size (10 stocks, sell below rank 25), small portfolios lose their lead. A small portfolio with the rank 50 cutoff mostly gains by holding winners longer.
+- **More than about 24 is worse** with the rank 50 cutoff: 25 beat 20 on 4 of 18 days and 30 on 2.
+- **Check 4 is hard on small portfolios by design.** The random-removal test was added after seeing the results as a fairer view: 10 beat 20 in 66% of 90 pairs, 12 in 66%, 7 in 73%. That is a tilt, not proof.
+- **Limits:** survivorship bias helps small portfolios most, the 18 days share the same stocks and years, and this is the thirteenth idea on the same history.
