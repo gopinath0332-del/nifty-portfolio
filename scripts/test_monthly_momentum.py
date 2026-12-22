@@ -5,6 +5,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
 
   venv/bin/python scripts/test_monthly_momentum.py --version A
   venv/bin/python scripts/test_monthly_momentum.py --version B   # shown beside A
+  venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
 
 Version A, rules and pass mark fixed before any run:
   - Refresh on the last Monday of each month, or the next trading day if that is a holiday.
@@ -17,6 +18,9 @@ Version A, rules and pass mark fixed before any run:
     market filter or sector cap.
 Version B, the only change: sell holdings ranked 21st or worse. Buys also stop at the sell cutoff, so when
 a top-20 stock cannot be bought the cash is kept.
+
+Version C, the only change: 50 holdings, bought from the top 50 with portfolio value / 50 each. It is also
+run with Rs 10,00,000, because many shares cost more than Rs 4,000; the pass mark uses Rs 2,00,000 only.
 
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
@@ -49,11 +53,12 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = 20
-SELL_BELOW = {"A": 50, "B": 20}  # version -> worst rank that is kept
+SLOTS = {"A": 20, "B": 20, "C": 50}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50}  # version -> worst rank that is kept
 LOOKBACK_MONTHS = (1, 3, 6, 12)
 DP = np.linspace(15.00, 15.75, 7)  # tiny cost changes, to show how much one run depends on trade order
 SEEDS = 100
+LARGE_CAPITAL = 1_000_000.0  # version C only
 JUMP = 0.20  # leave out stocks with a larger opening gap: mostly demergers and bad data
 SLIPPAGE_PCT = 0.1
 MAX_DD_EXTRA = 5.0
@@ -96,14 +101,15 @@ def share_count(target: float, cash: float, price: float, buy_mult: float) -> in
 
 def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestamp, List[str]], capital: float,
              charges, tax_cfg, plan: Optional[Dict[pd.Timestamp, Tuple[int, int]]] = None, seed: int = 0,
-             sell_below: int = SELL_BELOW["A"]) -> dict:
+             slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"]) -> dict:
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh."""
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
     rng, mult = np.random.default_rng(seed), buy_cost_multiplier(charges)
     book = CapitalGainsTaxBook(tax_cfg)
     cash, held, trades, curve = capital, {}, [], []
-    out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0}
+    out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
+           "too_dear": 0, "cash_short": 0, "held": 0.0}
 
     def gain(p: dict, value: float, fee) -> float:
         return value - p["cost"] - p["deductible"] - (fee.total - fee.stt)  # STT is not deductible
@@ -122,7 +128,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
             price = {s: op[i, col[s]] for s in set(order) | set(held)}
             can_trade = [s for s in held if price[s] > 0]
             if plan is None:
-                sells, buys, want = to_sell(can_trade, order, sell_below), order[:sell_below], SLOTS
+                sells, buys, want = to_sell(can_trade, order, sell_below), order[:sell_below], slots
             else:
                 n_sell, want = plan[day]
                 sells = list(rng.permutation(sorted(can_trade))[:n_sell])
@@ -137,12 +143,15 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
                 book.record(day, kind(p, day), gain(p, value, fee))
                 trades.append((value - p["cost"] - fee.total - p["fee"], (day - p["day"]).days))
             target = (cash + sum(p["qty"] * (price[s] if price[s] > 0 else cl[i - 1, col[s]])
-                                 for s, p in held.items())) / SLOTS
+                                 for s, p in held.items())) / slots
             for s in buys:
                 if len(held) >= want:
                     break
-                qty = share_count(target, cash, price[s], mult) if s not in held and price[s] > 0 else 0
+                if s in held or not price[s] > 0:
+                    continue
+                qty = share_count(target, cash, price[s], mult)
                 if not qty:
+                    out["cash_short" if share_count(target, target, price[s], mult) else "too_dear"] += 1
                     continue
                 cost = qty * price[s]
                 fee = delivery_charges(cost, "buy", charges)
@@ -151,9 +160,10 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
                 out["turnover"] += cost
                 out["buys"] += 1
                 out["small_buys"] += cost < target / 2
-                out["past_top"] += plan is None and order.index(s) >= SLOTS
+                out["past_top"] += plan is None and order.index(s) >= slots
                 held[s] = {"qty": qty, "cost": cost, "fee": fee.total, "deductible": fee.total - fee.stt, "day": day}
             out["plan"][day] = (len(sells), len(held))
+            out["held"] += len(held) / len(orders)
             out["off_plan"] += plan is not None and out["plan"][day] != plan[day]
 
         curve.append((cash + sum(p["qty"] * cl[i, col[s]] for s, p in held.items()), cash))
@@ -202,15 +212,14 @@ def init() -> List[str]:
     return left_out
 
 
-def job(a: Tuple[str, str, bool, float, int]) -> dict:
-    how, version, slippage, dp, seed = a
+def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
+    how, version, capital, slippage, dp, seed = a
     # Slippage goes in as brokerage, less the GST added to brokerage: exactly 0.1% of each side
     slip = SLIPPAGE_PCT / (1 + CFG.charges.gst_pct / 100) if slippage else 0.0
     charges = dataclasses.replace(CFG.charges, dp_charge_per_sell=dp, brokerage_pct=CFG.charges.brokerage_pct + slip)
-    capital = CFG.capital.total_capital
     if how == "Production":
         bt = make_prod_bt(CFG, START, charges)
-        bt.end_date, bt.tax_cfg = pd.Timestamp(END), CFG.tax
+        bt.end_date, bt.tax_cfg, bt.initial_capital = pd.Timestamp(END), CFG.tax, capital
         r = bt.run(DFS)
         m = metrics(r["equity_df"], capital, [(t.pnl, t.holding_days) for t in r["closed_trades"]])
         assert np.allclose([m["end"], m["cagr"], m["dd"], m["sharpe"]],
@@ -218,14 +227,16 @@ def job(a: Tuple[str, str, bool, float, int]) -> dict:
         extra = {"charges": r["total_charges"], "tax": r["total_tax"], "tax_if_sold": r["liquidation_tax_estimate"],
                  "turnover": r["buy_turnover"] + r["sell_turnover"]}
     else:
-        r = simulate(OPENS, CLOSES, ORDERS, capital, charges, CFG.tax, sell_below=SELL_BELOW[version])
+        rules = {"slots": SLOTS[version], "sell_below": SELL_BELOW[version]}
+        r = simulate(OPENS, CLOSES, ORDERS, capital, charges, CFG.tax, **rules)
         if how == "Random":
-            r = simulate(OPENS, CLOSES, ORDERS, capital, charges, CFG.tax, r["plan"], seed)
+            r = simulate(OPENS, CLOSES, ORDERS, capital, charges, CFG.tax, r["plan"], seed, **rules)
         m = metrics(r["curve"], capital, r["trades"])
-        extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan")}
+        extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan",
+                                   "too_dear", "cash_short", "held")}
     slip_paid = extra.pop("turnover") * SLIPPAGE_PCT / 100 if slippage else 0.0
     extra["charges"] -= slip_paid
-    return {"how": how, "slippage": slippage, "dp": dp, "seed": seed, **m, **extra, "slip_paid": slip_paid}
+    return {"how": how, "capital": capital, "slippage": slippage, "dp": dp, "seed": seed, **m, **extra, "slip_paid": slip_paid}
 
 
 def index_row(capital: float) -> dict:
@@ -263,9 +274,13 @@ def print_results(df: pd.DataFrame, index: dict, version: str) -> None:
             + [f(index[k]) if pd.notna(index.get(k, np.nan)) else "-"] for label, k, f in fields]
     print(tabulate(rows, headers=["Median (range)", *groups, "Nifty 500"], tablefmt="github", disable_numparse=True))
     for name, g in groups.items():
-        if name.startswith("Version"):
-            print(f"{name} buys (median run): {g['buys'].median():.0f}, under half the target amount: "
-                  f"{g['small_buys'].median():.0f}, past rank {SLOTS}: {g['past_top'].median():.0f}")
+        if "Version" in name:
+            m = g[["buys", "small_buys", "past_top", "too_dear", "cash_short", "held"]].median()
+            print(f"{name} (medians): {m['held']:.1f} stocks held after a refresh, {m['buys']:.0f} buys, "
+                  f"{m['small_buys']:.0f} under half the target amount, {m['past_top']:.0f} past rank {SLOTS[name[-1]]}. "
+                  f"Not bought: {m['too_dear']:.0f} times one share cost more than the amount per stock "
+                  f"({m['too_dear'] / (m['buys'] + m['too_dear'] + m['cash_short']):.0%} of tries), "
+                  f"{m['cash_short']:.0f} times cash had run out")
     if version != "Version A":
         a, b = groups["Version A"], groups[version]
         print(f"{version} minus version A (medians): " + ", ".join(
@@ -284,17 +299,19 @@ def main() -> None:
     print(f"{version}, {START} to {END}. Stocks used: {len(DFS)}. Left out of every version: {', '.join(left_out)}")
     print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
     shown = [(f"Version {v}", v) for v in sorted({"A", letter})] + [("Production", letter)]
-    jobs = [(h, v, slip, dp, 0) for slip in (True, False) for h, v in shown for dp in DP]
-    jobs += [("Random", letter, slip, DP[i % len(DP)], i) for slip in (True, False) for i in range(SEEDS)]
+    capital = CFG.capital.total_capital
+    capitals = (capital, LARGE_CAPITAL) if letter == "C" else (capital,)
+    jobs = [(h, v, c, slip, dp, 0) for c in capitals for slip in (True, False) for h, v in shown for dp in DP]
+    jobs += [("Random", letter, c, slip, DP[i % len(DP)], i) for c in capitals for slip in (True, False) for i in range(SEEDS)]
     with get_context("spawn").Pool(8, initializer=init) as pool:
         df = pd.DataFrame(pool.map(job, jobs, chunksize=1))
     Path("reports").mkdir(exist_ok=True)
     df.to_csv(f"reports/monthly_momentum_{letter}.csv", index=False)
-    index = index_row(CFG.capital.total_capital)
-    for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
-        print(f"\n{label}")
-        print_results(df[df["slippage"] == slip], index, version)
-    main_runs = df[df["slippage"]]
+    for c in capitals:
+        for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
+            print(f"\nStarting with {rs(c)}. {label}")
+            print_results(df[(df["capital"] == c) & (df["slippage"] == slip)], index_row(c), version)
+    main_runs, index = df[(df["capital"] == capital) & df["slippage"]], index_row(capital)
     res = verdict(main_runs, index["end"], version)
     print("\n" + "\n".join(f"{'PASS' if ok else 'FAIL'}: {name}" for name, ok in res.items()))
     print(f"{version.upper()}: {'PASS' if all(res.values()) else 'FAIL'}")

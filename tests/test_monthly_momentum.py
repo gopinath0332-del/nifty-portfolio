@@ -73,7 +73,7 @@ def test_ranking_skips_under_12_months_of_prices():
     assert "S00" not in order and "S01" in order
 
 
-@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20)])
+@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50)])
 def test_cutoff_rank_is_kept_and_the_next_is_sold(version, cutoff):
     order = [f"S{i}" for i in range(1, 101)]
     held = ["S1", f"S{cutoff}", f"S{cutoff + 1}", "S100"]
@@ -122,6 +122,26 @@ def test_version_b_sells_rank_21_and_keeps_cash_instead_of_buying_it():
     assert a["plan"] == {first: (0, 20), second: (0, 20)}
     assert b["plan"] == {first: (0, 19), second: (1, 19)}
     assert b["past_top"] == 0
+
+
+def test_version_c_holds_50_with_a_fiftieth_each_and_counts_dear_stocks():
+    names, px = flat()
+    px["S05"] = 6_000.0  # above 1,00,000 / 50, and S51 is below the cutoff
+    r = mm.simulate(px, px, {px.index[0]: names}, 100_000.0, NO_CHARGES, TaxConfig(),
+                    slots=mm.SLOTS["C"], sell_below=mm.SELL_BELOW["C"])
+    assert r["plan"][px.index[0]] == (0, 49) and r["held"] == 49
+    assert r["curve"]["cash"].iloc[-1] == pytest.approx(2_000)
+    assert (r["too_dear"], r["cash_short"]) == (1, 0)
+
+
+def test_running_out_of_cash_is_not_counted_as_too_dear():
+    names, px = flat()
+    px.iloc[1:, :19] = 300.0  # 19 winners lift the amount per stock above the cash left
+    px[names[25]] = 9_000.0
+    orders = {px.index[0]: names, px.index[1]: names[:19] + names[25:] + names[19:25]}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig())
+    assert r["plan"][px.index[1]] == (1, 20)
+    assert (r["too_dear"], r["cash_short"]) == (0, 1)
 
 
 def test_charges_slippage_and_tax_reach_the_final_value():
