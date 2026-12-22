@@ -1,0 +1,82 @@
+# Monthly momentum, version A: rules
+
+> **Status: research only.** No real money follows this. The live strategy is in [STRATEGY.md](STRATEGY.md).
+> Code: `scripts/test_monthly_momentum.py --version A`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
+
+**The idea:** own the 20 strongest stocks of the Nifty 500, check them once a month, and sell the ones that have become weak.
+
+## Settings
+
+| Setting | Value |
+| :--- | :--- |
+| Stocks to choose from | Nifty 500 (`data/nifty500.csv`) |
+| Stocks held | 20 |
+| Check | Once a month |
+| Ranking periods | 1, 3, 6 and 12 months, equal weight |
+| Sell when | Ranked 51 or worse |
+| Amount per new stock | Portfolio value / 20 |
+| Product | Delivery (CNC), long only, no borrowing to buy |
+
+## 1. When
+
+Check on the **last Monday of each month**. If the market is closed that day, use the next trading day. Do nothing on other days.
+
+## 2. Rank the stocks
+
+Use closing prices **up to the previous trading day only**.
+
+1. Skip any stock with less than 12 months of prices.
+2. Work out each stock's return over the last 1, 3, 6 and 12 calendar months. The starting price is the last close on or before that date.
+3. For each period, give every stock a percentile rank against all the others.
+4. Average the four percentiles. The highest average is rank 1. Ties go in alphabetical order.
+
+## 3. Sell first
+
+At that day's open, sell all shares of every holding ranked **51 or worse**, or no longer in the ranking. Keep everything ranked 1 to 50. If a stock does not trade that day, keep it until the next check.
+
+## 4. Then buy
+
+1. Portfolio value = cash + value of all holdings at that day's open.
+2. Amount per new stock = portfolio value / 20, or the cash left if that is less.
+3. Go down the ranking from rank 1. Buy stocks not already held until 20 are held.
+4. Buy whole shares only, with buying charges included in the amount.
+5. If one share costs more than the amount, or the stock does not trade that day, skip to the next rank.
+6. Never buy a stock ranked 51 or worse. Leave the money in cash instead.
+
+**Example:** with a portfolio of ₹5,00,000, each new stock gets ₹25,000. A share at ₹1,200 means 20 shares, about ₹24,000 plus charges.
+
+## 5. What it does not do
+
+- No stop-loss, profit target or market filter
+- No limit per sector
+- No trimming or topping up: winners are left to grow
+- No trades between monthly checks
+
+## 6. Costs and tax in the test
+
+- Zerodha delivery charges, plus 0.1% slippage on each buy and sell.
+- Capital-gains tax is paid from the portfolio each April. No cash is set aside for it, so the test's cash goes below zero for a few weeks. **In real use, keep money ready for this tax.**
+- Profits are reinvested. Dividends are not counted.
+
+## 7. Results
+
+One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after charges, tax and slippage:
+
+| | Version A | Live strategy | Nifty 500 |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹23,78,083 | ₹10,87,283 | ₹4,89,541 |
+| Growth per year (CAGR) | 43.5% | 28.0% | 14.0% |
+| Max drawdown | −40.6% | −29.2% | −38.3% |
+| t score (3.29 needed) | 3.26 | 2.50 | 1.26 |
+| Sales per year | 96 | 70 | - |
+| Average holding | 73 days | 46 days | - |
+| Trades that make money | 46.3% | 38.7% | - |
+
+## 8. Read before using
+
+- **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing.
+- **It fell too far for the original pass mark** (at most 5 points worse than the live strategy). The user dropped that limit on 2026-12-22, after seeing the results.
+- **It could be luck:** the t score is just under 3.29, and five versions were tried on the same data.
+- **The live strategy did better in 2025 and 2026.**
+- **A few stocks make most of the profit:** the best five made 40%.
+- **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance.
