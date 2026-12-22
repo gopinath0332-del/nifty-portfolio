@@ -5,6 +5,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
 
   venv/bin/python scripts/test_monthly_momentum.py --version A
   venv/bin/python scripts/test_monthly_momentum.py --version B   # shown beside A
+  venv/bin/python scripts/test_monthly_momentum.py --version D   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
 
 Version A, rules and pass mark fixed before any run:
@@ -21,6 +22,9 @@ a top-20 stock cannot be bought the cash is kept.
 
 Version C, the only change: 50 holdings, bought from the top 50 with portfolio value / 50 each. It is also
 run with Rs 10,00,000, because many shares cost more than Rs 4,000; the pass mark uses Rs 2,00,000 only.
+
+Version D, the only change: rank on the 12-month return alone, latest month included. A related idea, ranking
+the live strategy's breakouts by 12-month momentum without the latest month, is already Rejected in AGENTS.md.
 
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
@@ -53,9 +57,9 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = {"A": 20, "B": 20, "C": 50}  # version -> stocks held
-SELL_BELOW = {"A": 50, "B": 20, "C": 50}  # version -> worst rank that is kept
-LOOKBACK_MONTHS = (1, 3, 6, 12)
+SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50}  # version -> worst rank that is kept
+LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,)}  # months; 12 sets eligibility
 DP = np.linspace(15.00, 15.75, 7)  # tiny cost changes, to show how much one run depends on trade order
 SEEDS = 100
 LARGE_CAPITAL = 1_000_000.0  # version C only
@@ -78,12 +82,12 @@ def refresh_dates(calendar: pd.DatetimeIndex) -> List[pd.Timestamp]:
     return out
 
 
-def rank_stocks(closes: pd.DataFrame, refresh: pd.Timestamp) -> List[str]:
+def rank_stocks(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = LOOKBACKS["A"]) -> List[str]:
     """Eligible symbols, best first, from closes before `refresh` only."""
     past = closes.loc[closes.index < refresh].ffill()
     asof = past.index[-1]
     returns = pd.DataFrame({m: past.iloc[-1] / past.loc[:asof - pd.DateOffset(months=m)].iloc[-1] - 1
-                            for m in LOOKBACK_MONTHS})
+                            for m in months})
     score = returns.dropna(subset=[12]).rank(pct=True).mean(axis=1).round(12)  # so float noise cannot order ties
     return list(score.sort_index().sort_values(ascending=False, kind="stable").index)
 
@@ -109,7 +113,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
     book = CapitalGainsTaxBook(tax_cfg)
     cash, held, trades, closed, curve = capital, {}, [], [], []
     out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
-           "too_dear": 0, "cash_short": 0, "held": 0.0}
+           "too_dear": 0, "cash_short": 0, "held": 0.0, "holdings": {}}
 
     def gain(p: dict, value: float, fee) -> float:
         return value - p["cost"] - p["deductible"] - (fee.total - fee.stt)  # STT is not deductible
@@ -168,6 +172,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
                 held[s] = {"qty": qty, "cost": cost, "fee": fee.total, "deductible": fee.total - fee.stt, "day": day,
                            "rank": order.index(s) + 1}
             out["plan"][day] = (len(sells), len(held))
+            out["holdings"][day] = set(held)
             out["held"] += len(held) / len(orders)
             out["off_plan"] += plan is not None and out["plan"][day] != plan[day]
 
@@ -216,7 +221,9 @@ def init() -> List[str]:
     closes, opens = (pd.DataFrame({s: d.set_index("dt")[c] for s, d in DFS.items()}).sort_index() for c in ("close", "open"))
     CLOSES, OPENS = closes.loc[START:].copy(), opens.loc[START:]
     CLOSES.iloc[0] = closes.ffill().loc[START:].iloc[0]  # keep the last known price at the start
-    ORDERS = {day: rank_stocks(closes, day) for day in refresh_dates(CLOSES.index)}
+    by_months = {months: {day: rank_stocks(closes, day, months) for day in refresh_dates(CLOSES.index)}
+                 for months in set(LOOKBACKS.values())}
+    ORDERS = {v: by_months[months] for v, months in LOOKBACKS.items()}
     return left_out
 
 
@@ -244,9 +251,9 @@ def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
                  "turnover": r["buy_turnover"] + r["sell_turnover"]}
     else:
         rules = {"slots": SLOTS[version], "sell_below": SELL_BELOW[version]}
-        r = simulate(OPENS, CLOSES, ORDERS, capital, charges, CFG.tax, **rules)
+        r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules)
         if how == "Random":
-            r = simulate(OPENS, CLOSES, ORDERS, capital, charges, CFG.tax, r["plan"], seed, **rules)
+            r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, r["plan"], seed, **rules)
         m = metrics(r["curve"], capital, r["trades"])
         extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan",
                                    "too_dear", "cash_short", "held")}
@@ -265,6 +272,22 @@ def index_curve(capital: float) -> pd.DataFrame:
 
 def index_row(capital: float) -> dict:
     return {"how": "Nifty 500", **metrics(index_curve(capital), capital, [])}
+
+
+def average_shared(a: Dict[pd.Timestamp, set], b: Dict[pd.Timestamp, set]) -> float:
+    """Average number of stocks both hold after a refresh."""
+    return float(np.mean([len(a[day] & b[day]) for day in a]))
+
+
+def print_shared(letter: str, capital: float) -> None:
+    runs = [[simulate(OPENS, CLOSES, ORDERS[v], capital, costs(True, dp), CFG.tax, slots=SLOTS[v],
+                      sell_below=SELL_BELOW[v])["holdings"] for v in ("A", letter)] for dp in DP]
+    shared = [average_shared(a, b) for a, b in runs]
+    a, b = runs[len(runs) // 2]
+    years = pd.Series({day: len(a[day] & b[day]) for day in a}).groupby(lambda d: d.year).mean()
+    print(f"Holdings shared by version A and version {letter} after each refresh, with slippage: {np.median(shared):.1f} on average "
+          f"({min(shared):.1f} to {max(shared):.1f} across runs). Middle run by year: "
+          + ", ".join(f"{y} {v:.1f}" for y, v in years.items()))
 
 
 def verdict(df: pd.DataFrame, index_end: float, version: str) -> Dict[str, bool]:
@@ -313,7 +336,7 @@ def print_results(df: pd.DataFrame, index: dict, version: str) -> None:
             f"{label} {rs(b[k].median() - a[k].median(), sign=True)}"
             for label, k in (("ending value", "end"), ("charges", "charges"), ("slippage", "slip_paid"), ("tax", "tax"))))
     rand = groups["Random"]
-    print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS)}")
+    print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS['A'])}")
 
 
 def main() -> None:
@@ -337,6 +360,8 @@ def main() -> None:
         for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
             print(f"\nStarting with {rs(c)}. {label}")
             print_results(df[(df["capital"] == c) & (df["slippage"] == slip)], index_row(c), version)
+        if letter != "A":
+            print_shared(letter, c)
     main_runs, index = df[(df["capital"] == capital) & df["slippage"]], index_row(capital)
     res = verdict(main_runs, index["end"], version)
     print("\n" + "\n".join(f"{'PASS' if ok else 'FAIL'}: {name}" for name, ok in res.items()))

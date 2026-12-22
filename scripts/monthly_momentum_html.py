@@ -46,7 +46,7 @@ def median_dp(df: pd.DataFrame, how: str) -> float:
 
 @lru_cache(None)
 def momentum_run(version: str, capital: float, dp: float) -> dict:
-    return mm.simulate(mm.OPENS, mm.CLOSES, mm.ORDERS, capital, mm.costs(True, dp), mm.CFG.tax,
+    return mm.simulate(mm.OPENS, mm.CLOSES, mm.ORDERS[version], capital, mm.costs(True, dp), mm.CFG.tax,
                        slots=mm.SLOTS[version], sell_below=mm.SELL_BELOW[version])
 
 
@@ -61,7 +61,7 @@ def random_curves(version: str, capital: float) -> pd.DataFrame:
     for seed in range(mm.SEEDS):
         dp = float(mm.DP[seed % len(mm.DP)])
         plan = momentum_run(version, capital, dp)["plan"]
-        out[seed] = mm.simulate(mm.OPENS, mm.CLOSES, mm.ORDERS, capital, mm.costs(True, dp), mm.CFG.tax, plan, seed,
+        out[seed] = mm.simulate(mm.OPENS, mm.CLOSES, mm.ORDERS[version], capital, mm.costs(True, dp), mm.CFG.tax, plan, seed,
                                 mm.SLOTS[version], mm.SELL_BELOW[version])["curve"]["equity"]
     return pd.DataFrame(out)
 
@@ -226,7 +226,7 @@ is due before the next sales, and on the last day for the current year's tax. Ja
 <section><h3>Full results, after all costs</h3>{table(*mm.summary(costed, index_row))}</section>
 <section><h3>Full results without slippage</h3><p class="note">Charges and tax are still included.</p>
 {table(*mm.summary(free, index_row))}</section>
-<section><h3>Buying and unaffordable stocks</h3><p class="note">Medians over {len(mm.ORDERS)} refreshes. Once cash runs out, every
+<section><h3>Buying and unaffordable stocks</h3><p class="note">Medians over {len(mm.ORDERS[version])} refreshes. Once cash runs out, every
 lower-ranked stock tried that day also counts.</p>{table(["", *vs], count_rows)}</section>
 <section><h3>Holdings on {long_date(mm.END)}</h3><p class="note">{len(open_rows)} stocks. Cash is {rs(left)} after setting
 aside tax for the current year. Selling everything would add about {rs(run["tax_if_sold"])} of tax.</p>
@@ -350,7 +350,7 @@ def build(version: str, left_out: List[str]) -> Path:
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script><style>{CSS}</style></head><body><main>
 <header><h1>Monthly momentum, version {version}</h1><p>{RULES[version]}</p>
 <p class="note">{long_date(mm.START)} to {long_date(mm.END)} in one run. {len(mm.DFS)} Nifty 500 stocks,
-{len(mm.ORDERS)} monthly refreshes.</p><nav>{links}</nav><nav>{jumps}</nav>
+{len(mm.ORDERS[version])} monthly refreshes.</p><nav>{links}</nav><nav>{jumps}</nav>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
 <section><h3>{"Passes" if passed else "Fails"} the pass mark</h3>
 <p>Ended at {rs(med.loc[name, "end"])} from {rs(capitals[0])}, against {rs(med.loc["Production", "end"])} for production and {rs(index_end)}

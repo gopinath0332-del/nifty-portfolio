@@ -54,6 +54,21 @@ def test_ranking_averages_percentiles_at_calendar_lookbacks():
     assert mm.rank_stocks(c, day) == ["A", "B", "C"]
 
 
+def test_version_d_ranks_on_the_12_month_return_up_to_the_previous_close():
+    c, day = closes(), pd.Timestamp("2024-01-30")  # signal date Monday 29 January
+    # 12 months back is Sunday 29 January 2023, so Friday the 27th is the base
+    want = (c.loc["2024-01-29"] / c.loc["2023-01-27"]).sort_values(ascending=False)
+    assert mm.rank_stocks(c, day, mm.LOOKBACKS["D"]) == list(want.index)
+    assert mm.rank_stocks(c, day, mm.LOOKBACKS["A"]) != list(want.index)
+    c.loc[day:] *= np.random.default_rng(2).uniform(0.1, 10, c.loc[day:].shape)
+    assert mm.rank_stocks(c, day, mm.LOOKBACKS["D"]) == list(want.index)
+
+
+def test_average_shared_holdings():
+    a, b = {1: {"X", "Y"}, 2: {"X", "Y"}}, {1: {"X", "Z"}, 2: {"X", "Y"}}
+    assert mm.average_shared(a, b) == 1.5
+
+
 def test_tied_scores_are_ordered_by_symbol():
     day = pd.Timestamp("2024-01-30")
     names = [f"S{i:02d}" for i in range(28)]
@@ -74,7 +89,7 @@ def test_ranking_skips_under_12_months_of_prices():
     assert "S00" not in order and "S01" in order
 
 
-@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50)])
+@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20), ("C", 50), ("D", 50)])
 def test_cutoff_rank_is_kept_and_the_next_is_sold(version, cutoff):
     order = [f"S{i}" for i in range(1, 101)]
     held = ["S1", f"S{cutoff}", f"S{cutoff + 1}", "S100"]
