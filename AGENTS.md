@@ -129,6 +129,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Do results-day jumps keep beating the Nifty 500? Event study, 2024+ (`test_earnings_reaction.py`) | Passed as an event study, nothing adopted — top fifth +1.79pp over 45 days after charges (t 5.26, 11 seasons); only +0.99pp among production signals. Needs a portfolio backtest |
 | Break-even stop once +1R (close or intraday-high trigger; 2R sensitivity) (`test_breakeven_stop.py`) | Rejected — loses 4/4 horizons, 5Y ₹7.16L (close) / ₹6.01L (high) vs ₹8.65L; no DD gain; 2R never fires |
 | Monthly momentum portfolio, version A: top 20 by 1/3/6/12-month returns, sell below rank 50 (`test_monthly_momentum.py`, one run 2020 to 2026-12-11) | Failed its pass mark, nothing adopted — median ₹23.78L vs ₹10.87L and beat 100/100 random runs, but DD −40.6% vs −29.2% (limit: 5 points worse), t 3.26 (could be luck), behind production in 2025 and 2026. Survivorship bias inflates it |
+| Monthly momentum version B: same as A but sell below rank 20 (`test_monthly_momentum.py --version B`) | Failed its pass mark, nothing adopted — median ₹21.32L, below A's ₹23.78L in 7/7 runs because of extra trading costs; DD −39.5% vs −29.2%, t 3.11 (could be luck) |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

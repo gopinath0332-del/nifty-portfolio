@@ -73,9 +73,11 @@ def test_ranking_skips_under_12_months_of_prices():
     assert "S00" not in order and "S01" in order
 
 
-def test_rank_50_is_kept_and_51_is_sold():
+@pytest.mark.parametrize("version, cutoff", [("A", 50), ("B", 20)])
+def test_cutoff_rank_is_kept_and_the_next_is_sold(version, cutoff):
     order = [f"S{i}" for i in range(1, 101)]
-    assert mm.to_sell(["S1", "S50", "S51", "S100"], order) == ["S51", "S100"]
+    held = ["S1", f"S{cutoff}", f"S{cutoff + 1}", "S100"]
+    assert mm.to_sell(held, order, mm.SELL_BELOW[version]) == held[2:]
 
 
 @pytest.mark.parametrize("target, cash, price, mult, shares", [
@@ -109,6 +111,17 @@ def test_never_buys_below_the_sell_cutoff():
     r = mm.simulate(px, px, {px.index[0]: names}, 100_000.0, NO_CHARGES, TaxConfig())
     assert r["plan"][px.index[0]] == (0, 10)
     assert r["curve"]["cash"].iloc[-1] == pytest.approx(50_000)
+
+
+def test_version_b_sells_rank_21_and_keeps_cash_instead_of_buying_it():
+    names, px = flat()
+    px["S05"] = 6_000.0  # too dear, and S21 is below version B's cutoff
+    first, second = px.index[0], px.index[1]
+    orders = {first: names, second: names[1:21] + ["S01"] + names[21:]}  # S01 falls to 21st, S21 rises to 20th
+    a, b = (mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), sell_below=mm.SELL_BELOW[v]) for v in "AB")
+    assert a["plan"] == {first: (0, 20), second: (0, 20)}
+    assert b["plan"] == {first: (0, 19), second: (1, 19)}
+    assert b["past_top"] == 0
 
 
 def test_charges_slippage_and_tax_reach_the_final_value():
