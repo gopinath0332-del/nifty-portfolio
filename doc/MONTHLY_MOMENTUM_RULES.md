@@ -119,7 +119,7 @@ One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after char
 
 - **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing.
 - **It fell too far for the original pass mark** (at most 5 points worse than the live strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **It could be luck:** the t score is just under 3.29, and five versions were tried on the same data.
+- **It could be luck:** the t score is just under 3.29, and eleven ideas were tried on the same data.
 - **The live strategy did better in 2025 and 2026.**
 - **A few stocks make most of the profit:** the best five made 40%.
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.

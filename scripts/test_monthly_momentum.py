@@ -9,6 +9,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version G   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version F   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version H   # shown beside A
+  venv/bin/python scripts/test_monthly_momentum.py --version V   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
@@ -53,6 +54,11 @@ Version H, the only change from A: at most 5 stocks per sector (Industry in data
 whose sector is full is skipped for the next rank, never past rank 50. Nothing is sold because of the limit. Its random
 portfolios obey the limit too. 5 of 20 is the live strategy's old 3 of 12. Same aim as version F, fixed before running.
 
+Version V is the recipe in Zerodha Varsity's "Momentum Portfolios" chapter: rank on the 12-month return, hold the top 12
+with 1/12 of the portfolio in each new one, sell what leaves the top 12, trade on the first trading day of the month. It
+starts with the first month that has a full year of prices before it. Fixed before running: V succeeds if it ends above A
+in all 7 runs after costs.
+
 --split puts half the money in version A and half in the production strategy, as two separate pots that never
 exchange money. It also estimates resetting them to half and half every January, from their daily returns and
 without the cost of moving money. Random runs replace A's pot only. Each pot pays its own tax, so a loss in one
@@ -94,13 +100,14 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20}  # version -> stocks held
-SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50}  # version -> worst rank that is kept
+SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20, "V": 12}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50, "V": 12}  # version -> worst rank that is kept
 LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,),
-             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12)}  # months; 12 sets eligibility
+             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12), "V": (12,)}  # months; 12 sets eligibility
 WEIGHTS = {"E": [0.08] * 10 + [0.005] * 40}  # share of the portfolio by rank, reset at every refresh
 CASH_KEPT = {"G": 0.25}  # share of the portfolio that buying cannot use
 MAX_PER_SECTOR = {"H": 5}
+FIRST_DAY = {"V"}  # trade on the first trading day of the month instead of the last Monday
 BASELINE = {"E": "C"}  # version it is shown beside, otherwise A
 TOP = 10
 FILTER_DAYS, DD_BETTER = 200, 10.0  # version F: index average, and points the worst fall of F, G and H must improve on A
@@ -127,6 +134,12 @@ def refresh_dates(calendar: pd.DatetimeIndex) -> List[pd.Timestamp]:
         if monday >= calendar[0] and i < len(calendar):
             out.append(calendar[i])
     return out
+
+
+def first_days(calendar: pd.DatetimeIndex, history_start: pd.Timestamp) -> List[pd.Timestamp]:
+    """First trading day of each month whose signal, the previous trading day, has 12 months of prices before it."""
+    return [day for before, day in zip(calendar, calendar[1:])
+            if before.month != day.month and before - pd.DateOffset(months=12) >= history_start]
 
 
 def below_average(index_close: pd.Series, days: List[pd.Timestamp], length: int = FILTER_DAYS) -> set:
@@ -362,9 +375,11 @@ def init(end: str = END, start: str = START) -> List[str]:
     closes, opens = (pd.DataFrame({s: d.set_index("dt")[c] for s, d in DFS.items()}).sort_index() for c in ("close", "open"))
     CLOSES, OPENS = closes.loc[START:].copy(), opens.loc[START:]
     CLOSES.iloc[0] = closes.ffill().loc[START:].iloc[0]  # keep the last known price at the start
-    by_months = {months: {day: rank_stocks(closes, day, months) for day in refresh_dates(CLOSES.index)}
-                 for months in set(LOOKBACKS.values())}
-    ORDERS = {v: by_months[months] for v, months in LOOKBACKS.items()}
+    days = {False: refresh_dates(CLOSES.index), True: first_days(CLOSES.index, closes.index[0])}
+    kinds = {v: (months, v in FIRST_DAY) for v, months in LOOKBACKS.items()}
+    ranked = {(months, first): {day: rank_stocks(closes, day, months) for day in days[first]}
+              for months, first in set(kinds.values())}
+    ORDERS = {v: ranked[kind] for v, kind in kinds.items()}
     SECTORS.update(pd.read_csv(CFG.files.universe_csv).set_index("Symbol")["Industry"])
     NO_BUY["F"] = below_average(index_prices()["close"], list(ORDERS["F"]))
     return left_out
@@ -497,7 +512,7 @@ def print_results(df: pd.DataFrame, index: dict, version: str, base: str) -> Non
             for label, k in (("ending value", "end"), ("charges", "charges"), ("slippage", "slip_paid"), ("tax", "tax"))))
     rand = groups["Random"]
     if version[-1] not in WEIGHTS:
-        print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS['A'])}")
+        print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS[version[-1]])}")
 
 
 def reset_every_january(a: pd.Series, b: pd.Series) -> pd.Series:
@@ -706,7 +721,7 @@ def main() -> None:
         for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
             print(f"\nStarting with {rs(c)}. {label}")
             print_results(df[(df["capital"] == c) & (df["slippage"] == slip)], index_row(c), version, f"Version {base}")
-        if letter != base:
+        if letter != base and letter not in FIRST_DAY:  # needs the same refresh days
             print_shared(letter, base, c)
     main_runs, index = df[(df["capital"] == capital) & df["slippage"]], index_row(capital)
     res = verdict(main_runs, index["end"], version)
@@ -719,6 +734,10 @@ def main() -> None:
         if letter == "F":
             print(f"Filter blocked buying at {len(NO_BUY['F'])} of {len(ORDERS['F'])} refreshes.")
         print(f"Worst fall {better:.1f} points smaller than version A's, {DD_BETTER:g} needed. AIM {'MET' if ok else 'MISSED'}")
+    if letter == "V":
+        ends = main_runs[main_runs["how"].isin([version, "Version A"])].pivot(index="dp", columns="how", values="end")
+        above = (ends[version] > ends["Version A"]).sum()
+        print(f"Ends above version A in {above} of {len(ends)} runs. AIM {'MET' if above == len(ends) else 'MISSED'}")
     t = main_runs.loc[main_runs["how"] == version, "t"].median()
     print(f"t score {t:.2f} against {T_NEEDED}: {'clears it' if t >= T_NEEDED else 'could be luck'}")
 

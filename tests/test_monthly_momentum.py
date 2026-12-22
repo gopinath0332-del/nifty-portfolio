@@ -334,6 +334,23 @@ def test_version_h_takes_the_next_rank_when_a_sector_is_full(monkeypatch):
     assert all(sum(mm.SECTORS[s] == "X" for s in h) <= 5 for h in fake["holdings"].values())
 
 
+def test_version_v_trades_on_the_first_trading_day_with_a_year_of_prices():
+    days = pd.bdate_range("2024-01-01", "2024-05-31").drop(pd.Timestamp("2024-04-01"))
+    got = mm.first_days(days, pd.Timestamp("2023-01-31"))  # February's signal, 31 January, has exactly 12 months
+    assert [str(d.date()) for d in got] == ["2024-02-01", "2024-03-01", "2024-04-02", "2024-05-01"]
+    assert mm.first_days(days, pd.Timestamp("2023-02-01"))[0] == pd.Timestamp("2024-03-01")
+
+
+def test_version_v_holds_12_and_sells_rank_13():
+    names, px = flat()
+    order2 = names[1:13] + ["S01"] + names[13:]  # S01 falls to 13th, S13 rises to 12th
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 120_000.0, NO_CHARGES, TaxConfig(), **mm.rules("V"))
+    first, second = r["holdings"].values()
+    assert (first, second) == (set(names[:12]), set(names[1:13]))
+    assert {h["value"] for h in r["still_held"]} == {10_000}
+
+
 def test_reset_every_january_starts_each_year_half_and_half():
     days = pd.to_datetime(["2020-01-01", "2020-12-31", "2021-01-01", "2021-12-31"])
     a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%
