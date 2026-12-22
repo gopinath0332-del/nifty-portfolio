@@ -99,6 +99,8 @@ def test_build_keeps_a_suspended_holding_and_sells_one_outside_the_list():
     assert plan.no_price == ["S60"] and [(t.symbol, t.quantity, t.rank) for t in plan.sells] == [("GONE", 7, None)]
     assert build(data, day, {"S30": 5}, ["2026-11-11"]).start_over
     assert not build(data, day, {"S30": 5}, ["2026-12-28"]).start_over
+    trimmed = build(data, day, {"S01": 5_000}, ["2026-11-11"])
+    assert trimmed.sells[0].quantity + trimmed.kept["S01"] == 5_000 and "S01" not in [t.symbol for t in trimmed.buys]
 
 
 def test_build_stops_on_old_or_missing_prices():
@@ -124,7 +126,7 @@ def test_intraday_candles_are_not_saved_or_used():
 
 def test_discord_lists_fit_the_box_and_the_message_limit():
     trade = momentum.RebalanceTrade("LONGSYMBOLNAME", 12345, 1_23_456.7, 50)
-    plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, names(20), ["X"], True)
+    plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, {s: 1_000 for s in names(20)} | {trade.symbol: 7}, ["X"], True)
     notifier = DiscordNotifier("https://example.invalid")
     with patch.object(notifier, "send_embed") as send:
         notifier.notify_rebalance(plan)
@@ -133,6 +135,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
         text = call.args[1]
         assert len(text) <= 4096
         assert all(len(line) == RECEIPT_WIDTH for line in text.splitlines() if line[:1] in "┌│├└")
+    assert "(keep 7)" in send.call_args_list[0].args[1] and "(keep" not in send.call_args_list[1].args[1]
     assert "SELL" in send.call_args_list[0].args[0]
 
 

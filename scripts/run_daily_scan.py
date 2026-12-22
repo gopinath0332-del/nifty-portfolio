@@ -193,8 +193,9 @@ def main() -> None:
             for title, trades in (("🔴 SELL FIRST", plan.sells), ("🟢 THEN BUY", plan.buys)):
                 print(f"\n{title} ({len(trades)}) {rs(sum(t.quantity * t.price for t in trades))}:")
                 for t in trades:
-                    print(f"  • {t.symbol:<12} Qty: {t.quantity:<5} Close: {rs(t.price, 2):>12} Value: {rs(t.quantity * t.price):>10} Rank: {t.rank or '-'}")
-            print(f"\nKeep ({len(plan.kept)}): {', '.join(plan.kept) or '-'}")
+                    print(f"  • {t.symbol:<12} Qty: {t.quantity:<5} Close: {rs(t.price, 2):>12} Value: {rs(t.quantity * t.price):>10} Rank: {t.rank or '-'}"
+                          + (f" | keep {plan.kept[t.symbol]}" if trades is plan.sells and t.symbol in plan.kept else ""))
+            print(f"\nKeep ({len(plan.kept)}): {', '.join(f'{s} x{q}' for s, q in plan.kept.items()) or '-'}")
             if plan.no_price:
                 print(f"No recent price, left alone: {', '.join(plan.no_price)}")
 

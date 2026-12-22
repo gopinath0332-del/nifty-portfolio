@@ -228,7 +228,8 @@ class DiscordNotifier:
         def receipt(title: str, trades: List[RebalanceTrade], footer: str) -> str:
             rows = [f"{t.symbol[:10]:<10} {t.quantity:>5} {t.rank or '-':>6}" for t in trades]
             box = _build_receipt_box(f"{title} ({len(trades)})", f"{'TICKER':<10} {'QTY':>5} {'RANK':>6}", rows, footer)
-            prices = "\n".join(f"• `{t.symbol}`: {t.quantity} x {rs(t.price, 2)} = {rs(t.quantity * t.price)}" for t in trades)
+            prices = "\n".join(f"• `{t.symbol}`: {t.quantity} x {rs(t.price, 2)} = {rs(t.quantity * t.price)}"
+                               + (f" (keep {plan.kept[t.symbol]})" if title.startswith("SELL") and t.symbol in plan.kept else "") for t in trades)
             return f"```text\n{box}\n```\n{prices}"
 
         if plan.sells:
@@ -244,7 +245,7 @@ class DiscordNotifier:
         if not plan.sells and not plan.buys:
             notes.append("Nothing to sell or buy this month.")
         if plan.kept:
-            notes.append(f"**Keep ({len(plan.kept)}):** {', '.join(plan.kept)}")
+            notes.append(f"**Keep ({len(plan.kept)}):** {', '.join(f'{s} x{q}' for s, q in plan.kept.items())}")
         if plan.no_price:
             notes.append(f"⚠️ **No recent price, left alone:** {', '.join(plan.no_price)}")
         if notes:

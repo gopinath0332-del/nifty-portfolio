@@ -45,7 +45,7 @@ class Rebalance:
     ranked: int
     sells: List[RebalanceTrade] = field(default_factory=list)
     buys: List[RebalanceTrade] = field(default_factory=list)
-    kept: List[str] = field(default_factory=list)
+    kept: Dict[str, int] = field(default_factory=dict)  # shares left after the sales
     no_price: List[str] = field(default_factory=list)
     start_over: bool = False
 
@@ -184,7 +184,7 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
         ranked=len(order),
         sells=trades(sells),
         buys=trades(buys),
-        kept=[s for s in held if s in prices and s not in sells and s not in buys],
+        kept={s: q - sells.get(s, 0) for s, q in held.items() if s in prices and q > sells.get(s, 0)},
         no_price=[s for s in held if s not in prices],
         start_over=start_over and bool(held),
     )
