@@ -47,10 +47,20 @@ At that day's open, sell all shares of every holding ranked **51 or worse**, or 
 
 ## 5. What it does not do
 
-- No stop-loss, profit target or market filter
+- No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
 - No limit per sector
 - No trimming or topping up: winners are left to grow
 - No trades between monthly checks
+
+### Option: keep 25% in cash (version G)
+
+This makes the falls smaller and keeps money ready for tax. Only the buying step changes:
+
+- Cash that must stay = 25% of the portfolio value. Buy only with cash above that.
+- Amount per new stock = 75% of the portfolio value / 20.
+- Do not sell a stock just to refill the cash. Normal sales refill it.
+
+In the test the worst fall was −30.3% instead of −40.6%, and growth was 31.2% a year instead of 43.5%.
 
 ## 6. Costs and tax in the test
 

@@ -279,3 +279,42 @@ def test_without_best_year_drops_only_the_best_one():
 def test_top_five_adds_up_each_stock_first():
     gains = [("A", 10), ("B", 30), ("A", 25), ("C", 5), ("D", 4), ("E", 3), ("F", 2), ("G", -9)]
     assert mm.top_five(gains) == (("A", "B", "C", "D", "E"), pytest.approx(77 / 70 * 100))
+
+
+def test_filter_uses_the_average_up_to_the_previous_close():
+    days = pd.bdate_range("2023-01-02", periods=210)
+    index = pd.Series(100.0, index=days)
+    index.iloc[204] = 90.0
+    index.iloc[205] = 150.0
+    # the 90 close blocks the next day only; the filter day's own close is never used
+    assert mm.below_average(index, [days[204], days[205], days[206]]) == {days[205]}
+
+
+def test_version_f_sells_but_does_not_buy_on_a_blocked_day():
+    names, px = flat()
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 falls to rank 51
+    orders = {px.index[0]: names, px.index[1]: order2}
+    free = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig())
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), no_buy={px.index[1]})
+    assert free["plan"][px.index[1]] == (1, 20) and r["plan"][px.index[1]] == (1, 19)
+    assert r["curve"]["cash"].iloc[-1] == pytest.approx(5_000)
+    fake = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), r["plan"], 1, no_buy={px.index[1]})
+    assert fake["plan"] == r["plan"]
+
+
+def test_version_g_keeps_a_quarter_in_cash():
+    names, px = flat()
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 falls to rank 51 and is replaced
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("G"))
+    assert {h["value"] for h in r["still_held"]} == {3_700}  # 75% / 20 is 3,750: 37 whole shares of 100
+    assert len(r["still_held"]) == 20 and (r["curve"]["cash"] >= 25_000).all()
+
+
+def test_version_g_does_not_spend_the_kept_cash_after_winners_grow():
+    names, px = flat()
+    px.iloc[1:, :5] = 1_000.0  # stocks are now far more than 75% of the portfolio
+    order2 = names[:19] + names[20:51] + ["S20"] + names[51:]
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("G"))
+    assert r["plan"][px.index[1]] == (1, 19)  # S20 is sold, its money refills the cash
