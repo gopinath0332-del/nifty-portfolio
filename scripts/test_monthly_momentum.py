@@ -107,7 +107,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
     rng, mult = np.random.default_rng(seed), buy_cost_multiplier(charges)
     book = CapitalGainsTaxBook(tax_cfg)
-    cash, held, trades, curve = capital, {}, [], []
+    cash, held, trades, closed, curve = capital, {}, [], [], []
     out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
            "too_dear": 0, "cash_short": 0, "held": 0.0}
 
@@ -141,7 +141,11 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
                 out["charges"] += fee.total
                 out["turnover"] += value
                 book.record(day, kind(p, day), gain(p, value, fee))
-                trades.append((value - p["cost"] - fee.total - p["fee"], (day - p["day"]).days))
+                pnl = value - p["cost"] - fee.total - p["fee"]
+                trades.append((pnl, (day - p["day"]).days))
+                closed.append({"symbol": s, "bought": p["day"], "sold": day, "buy_price": p["cost"] / p["qty"],
+                               "sell_price": price[s], "qty": p["qty"], "cost": p["cost"], "fees": fee.total + p["fee"],
+                               "pnl": pnl, "days": (day - p["day"]).days, "buy_rank": p["rank"], "sell_rank": order.index(s) + 1})
             target = (cash + sum(p["qty"] * (price[s] if price[s] > 0 else cl[i - 1, col[s]])
                                  for s, p in held.items())) / slots
             for s in buys:
@@ -161,7 +165,8 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
                 out["buys"] += 1
                 out["small_buys"] += cost < target / 2
                 out["past_top"] += plan is None and order.index(s) >= slots
-                held[s] = {"qty": qty, "cost": cost, "fee": fee.total, "deductible": fee.total - fee.stt, "day": day}
+                held[s] = {"qty": qty, "cost": cost, "fee": fee.total, "deductible": fee.total - fee.stt, "day": day,
+                           "rank": order.index(s) + 1}
             out["plan"][day] = (len(sells), len(held))
             out["held"] += len(held) / len(orders)
             out["off_plan"] += plan is not None and out["plan"][day] != plan[day]
@@ -169,6 +174,9 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
         curve.append((cash + sum(p["qty"] * cl[i, col[s]] for s, p in held.items()), cash))
 
     last = dates[-1]
+    still_held = [{"symbol": s, "bought": p["day"], "buy_price": p["cost"] / p["qty"], "last_price": cl[-1, col[s]],
+                   "qty": p["qty"], "cost": p["cost"], "value": p["qty"] * cl[-1, col[s]], "fees": p["fee"]}
+                  for s, p in held.items()]
     unsold = []
     for s, p in held.items():
         value = p["qty"] * cl[-1, col[s]]
@@ -178,7 +186,7 @@ def simulate(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestam
     curve[-1] = (curve[-1][0] - due, curve[-1][1] - due)
     out["tax"] += due
     out["tax_if_sold"] = max(if_sold - due, 0.0)
-    return out | {"trades": trades, "curve": pd.DataFrame(curve, index=dates, columns=["equity", "cash"])}
+    return out | {"trades": trades, "closed": closed, "still_held": still_held, "curve": pd.DataFrame(curve, index=dates, columns=["equity", "cash"])}
 
 
 def metrics(curve: pd.DataFrame, capital: float, trades: List[Tuple[float, int]]) -> dict:
@@ -212,15 +220,23 @@ def init() -> List[str]:
     return left_out
 
 
+def costs(slippage: bool, dp: float):
+    """Charges config. Slippage goes in as brokerage, less the GST added to brokerage: exactly 0.1% of each side."""
+    slip = SLIPPAGE_PCT / (1 + CFG.charges.gst_pct / 100) if slippage else 0.0
+    return dataclasses.replace(CFG.charges, dp_charge_per_sell=dp, brokerage_pct=CFG.charges.brokerage_pct + slip)
+
+
+def run_production(capital: float, charges) -> dict:
+    bt = make_prod_bt(CFG, START, charges)
+    bt.end_date, bt.tax_cfg, bt.initial_capital = pd.Timestamp(END), CFG.tax, capital
+    return bt.run(DFS)
+
+
 def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
     how, version, capital, slippage, dp, seed = a
-    # Slippage goes in as brokerage, less the GST added to brokerage: exactly 0.1% of each side
-    slip = SLIPPAGE_PCT / (1 + CFG.charges.gst_pct / 100) if slippage else 0.0
-    charges = dataclasses.replace(CFG.charges, dp_charge_per_sell=dp, brokerage_pct=CFG.charges.brokerage_pct + slip)
+    charges = costs(slippage, dp)
     if how == "Production":
-        bt = make_prod_bt(CFG, START, charges)
-        bt.end_date, bt.tax_cfg, bt.initial_capital = pd.Timestamp(END), CFG.tax, capital
-        r = bt.run(DFS)
+        r = run_production(capital, charges)
         m = metrics(r["equity_df"], capital, [(t.pnl, t.holding_days) for t in r["closed_trades"]])
         assert np.allclose([m["end"], m["cagr"], m["dd"], m["sharpe"]],
                            [r["ending_equity"], r["cagr_pct"], r["max_drawdown_pct"], r["sharpe_ratio"]])
@@ -239,13 +255,16 @@ def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
     return {"how": how, "capital": capital, "slippage": slippage, "dp": dp, "seed": seed, **m, **extra, "slip_paid": slip_paid}
 
 
-def index_row(capital: float) -> dict:
-    """Bought at the first open and held: no costs, tax or dividends."""
+def index_curve(capital: float) -> pd.DataFrame:
+    """Nifty 500 bought at the first open and held: no costs, tax or dividends."""
     d = pd.read_csv(INDEX_CSV)
     d.index = pd.to_datetime(d["date"]).dt.tz_localize(None)
     d = d.loc[START:END]
-    curve = pd.DataFrame({"equity": capital * d["close"] / d["open"].iloc[0], "cash": 0.0})
-    return {"how": "Nifty 500", **metrics(curve, capital, [])}
+    return pd.DataFrame({"equity": capital * d["close"] / d["open"].iloc[0], "cash": 0.0})
+
+
+def index_row(capital: float) -> dict:
+    return {"how": "Nifty 500", **metrics(index_curve(capital), capital, [])}
 
 
 def verdict(df: pd.DataFrame, index_end: float, version: str) -> Dict[str, bool]:
@@ -261,7 +280,8 @@ def verdict(df: pd.DataFrame, index_end: float, version: str) -> Dict[str, bool]
     }
 
 
-def print_results(df: pd.DataFrame, index: dict, version: str) -> None:
+def summary(df: pd.DataFrame, index: dict) -> Tuple[List[str], List[List[str]]]:
+    """Headers and rows of the median (range) table."""
     pct, num = (lambda v: f"{v:.1f}%"), (lambda v: f"{v:.2f}")
     fields = [("Ending value", "end", rs), ("CAGR", "cagr", pct), ("Max drawdown", "dd", pct), ("Sharpe", "sharpe", num),
               ("t score", "t", num), ("Win rate", "win", pct), ("Trades per year", "per_year", "{:.0f}".format),
@@ -272,7 +292,13 @@ def print_results(df: pd.DataFrame, index: dict, version: str) -> None:
     groups = dict(list(df.groupby("how", sort=False)))
     rows = [[label] + [f"{f(g[k].median())} ({f(g[k].min())} to {f(g[k].max())})" for g in groups.values()]
             + [f(index[k]) if pd.notna(index.get(k, np.nan)) else "-"] for label, k, f in fields]
-    print(tabulate(rows, headers=["Median (range)", *groups, "Nifty 500"], tablefmt="github", disable_numparse=True))
+    return ["Median (range)", *groups, "Nifty 500"], rows
+
+
+def print_results(df: pd.DataFrame, index: dict, version: str) -> None:
+    headers, rows = summary(df, index)
+    print(tabulate(rows, headers=headers, tablefmt="github", disable_numparse=True))
+    groups = dict(list(df.groupby("how", sort=False)))
     for name, g in groups.items():
         if "Version" in name:
             m = g[["buys", "small_buys", "past_top", "too_dear", "cash_short", "held"]].median()

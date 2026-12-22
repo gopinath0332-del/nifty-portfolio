@@ -28,6 +28,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Single test | `venv/bin/python -m pytest tests/test_strategy.py -k <name>` | No |
 | Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `../backtest-data/stocks-nse/daily/` is populated |
 | HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
+| Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
 | Populate candle cache | `venv/bin/python scripts/fetch_5yr_data.py --start 2019-01-01` (~8 min, chunked <2000-day requests) | Yes (Kite) |
@@ -58,6 +59,7 @@ scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 16:0
 scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/add-funds)
 scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
 scripts/generate_html_report.py # Chart.js HTML report
+scripts/monthly_momentum_html.py # Chart.js reports for the monthly momentum versions (research, not live)
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
 tests/                    # Real pytest suite: test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py

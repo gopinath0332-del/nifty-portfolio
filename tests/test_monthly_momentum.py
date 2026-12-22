@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scripts import monthly_momentum_html as report
 from scripts import test_monthly_momentum as mm
 from src.config import ChargesConfig, TaxConfig
 
@@ -153,6 +154,10 @@ def test_charges_slippage_and_tax_reach_the_final_value():
     assert r["plan"][px.index[1]] == (20, 20)
     profit = 20 * 49 * 50  # 50 shares each would not leave room for charges
     assert r["curve"]["equity"].iloc[-1] == pytest.approx(100_000 + profit - r["charges"] - r["tax"])
+    assert [(t["pnl"], t["days"]) for t in r["closed"]] == r["trades"]  # the report's trade list
+    assert {(t["buy_rank"], t["sell_rank"]) for t in r["closed"]} == {(i, i + 60) for i in range(1, 21)}
+    worth = sum(h["value"] for h in r["still_held"])
+    assert len(r["still_held"]) == 20 and worth + r["curve"]["cash"].iloc[-1] == pytest.approx(r["curve"]["equity"].iloc[-1])
     assert r["charges"] > 0.001 * r["turnover"] + 20 * 15.34  # slippage and DP are both in there
     assert 0.15 * 1.04 * (profit - r["charges"]) < r["tax"] < 0.15 * 1.04 * profit
 
@@ -164,3 +169,17 @@ def test_random_follows_the_plan_and_seed():
     runs = [mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), plan, seed) for seed in (1, 1, 2)]
     assert all(r["plan"] == plan and r["off_plan"] == 0 and len(r["trades"]) == 7 for r in runs)
     assert runs[0]["curve"].equals(runs[1]["curve"])
+
+
+def test_report_monthly_returns_compound_to_the_total():
+    days = pd.bdate_range("2024-01-01", "2024-06-28")
+    equity = pd.Series(np.linspace(110_000, 90_000, len(days)), days)
+    months = report.monthly_returns(equity, 100_000.0)
+    assert len(months) == 6
+    assert (1 + months / 100).prod() == pytest.approx(0.9)
+
+
+def test_report_histogram_counts_every_run():
+    h = report.histogram({"Random": pd.Series(range(100_000, 200_000, 1_000)), "Version A": pd.Series([2_400_000.0] * 7)})
+    assert sum(h["series"]["Random"]) == 100 and h["series"]["Version A"][-1] == 7
+    assert h["labels"][-1].endswith("24.0 lakh")
