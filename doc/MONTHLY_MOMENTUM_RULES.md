@@ -67,7 +67,7 @@ At that day's open, sell all shares of every holding ranked **51 or worse**, or 
 ## 5. What it does not do
 
 - No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
-- No limit per sector
+- No limit per sector. At most 5 stocks per sector was tested and rejected: same worst fall, no extra profit
 - No trimming or topping up: winners are left to grow
 - No trades between monthly checks
 

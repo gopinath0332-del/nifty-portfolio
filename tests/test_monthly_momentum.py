@@ -320,6 +320,20 @@ def test_version_g_does_not_spend_the_kept_cash_after_winners_grow():
     assert r["plan"][px.index[1]] == (1, 19)  # S20 is sold, its money refills the cash
 
 
+def test_version_h_takes_the_next_rank_when_a_sector_is_full(monkeypatch):
+    names, px = flat()
+    monkeypatch.setattr(mm, "SECTORS", {s: "X" if i < 8 or i == 25 else s for i, s in enumerate(names)})
+    order2 = names[1:51] + ["S01"] + names[51:]  # S01 (sector X) falls to rank 51 and frees a place in X
+    orders = {px.index[0]: names, px.index[1]: order2}
+    r = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), **mm.rules("H"))
+    first, second = r["holdings"].values()
+    assert first == set(names[:5]) | set(names[8:23])  # S06-S08 skipped, S21-S23 fill in
+    assert second == first - {"S01"} | {"S06"} and r["sector_skips"] == 3
+    fake = mm.simulate(px, px, orders, 100_000.0, NO_CHARGES, TaxConfig(), r["plan"], 1, **mm.rules("H"))
+    assert fake["plan"] == r["plan"]
+    assert all(sum(mm.SECTORS[s] == "X" for s in h) <= 5 for h in fake["holdings"].values())
+
+
 def test_reset_every_january_starts_each_year_half_and_half():
     days = pd.to_datetime(["2020-01-01", "2020-12-31", "2021-01-01", "2021-12-31"])
     a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%

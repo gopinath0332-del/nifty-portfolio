@@ -8,6 +8,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version D   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version G   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version F   # shown beside A
+  venv/bin/python scripts/test_monthly_momentum.py --version H   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
@@ -47,6 +48,10 @@ worst fall is at least 10 points smaller than A's and it ends above production.
 Version G, the only change from A: 25% of the portfolio is kept in cash. At each refresh a quarter of its value cannot
 be used for buying, and each new stock gets 75% of the portfolio / 20. Nothing is sold just to refill the cash,
 which earns no interest. Same aim as version F, fixed before running.
+
+Version H, the only change from A: at most 5 stocks per sector (Industry in data/nifty500.csv, today's labels). A stock
+whose sector is full is skipped for the next rank, never past rank 50. Nothing is sold because of the limit. Its random
+portfolios obey the limit too. 5 of 20 is the live strategy's old 3 of 12. Same aim as version F, fixed before running.
 
 --split puts half the money in version A and half in the production strategy, as two separate pots that never
 exchange money. It also estimates resetting them to half and half every January, from their daily returns and
@@ -89,15 +94,16 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20}  # version -> stocks held
-SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50}  # version -> worst rank that is kept
+SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50}  # version -> worst rank that is kept
 LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,),
-             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12)}  # months; 12 sets eligibility
+             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12)}  # months; 12 sets eligibility
 WEIGHTS = {"E": [0.08] * 10 + [0.005] * 40}  # share of the portfolio by rank, reset at every refresh
 CASH_KEPT = {"G": 0.25}  # share of the portfolio that buying cannot use
+MAX_PER_SECTOR = {"H": 5}
 BASELINE = {"E": "C"}  # version it is shown beside, otherwise A
 TOP = 10
-FILTER_DAYS, DD_BETTER = 200, 10.0  # version F: index average, and points the worst fall of F and G must improve on A
+FILTER_DAYS, DD_BETTER = 200, 10.0  # version F: index average, and points the worst fall of F, G and H must improve on A
 DP = np.linspace(15.00, 15.75, 7)  # tiny cost changes, to show how much one run depends on trade order
 SEEDS = 100
 COMPARE_END = "2024-12-31"  # --compare sees no later price, not even to choose the stocks
@@ -108,6 +114,7 @@ MAX_DD_EXTRA = 5.0
 T_NEEDED = 3.29
 
 CFG = DFS = OPENS = CLOSES = ORDERS = None
+SECTORS: Dict[str, str] = {}  # symbol -> industry
 NO_BUY: Dict[str, set] = {}  # version -> refresh days on which it buys nothing
 
 
@@ -131,7 +138,8 @@ def below_average(index_close: pd.Series, days: List[pd.Timestamp], length: int 
 
 def rules(version: str) -> dict:
     return {"slots": SLOTS[version], "sell_below": SELL_BELOW[version], "weights": WEIGHTS.get(version),
-            "no_buy": NO_BUY.get(version, frozenset()), "cash_kept": CASH_KEPT.get(version, 0.0)}
+            "no_buy": NO_BUY.get(version, frozenset()), "cash_kept": CASH_KEPT.get(version, 0.0),
+            "max_per_sector": MAX_PER_SECTOR.get(version)}
 
 
 def random_orders(orders: Dict[pd.Timestamp, List[str]], opens: pd.DataFrame, size: int, seed: int) -> Dict[pd.Timestamp, List[str]]:
@@ -170,7 +178,7 @@ def simulate(*args, **kwargs) -> dict:
 def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Timestamp, List[str]], capital: float,
              charges, tax_cfg, plan: Optional[Dict[pd.Timestamp, Tuple[int, int]]] = None, seed: int = 0,
              slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"], weights: Optional[List[float]] = None,
-             no_buy: frozenset = frozenset(), cash_kept: float = 0.0):
+             no_buy: frozenset = frozenset(), cash_kept: float = 0.0, max_per_sector: Optional[int] = None):
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh.
 
     Stops before each refresh: yields the current holdings and is sent the stocks it may not buy (not used with `weights`).
@@ -182,7 +190,7 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     cash, held, trades, closed, curve = capital, {}, [], [], []
     out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
            "too_dear": 0, "cash_short": 0, "held": 0.0, "holdings": {}, "trims": 0, "top_ups": 0, "resize_cost": 0.0,
-           "top_weight": 0.0}
+           "top_weight": 0.0, "sector_skips": 0}
 
     def taxable(lots: List[dict], value: float, fee, day: pd.Timestamp) -> List[Tuple[pd.Timestamp, str, float]]:
         """One gain per purchase. STT is not deductible."""
@@ -294,6 +302,9 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
                         break
                     if s in held or s in taken or not price[s] > 0:
                         continue
+                    if max_per_sector and sum(SECTORS[h] == SECTORS[s] for h in held) >= max_per_sector:
+                        out["sector_skips"] += 1
+                        continue
                     qty = share_count(target, cash - kept, price[s], mult)
                     if not qty:
                         out["cash_short" if share_count(target, target, price[s], mult) else "too_dear"] += 1
@@ -354,6 +365,7 @@ def init(end: str = END, start: str = START) -> List[str]:
     by_months = {months: {day: rank_stocks(closes, day, months) for day in refresh_dates(CLOSES.index)}
                  for months in set(LOOKBACKS.values())}
     ORDERS = {v: by_months[months] for v, months in LOOKBACKS.items()}
+    SECTORS.update(pd.read_csv(CFG.files.universe_csv).set_index("Symbol")["Industry"])
     NO_BUY["F"] = below_average(index_prices()["close"], list(ORDERS["F"]))
     return left_out
 
@@ -391,7 +403,7 @@ def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
             r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, r["plan"], seed, **rules(version))
         m = metrics(r["curve"], capital, r["trades"])
         extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan",
-                                   "too_dear", "cash_short", "held", "trims", "top_ups", "resize_cost", "top_weight")}
+                                   "too_dear", "cash_short", "held", "trims", "top_ups", "resize_cost", "top_weight", "sector_skips")}
     slip_paid = extra.pop("turnover") * SLIPPAGE_PCT / 100 if slippage else 0.0
     extra["charges"] -= slip_paid
     return {"how": how, "capital": capital, "slippage": slippage, "dp": dp, "seed": seed, **m, **extra, "slip_paid": slip_paid}
@@ -476,7 +488,8 @@ def print_results(df: pd.DataFrame, index: dict, version: str, base: str) -> Non
                   f"{m['small_buys']:.0f} under half the target amount, {m['past_top']:.0f} past rank {SLOTS[name[-1]]}. "
                   f"Not bought: {m['too_dear']:.0f} times one share cost more than the amount per stock "
                   f"({m['too_dear'] / (m['buys'] + m['too_dear'] + m['cash_short']):.0%} of tries), "
-                  f"{m['cash_short']:.0f} times cash had run out")
+                  f"{m['cash_short']:.0f} times cash had run out"
+                  + (f", {g['sector_skips'].median():.0f} times the sector was full" if name[-1] in MAX_PER_SECTOR else ""))
     if version != base:
         a, b = groups[base], groups[version]
         print(f"{version} minus {base} (medians): " + ", ".join(
@@ -699,7 +712,7 @@ def main() -> None:
     res = verdict(main_runs, index["end"], version)
     print("\n" + "\n".join(f"{'PASS' if ok else 'FAIL'}: {name}" for name, ok in res.items()))
     print(f"{version.upper()}: {'PASS' if all(res.values()) else 'FAIL'}")
-    if letter in "FG":
+    if letter in "FGH":
         med = main_runs.groupby("how")[["dd", "end"]].median()
         better = med.loc[version, "dd"] - med.loc["Version A", "dd"]
         ok = better >= DD_BETTER and med.loc[version, "end"] > med.loc["Production", "end"]
