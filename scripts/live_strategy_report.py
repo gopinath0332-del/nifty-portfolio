@@ -164,7 +164,8 @@ def main() -> None:
     best = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.head(10).items()]
     worst = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.tail(10)[::-1].items()]
     trades = [[f"<strong>{escape(t['symbol'])}</strong>", f"{t['bought']:%Y-%m-%d}", f"{t['sold']:%Y-%m-%d}", cell(t["buy_price"], rs(t["buy_price"], 2)),
-               cell(t["sell_price"], rs(t["sell_price"], 2)), cell(t["qty"], inr(t["qty"])), cell(t["pnl"], signed(t["pnl"], rs(t["pnl"], sign=True))),
+               cell(t["sell_price"], rs(t["sell_price"], 2)), cell(t["qty"], inr(t["qty"])), cell(t["cost"], rs(t["cost"])),
+               cell(t["pnl"], signed(t["pnl"], rs(t["pnl"], sign=True))),
                cell(t["pnl"] / t["cost"], signed(t["pnl"], pct(t["pnl"] / t["cost"] * 100))), cell(t["days"], str(t["days"]))]
               for t in sorted(run["closed"], key=lambda t: t["bought"])]
     held = [[f"<strong>{escape(h['symbol'])}</strong>", f"{h['bought']:%Y-%m-%d}", cell(h["buy_price"], rs(h["buy_price"], 2)),
@@ -222,9 +223,9 @@ portfolios buy and sell as often as the strategy.</p>{table(["", "Strategy, midd
 <div class="pair"><section><h3>Best 10 stocks</h3><p class="note">After charges and slippage, before tax.</p>{table(["Stock", "Profit", "Share of total"], best)}</section>
 <section><h3>Worst 10 stocks</h3><p class="note">After charges and slippage, before tax.</p>{table(["Stock", "Profit", "Share of total"], worst)}</section></div>
 <section><h3>Holdings on {long_date(mm.END)}</h3>{table(["Stock", "Bought", "Buy price", "Last price", "Value", "Gain", "Weight"], held, "sortable long")}</section>
-<section><h3>All {inr(len(trades))} closed trades</h3><p class="note">Click a heading to sort. Profit is after charges and slippage, before tax.</p>
+<section><h3>All {inr(len(trades))} closed trades</h3><p class="note">Click a heading to sort. Invested is shares × buy price, before charges. Profit is after charges and slippage, before tax.</p>
 <input class="filter" type="search" placeholder="Filter by stock" aria-label="Filter trades by stock">
-{table(["Stock", "Bought", "Sold", "Buy price", "Sell price", "Shares", "Profit", "Return", "Days"], trades, "sortable long trades")}</section>
+{table(["Stock", "Bought", "Sold", "Buy price", "Sell price", "Shares", "Invested", "Profit", "Return", "Days"], trades, "sortable long trades")}</section>
 <section><h3>How the numbers are worked out</h3><ul class="note">
 <li><strong>Annualized return:</strong> the steady yearly growth that gives the same total, over calendar time.</li>
 <li><strong>Sharpe ratio:</strong> return above {RISK_FREE:.1%} a year for each unit of volatility, from daily returns. Higher is better.</li>
