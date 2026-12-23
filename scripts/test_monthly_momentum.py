@@ -223,10 +223,12 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
              charges, tax_cfg, plan: Optional[Dict[pd.Timestamp, Tuple[int, int]]] = None, seed: int = 0,
              slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"], weights: Optional[List[float]] = None,
              no_buy: frozenset = frozenset(), cash_kept: float = 0.0, max_per_sector: Optional[int] = None,
-             far: Optional[Dict[pd.Timestamp, set]] = None):
+             far: Optional[Dict[pd.Timestamp, set]] = None, weak: Optional[pd.DataFrame] = None, weak_daily: bool = False):
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh.
 
     Stops before each refresh: yields the current holdings and is sent the stocks it may not buy (not used with `weights`).
+    weak: True where the previous close was below the stock's average (day x stock). Such stocks are sold and not bought at a
+    refresh, and with `weak_daily` also sold on any other day; that cash waits for the next refresh. Not used with `plan`.
     """
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
@@ -235,7 +237,9 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     cash, held, trades, closed, curve = capital, {}, [], [], []
     out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
            "too_dear": 0, "cash_short": 0, "held": 0.0, "holdings": {}, "trims": 0, "top_ups": 0, "resize_cost": 0.0,
-           "top_weight": 0.0, "sector_skips": 0, "far_skips": 0}
+           "top_weight": 0.0, "sector_skips": 0, "far_skips": 0, "weak_sales": 0}
+    assert weak is None or (plan is None and not weights and weak.index.equals(dates) and weak.columns.equals(closes.columns))
+    is_weak = None if weak is None else weak.to_numpy()
 
     def taxable(lots: List[dict], value: float, fee, day: pd.Timestamp) -> List[Tuple[pd.Timestamp, str, float]]:
         """One gain per purchase. STT is not deductible."""
@@ -332,6 +336,10 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
             else:
                 if plan is None:
                     sells, buys, want = to_sell(can_trade, order, sell_below), order[:sell_below], slots
+                    if weak is not None:
+                        fallen = [s for s in can_trade if is_weak[i, col[s]] and s not in sells]
+                        out["weak_sales"] += len(fallen)
+                        sells, buys = sells + fallen, [s for s in buys if not is_weak[i, col[s]]]
                 else:
                     n_sell, want = plan[day]
                     sells = list(rng.permutation(sorted(can_trade))[:n_sell])
@@ -363,6 +371,11 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
             out["holdings"][day] = set(held)
             out["held"] += len(held) / len(orders)
             out["off_plan"] += plan is not None and out["plan"][day] != plan[day]
+        elif weak_daily:
+            price = {s: op[i, col[s]] for s in held}
+            for s in [s for s in held if is_weak[i, col[s]] and price[s] > 0]:
+                out["weak_sales"] += 1
+                sell(s, held[s]["qty"])
 
         curve.append((cash + sum(p["qty"] * cl[i, col[s]] for s, p in held.items()), cash))
 

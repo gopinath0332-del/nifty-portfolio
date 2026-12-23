@@ -2625,3 +2625,125 @@ Script: `scripts/test_monthly_momentum.py --version M`. The only change from the
 - **The day of the month moves the result a lot by luck:** the 1st to 18th trading days end between ₹23,70,379 (5th) and ₹47,43,291 (17th). The last Monday is one of the lucky ones, so expect less than its ₹43.87 lakh.
 - **One run ended at ₹25,22,688** because of tiny changes in costs: it made 32.6% in 2026 against about 80% in the other six.
 - **Limits:** the sixteenth idea on the same history, and today's stock list flatters both. The first check is 1 February 2020 for M (a special Saturday session) and 27 January for L.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO: ALSO SELL BELOW THE 200-DAY EMA (run 2026-12-23)
+
+Script: `scripts/test_ema_exit.py`. The idea: sell a stock when its rank falls below 50 **or** it closes below its own 200-day EMA. The rank is checked monthly. The EMA was tested in two ways:
+
+- **Daily:** sell at the next open after any close below the EMA. The cash waits for the next monthly check.
+- **Monthly:** look at the EMA only at the monthly check.
+
+A stock below its EMA is not bought either, otherwise it would be bought straight back. The checks were fixed before running; worst fall is not judged. The last two columns add the EMA to the live rule and are information only.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage. Nifty 500: ₹4,89,541, worst fall −38.3%.
+
+| Last Monday, median of 7 runs | A: rank 50 | L: rank 100 (live) | Rank 50 + EMA daily | Rank 50 + EMA monthly | Rank 100 + EMA daily | Rank 100 + EMA monthly |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹23,78,083 | ₹43,86,921 | ₹23,80,210 | ₹24,30,594 | ₹38,61,375 | ₹42,47,950 |
+| CAGR | 43.5% | 57.0% | 43.6% | 44.0% | 54.1% | 56.2% |
+| Max drawdown | −40.6% | −40.0% | −35.8% | −40.6% | −34.6% | −40.0% |
+| Sharpe | 1.24 | 1.57 | 1.27 | 1.25 | 1.58 | 1.55 |
+| t score | 3.26 | 4.14 | 3.36 | 3.29 | 4.16 | 4.10 |
+| Win rate | 46.3% | 49.1% | 45.5% | 46.0% | 46.9% | 50.1% |
+| Trades per year | 96 | 50 | 98 | 97 | 55 | 52 |
+| Average holding (days) | 73 | 137 | 70 | 72 | 122 | 133 |
+| Sales made by the EMA rule | - | - | 55 | 1 | 70 | 10 |
+| 2020 | 39.4% | 68.0% | 42.6% | 37.9% | 60.9% | 57.8% |
+| 2021 | 129.0% | 152.6% | 130.2% | 134.1% | 139.9% | 148.8% |
+| 2022 | 2.2% | 13.2% | 0.9% | 0.7% | 4.3% | 14.0% |
+| 2023 | 93.3% | 87.0% | 94.0% | 96.1% | 88.3% | 87.8% |
+| 2024 | 48.3% | 57.6% | 49.4% | 53.9% | 58.1% | 59.8% |
+| 2025 | −9.5% | −7.4% | −12.2% | −10.8% | −7.9% | −7.8% |
+| 2026 (to 11 Dec) | 39.7% | 72.4% | 40.2% | 39.2% | 72.8% | 72.1% |
+
+| 18 other refresh days, medians | A | L | Rank 50 + EMA daily | Rank 50 + EMA monthly | Rank 100 + EMA daily | Rank 100 + EMA monthly |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹25,19,612 | ₹36,71,525 | ₹24,01,786 | ₹23,69,630 | ₹30,40,826 | ₹33,81,369 |
+| Max drawdown (unluckiest day) | −39.2% (−40.9%) | −39.5% (−41.5%) | −35.9% (−39.9%) | −39.0% (−40.9%) | −38.8% (−43.0%) | −39.4% (−41.5%) |
+| Return 2020-2024 | 816% | 1,028% | 769% | 829% | 879% | 1,011% |
+| Return 2025-2026 | 25.9% | 63.0% | 23.2% | 23.4% | 59.8% | 59.8% |
+| Each run's 5 best stocks never bought | ₹16,11,155 | ₹17,38,047 | ₹13,97,455 | ₹15,29,686 | ₹14,40,298 | ₹16,98,737 |
+| CUPID never bought | ₹19,83,253 | ₹22,56,485 | ₹17,84,148 | ₹19,33,554 | ₹19,05,276 | ₹21,43,888 |
+| Days ahead of L | 3 | - | 2 | 2 | 1 | 6 |
+| Days ahead of A | - | 15 | 4 | 6 | 16 | 15 |
+
+| Check, fixed before running | EMA daily vs L | EMA monthly vs L | EMA daily vs A | EMA monthly vs A |
+| :--- | :--- | :--- | :--- | :--- |
+| Ends higher in 7 of 7 runs on the last Monday | **Fail** (0) | **Fail** (0) | **Fail** (3) | **Fail** (3) |
+| Ends higher on at least 14 of 18 other days | **Fail** (2) | **Fail** (2) | **Fail** (4) | **Fail** (6) |
+| Higher in 2020-2024 and also in 2025-2026 | **Fail** | **Fail** | **Fail** | **Fail** |
+| Higher without the 5 best stocks | **Fail** | **Fail** | **Fail** | **Fail** |
+| Higher in at least 70 of 90 draws with missing stocks | **Fail** (12) | **Fail** (18) | **Fail** (6) | **Fail** (30) |
+
+- **Verdict: rejected.** The rank-50 cutoff causes almost all of the gap to L. The EMA adds nothing to it.
+- **The monthly EMA check hardly ever acts:** one sale in seven years. A stock in the top 50 is almost never below its 200-day EMA.
+- **The daily check sells near the bottom.** Over all 19 refresh days it made 972 mid-month sales (many are the same sale seen on several days). The stocks were on average 21% higher 63 trading days later, 8.7 points more than the Nifty 500, and 21% of them were bought again within three months.
+- **It does soften a crash.** The worst fall is about 5 points smaller on the last Monday because it sold in March 2020. After 2020 it made no difference: −34.6% against −34.7% for A.
+- **Limits:** the seventeenth idea on the same history. Today's stock list leaves out stocks that collapsed and dropped out, which flatters holding on and understates what an exit rule is worth. With prices from 2017, so that the EMA is fully warmed up (one-off check, 472 stocks), the order is the same: L ₹38,37,261, A ₹23,10,462, EMA daily ₹23,26,768, EMA monthly ₹22,88,742.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION L: ALSO SELL BELOW THE SUPERTREND (run 2026-12-23)
+
+Script: `scripts/test_supertrend_exit.py`. The idea: keep the live rule (sell below rank 100) and also sell a stock that closes below its Supertrend. The setting is 10, 3 on daily candles, TradingView's default. Checked in two ways:
+
+- **Daily:** sell at the next open. The cash waits for the next monthly check.
+- **Monthly:** look at the Supertrend only at the monthly check.
+
+A stock in the sell state is not bought either. The settings and checks were fixed before running; worst fall is not judged. The last two columns are information only: the faster 7, 3 setting, and 10, 3 on weekly candles.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage. Nifty 500: ₹4,89,541, worst fall −38.3%.
+
+| Last Monday, median of 7 runs | L (live) | Supertrend daily | Supertrend monthly | Daily, 7, 3 | Weekly candles |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹43,86,921 | ₹18,11,643 | ₹18,43,282 | ₹18,24,462 | ₹35,51,096 |
+| CAGR | 57.0% | 38.0% | 38.3% | 38.1% | 52.2% |
+| Max drawdown | −40.0% | −24.2% | −41.6% | −24.7% | −33.6% |
+| Sharpe | 1.57 | 1.36 | 1.15 | 1.37 | 1.52 |
+| t score | 4.14 | 3.58 | 3.03 | 3.60 | 4.01 |
+| Win rate | 49.1% | 45.7% | 48.0% | 45.8% | 48.8% |
+| Trades per year | 50 | 101 | 92 | 99 | 54 |
+| Average holding (days) | 137 | 56 | 77 | 58 | 125 |
+| Sales made by the Supertrend rule | - | 628 | 334 | 611 | 67 |
+| Average cash | 1.4% | 18.8% | 2.1% | 18.3% | 2.9% |
+| 2020 | 68.0% | 45.9% | 21.2% | 39.6% | 36.2% |
+| 2021 | 152.6% | 104.3% | 125.4% | 107.9% | 155.8% |
+| 2022 | 13.2% | 15.6% | 15.1% | 19.0% | 6.7% |
+| 2023 | 87.0% | 85.5% | 92.5% | 85.1% | 91.2% |
+| 2024 | 57.6% | 32.1% | 53.0% | 35.6% | 52.0% |
+| 2025 | −7.4% | −0.3% | −12.1% | −0.8% | −3.0% |
+| 2026 (to 11 Dec) | 72.4% | 7.7% | 12.7% | 7.6% | 72.6% |
+
+| 18 other refresh days, medians | L (live) | Supertrend daily | Supertrend monthly | Daily, 7, 3 | Weekly candles |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹36,71,525 | ₹14,06,342 | ₹22,11,816 | ₹13,02,394 | ₹31,06,849 |
+| Max drawdown (unluckiest day) | −39.5% (−41.5%) | −27.9% (−33.5%) | −36.6% (−43.7%) | −28.0% (−30.6%) | −35.1% (−38.5%) |
+| Return 2020-2024 | 1,028% | 552% | 869% | 497% | 856% |
+| Return 2025-2026 | 63.0% | 7.0% | 17.6% | 9.1% | 61.8% |
+| Each run's 5 best stocks never bought | ₹17,38,047 | ₹11,05,025 | ₹15,97,326 | ₹9,95,547 | ₹14,29,380 |
+| CUPID never bought | ₹22,56,485 | ₹12,52,106 | ₹18,49,603 | ₹11,58,024 | ₹17,71,903 |
+| Days ahead of L | - | 0 | 0 | 0 | 1 |
+
+| Check, fixed before running | Daily vs L | Monthly vs L |
+| :--- | :--- | :--- |
+| Ends higher in 7 of 7 runs on the last Monday | **Fail** (0) | **Fail** (0) |
+| Ends higher on at least 14 of 18 other days | **Fail** (0) | **Fail** (0) |
+| Higher in 2020-2024 and also in 2025-2026 | **Fail** | **Fail** |
+| Higher without the 5 best stocks | **Fail** | **Fail** |
+| Higher in at least 70 of 90 draws with missing stocks | **Fail** (0) | **Fail** (5) |
+
+- **Verdict: rejected.** It more than halves the ending value, and trades about twice as often.
+- **It sells stocks that then rise.** Mid-month sales by the daily check were followed by an average rise of 10.8% over the next 63 trading days, 7.0 points more than the Nifty 500 (all 19 refresh days, many sales repeated between days). Normal pullbacks of strong stocks are enough to set it off.
+- **The smaller worst fall is real, but holding cash does the same.** One-off check, version L with a fixed part never invested:
+
+| 18 other refresh days, medians | Ending value | Max drawdown | Sharpe |
+| :--- | :--- | :--- | :--- |
+| Supertrend daily | ₹14,06,342 | −27.9% | 1.16 |
+| L with 25% in cash | ₹18,91,237 | −30.6% | 1.41 |
+| L with 35% in cash | ₹14,22,578 | −27.0% | 1.37 |
+
+- **On the last Monday alone** the Supertrend did better than cash: ₹18,11,643 with −24.2%, against ₹16,64,289 with −26.1% for 35% in cash.
+- **Weekly candles** do the least damage, but still lose to L on 17 of 18 days.
+- **Limits:** the eighteenth idea on the same history. Today's stock list leaves out stocks that collapsed and dropped out, which understates what an exit rule is worth.

@@ -7,7 +7,9 @@ import pandas as pd
 import pytest
 
 from scripts import monthly_momentum_html as report
+from scripts import test_ema_exit as ema_exit
 from scripts import test_monthly_momentum as mm
+from scripts import test_supertrend_exit as supertrend_exit
 from src.config import ChargesConfig, TaxConfig
 
 NO_CHARGES = ChargesConfig(enabled=False)
@@ -389,3 +391,53 @@ def test_stocks_taken_by_the_other_pot_are_replaced_by_the_next_rank():
     with pytest.raises(StopIteration) as done:
         steps.send({"S02", "S05"})
     assert done.value.value["holdings"][px.index[0]] == {s for s in names[:22] if s not in ("S02", "S05")}
+
+
+def weak_days(px, **days):
+    """Frame of `weak` flags: weak_days(px, S01=[1]) marks S01 on the second day."""
+    weak = pd.DataFrame(False, index=px.index, columns=px.columns)
+    for s, at in days.items():
+        weak.iloc[at, weak.columns.get_loc(s)] = True
+    return weak
+
+
+def test_below_ema_uses_the_previous_close_and_needs_enough_closes():
+    days = pd.bdate_range("2024-01-01", periods=6)
+    close = [10.0, 10, 10, 5, 50, 50]
+    dfs = {"X": pd.DataFrame({"dt": days, "close": close}), "NEW": pd.DataFrame({"dt": days[3:], "close": [9.0, 8, 7]})}
+    weak = ema_exit.below_ema(dfs, days, span=3)
+    assert list(weak["X"]) == [False, False, False, False, True, False]  # the drop on day 4 is seen on day 5
+    assert not weak["NEW"].any()  # its third close comes on the last day
+
+
+def test_weak_stock_is_sold_at_the_refresh_and_not_bought_back():
+    names, px = flat()
+    first, second = px.index[0], px.index[1]
+    r = mm.simulate(px, px, {first: names, second: names}, 100_000.0, NO_CHARGES, TaxConfig(), weak=weak_days(px, S01=[1]))
+    assert r["holdings"][second] == set(names[1:21]) and r["weak_sales"] == 1
+    # between refreshes only the daily rule sells
+    r = mm.simulate(px, px, {first: names}, 100_000.0, NO_CHARGES, TaxConfig(), weak=weak_days(px, S01=[1]))
+    assert not r["trades"]
+
+
+def test_daily_rule_sells_at_the_open_and_the_cash_waits_for_the_refresh():
+    names, px = flat(days=("2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"))
+    opens = px.copy()
+    opens.iloc[1, 0] = np.nan  # not traded, so it is sold a day later
+    opens.iloc[2, 0] = 90.0
+    r = mm.simulate(opens, px, {px.index[0]: names, px.index[3]: names}, 100_000.0, NO_CHARGES, TaxConfig(),
+                    weak=weak_days(px, S01=[1, 2]), weak_daily=True)
+    assert [(t["symbol"], t["sold"], t["sell_price"]) for t in r["closed"]] == [("S01", px.index[2], 90.0)]
+    assert list(r["curve"]["cash"].iloc[:3]) == pytest.approx([0, 0, 4_500])
+    assert "S01" in r["holdings"][px.index[3]] and r["weak_sales"] == 1
+
+
+def test_supertrend_sell_state_is_known_the_next_day_or_after_the_week():
+    days = pd.bdate_range("2024-01-01", periods=60)  # starts on a Monday
+    close = np.r_[np.arange(100.0, 152), np.full(8, 60.0)]  # crashes on day 52, a Wednesday
+    dfs = {"X": pd.DataFrame({"dt": days, "high": close + 1, "low": close - 1, "close": close})}
+    daily = supertrend_exit.in_sell_state(dfs, days, 5, 3.0, False)["X"]
+    weekly = supertrend_exit.in_sell_state(dfs, days, 5, 2.0, True)["X"]
+    assert days[52].day_name() == "Wednesday"
+    assert daily.idxmax() == days[53] and daily.iloc[53:].all()
+    assert weekly.idxmax() == days[55] and weekly.iloc[55:].all()  # the Monday after
