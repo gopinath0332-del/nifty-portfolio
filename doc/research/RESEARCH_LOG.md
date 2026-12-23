@@ -2810,3 +2810,59 @@ The settings and checks were fixed before running; worst fall is not judged.
 - **"Returns only" is not a replacement either:** ahead of L on 8 of 18 days and in 57 of 90 draws, below the bars used here. It was run for information, not as a candidate.
 - **A quirk of the formula:** when the summed return is negative, dividing by a larger volatility gives a better score. Negative scores never reached the top 20, and reached the top 100 at 3 of 83 refreshes (March to May 2020), so they affected only which holdings were kept.
 - **Limits:** the nineteenth idea on the same history, and today's stock list flatters every version.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION X: ADD THE 12-MONTH RETURN, 4-MONTH VOLATILITY (run 2026-12-23)
+
+Scripts: `scripts/test_volatility_rank.py` and `scripts/test_monthly_momentum.py --version X`. A follow-up to version R, chosen by the user after seeing its result. The only change from the live version L is the ranking:
+
+**score = (3-month + 6-month + 9-month + 12-month return) / 4-month volatility**
+
+Same definitions, costs and five checks as version R above. "Returns only" is this sum without the division, for information.
+
+| Last Monday, median of 7 runs | L (live) | R | X | X, returns only |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹43,86,921 | ₹32,75,798 | ₹41,53,408 | ₹41,09,531 |
+| Range | ₹43,54,201 to ₹46,90,426 | ₹28,63,136 to ₹36,37,843 | ₹41,06,765 to ₹41,86,754 | ₹31,17,476 to ₹42,54,795 |
+| CAGR | 57.0% | 50.4% | 55.7% | 55.5% |
+| Max drawdown | −40.0% | −36.4% | −36.3% | −37.8% |
+| Sharpe | 1.57 | 1.56 | 1.68 | 1.58 |
+| t score | 4.14 | 4.12 | 4.44 | 4.16 |
+| Win rate | 49.1% | 54.4% | 55.4% | 54.3% |
+| Trades per year | 50 | 31 | 24 | 20 |
+| Average holding (days) | 137 | 216 | 276 | 324 |
+| 2020 | 68.0% | 69.3% | 68.1% | 69.0% |
+| 2021 | 152.6% | 116.1% | 140.2% | 120.8% |
+| 2022 | 13.2% | 7.8% | −0.9% | 23.6% |
+| 2023 | 87.0% | 88.6% | 96.8% | 87.7% |
+| 2024 | 57.6% | 50.2% | 67.0% | 46.9% |
+| 2025 | −7.4% | −7.1% | −4.8% | −10.9% |
+| 2026 (to 11 Dec) | 72.4% | 57.8% | 65.8% | 78.5% |
+
+| 18 other refresh days, medians | L (live) | R | X | X, returns only |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹36,71,525 | ₹33,48,301 | ₹38,54,567 | ₹45,09,032 |
+| Max drawdown (unluckiest day) | −39.5% (−41.5%) | −37.2% (−42.8%) | −36.7% (−40.2%) | −38.8% (−42.7%) |
+| Sharpe | 1.51 | 1.55 | 1.62 | 1.60 |
+| Return 2020-2024 | 1,028% | 943% | 1,095% | 1,228% |
+| Return 2025-2026 | 63.0% | 58.2% | 60.9% | 64.6% |
+| Each run's 5 best stocks never bought | ₹17,38,047 | ₹15,85,938 | ₹20,21,989 | ₹24,52,752 |
+| CUPID never bought | ₹22,56,485 | ₹22,38,172 | ₹26,64,695 | ₹30,07,139 |
+| Days ahead of L | - | 6 | 9 | 11 |
+
+| Check, fixed before running | X vs L | X, returns only (not judged) |
+| :--- | :--- | :--- |
+| Ends higher in 7 of 7 runs on the last Monday | **Fail** (0) | 0 |
+| Ends higher on at least 14 of 18 other days | **Fail** (9) | 11 |
+| Higher in 2020-2024 and also in 2025-2026 | **Fail** (not in 2025-2026) | Yes |
+| Higher without the 5 best stocks | Pass | Yes |
+| Higher in at least 70 of 90 draws with missing stocks | **Fail** (55) | 73 |
+
+- **Verdict: no clear winner, so version L stays.** Profit is about level: slightly less on the live day, slightly more on a typical other day, ahead on half of them.
+- **It is better than R:** ahead of it on 13 of 18 other days and in 67 of 90 draws.
+- **It takes less risk for that profit:** higher Sharpe than L on 13 of 18 other days and in 73 of 90 draws, and a smaller worst fall on 17 of 18 days and in 77 of 90 draws. Half the trades. The checks judge profit only, so this did not count.
+- **It depends less on single winners.** Without CUPID it is ahead of L on 17 of 18 days.
+- **The division again lowers profit on most other days, and risk.** On the last Monday it made no real difference. "Returns only" ended above X on 12 of 18 days and in 69 of 90 draws, with a deeper worst fall. It does not pass all five checks either.
+- **It beat 100 of 100 random runs** and fails the original pass mark only on the worst fall. Negative scores: never in the top 20, in the top 100 at 3 of 83 refreshes.
+- **Limits:** the twentieth idea on the same history, adjusted after seeing the first formula's result, so any lead deserves extra doubt. Today's stock list flatters every version, most of all those that hold longest.

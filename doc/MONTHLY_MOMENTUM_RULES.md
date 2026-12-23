@@ -81,6 +81,7 @@ Unless noted, these tests were run on version A (sell below rank 50), not repeat
 - Not on the first trading day of the month. Tested on version L itself: ₹37,61,908 against ₹43,86,921, and about a coin toss when some stocks are left out
 - No ranking on the 6-month return alone. Tested on version L itself: less profit on the last Monday, more on 13 of 18 other days, so no clear winner
 - No dividing by volatility. Ranking on (3 + 6 + 9-month return) / 3-month volatility was tested on version L itself: ₹32,75,798 against ₹43,86,921, and ahead on only 6 of 18 other days. The median worst fall was 2 to 4 points smaller, but on the unluckiest day it was deeper (−42.8% against −41.5%)
+- No (3 + 6 + 9 + 12-month return) / 4-month volatility either. Tested on version L itself: ₹41,53,408 against ₹43,86,921, and ahead on 9 of 18 other days, so no clear winner. It did have a smaller worst fall (−36.3% against −40.0%) and half the trades
 
 ### Option: keep 25% in cash (version G, tested with version A)
 
@@ -135,6 +136,6 @@ The last Monday is a lucky day for version L. Over 18 other days of the month th
 - **One stock can grow very large,** because winners are never trimmed.
 - **Expect falls deeper than 40%.** With sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.
 - **It fell too far for the original pass mark** (at most 5 points worse than the breakout strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Nineteen ideas were tried in all.
+- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Twenty ideas were tried in all.
 - **The breakout strategy did better in 2025.**
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.
