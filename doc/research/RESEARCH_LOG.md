@@ -2965,3 +2965,69 @@ The user chose version X, checked on the 21st, over version L on the last Monday
 - **From January 2019** (`scripts/live_strategy_report.py`, middle of 7 runs): ₹48,99,101, 49.6% a year, worst fall −38.4%, Sharpe 1.58, beta 0.87. Version L on the last Monday: ₹47,80,720, 49.1%, −39.5%, 1.46, 0.87. It beat 100 of 100 random runs.
 - **`momentum.start_date` is 2026-12-24.** Breakout holdings carry 2026-12-22, the day the Zerodha sync imported them, so the first list still clears them.
 - **Known gap:** if both weekdays before the 21st are market holidays, no list is sent. Use `--rebalance`. It did not happen from 2020 to 2026.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION X: SELL BELOW RANK 50, 75 OR 100 (run 2026-12-23)
+
+Script: `scripts/test_exit_rank.py`. The user asked for this comparison. The live strategy (version X, 20 stocks, checked on the 21st) sells below rank 100. Only that cutoff changes; buying also stops at it. The earlier cutoff tests used version L's ranking. The checks were fixed before running. The rank-100 runs equal the X runs of the 21st entry above, all 138 of them.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage:
+
+| Medians | 50, 21st (7 runs) | 75, 21st (7 runs) | 100, 21st (7 runs) | 50, dates 1-28 | 75, dates 1-28 | 100, dates 1-28 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹47,04,556 | ₹40,18,892 | ₹43,60,646 | ₹38,14,496 | ₹35,63,005 | ₹37,61,915 |
+| Lowest | ₹42,00,148 | ₹39,24,201 | ₹34,86,096 | ₹25,72,936 | ₹21,49,666 | ₹22,32,278 |
+| Highest | ₹48,20,478 | ₹41,92,530 | ₹44,62,001 | ₹51,22,280 | ₹41,46,213 | ₹49,54,632 |
+| CAGR | 58.6% | 55.0% | 56.8% | 53.8% | 52.3% | 53.5% |
+| Max drawdown (deepest) | −37.0% (−37.2%) | −36.8% (−36.8%) | −35.5% (−35.5%) | −38.3% (−41.2%) | −37.4% (−39.8%) | −36.4% (−40.7%) |
+| Sharpe | 1.73 | 1.65 | 1.70 | 1.63 | 1.58 | 1.61 |
+| t score | 4.55 | 4.35 | 4.48 | 4.29 | 4.16 | 4.25 |
+| Win rate | 51.6% | 52.9% | 54.9% | 49.9% | 51.0% | 54.6% |
+| Trades per year | 36 | 28 | 23 | 37 | 29 | 24 |
+| Average holding (days) | 186 | 240 | 283 | 181 | 228 | 278 |
+| Charges | ₹72,795 | ₹45,221 | ₹44,700 | ₹64,842 | ₹49,168 | ₹42,358 |
+| Tax | ₹2,32,204 | ₹1,40,832 | ₹1,62,670 | ₹1,80,314 | ₹1,36,798 | ₹1,44,285 |
+| 2020 | 76.9% | 70.8% | 73.9% | 65.6% | 67.4% | 68.1% |
+| 2021 | 204.5% | 121.2% | 145.6% | 175.3% | 162.6% | 159.7% |
+| 2022 | −7.5% | 6.9% | 3.6% | −6.0% | −2.0% | 0.2% |
+| 2023 | 100.6% | 68.3% | 80.4% | 92.4% | 74.6% | 71.7% |
+| 2024 | 34.0% | 64.3% | 66.8% | 45.9% | 51.8% | 62.7% |
+| 2025 | −3.5% | −0.7% | −7.8% | −8.8% | −8.5% | −5.7% |
+| 2026 (to 11 Dec) | 81.3% | 81.9% | 70.5% | 78.4% | 74.2% | 73.5% |
+| Return 2020-2024 | 1,229% | 1,024% | 1,231% | 1,105% | 1,030% | 1,109% |
+| Return 2025-2026 | 75.1% | 80.5% | 62.0% | 63.2% | 60.8% | 63.8% |
+
+| Other tests on the 21st, medians | 50 | 75 | 100 |
+| :--- | :--- | :--- | :--- |
+| Each run's 5 best stocks never bought | ₹22,42,060 | ₹19,30,510 | ₹20,78,018 |
+| CUPID never bought | ₹30,42,218 | ₹27,88,350 | ₹29,35,275 |
+| A random 20% of the stocks missing, 90 draws | ₹36,22,955 | ₹38,15,445 | ₹37,40,665 |
+
+| Check, fixed before running | 50 vs 100 | 75 vs 100 |
+| :--- | :--- | :--- |
+| Ends higher in 7 of 7 runs on the 21st | **Fail** (6) | **Fail** (2) |
+| Higher in 2020-2024 and also in 2025-2026 | **Fail** (level in 2020-2024) | **Fail** (lower in 2020-2024) |
+| Higher without the 5 best stocks | Pass | **Fail** |
+| Higher in at least 70 of 90 draws with missing stocks | **Fail** (37) | **Fail** (39) |
+| Higher on at least 22 of the 28 dates | **Fail** (16) | **Fail** (12) |
+
+- **Verdict: no clear winner; nothing changes.** Rank 50 ends higher on the 21st itself, but over other dates and with missing stocks the three are about level.
+- **Rank 100 trades least:** about a third fewer sales than rank 50 and lower charges. Its worst fall is about 2 points smaller than rank 50's, on 22 of 28 dates.
+- **The cutoff matters much less with X's ranking than with L's,** where rank 100 clearly beat 50. The runs do not show why.
+- **Tax on unsold gains does not change this (one-off check).** If everything were sold at the end, the medians over the 28 dates would be ₹35,35,543 (50), ₹33,00,585 (75) and ₹34,88,895 (100), with 50 ahead of 100 on 15 dates and 75 on 12.
+- **Limits:** the same history again, so this is not new evidence. The 28 dates overlap heavily. Today's stock list flatters longer holding, so rank 100 most. No random portfolios were run.
+
+**Follow-up: dates 15 to 25, and rank 50 on the 22nd.** The user asked which date from the 15th to the 25th and which cutoff work best. One run per date, medians over the 11 dates: rank 50 ₹41,52,034, rank 75 ₹38,64,354, rank 100 ₹37,83,719. Rank 50 beat rank 100 on 8 of the 11. The highest of the 33 combinations was the 22nd with rank 50 (₹51,22,280), and its neighbours were good too. It was picked after seeing the results, so it was then tested with missing stocks (`scripts/test_exit_rank.py --missing 22`): 90 draws, the same random 20% of the stocks missing from every version. Pass mark, fixed before running: higher in at least 70 of 90.
+
+| Medians of 90 draws | 22nd, 50 | 22nd, 75 | 22nd, 100 | 21st, 50 | 21st, 75 | 21st, 100 (live) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹39,37,999 | ₹32,70,285 | ₹34,81,916 | ₹36,87,761 | ₹35,96,799 | ₹37,03,256 |
+| One draw in ten ends below | ₹25,28,866 | ₹23,19,667 | ₹23,44,671 | ₹24,44,241 | ₹24,54,008 | ₹25,29,670 |
+| Max drawdown | −37.6% | −36.2% | −36.4% | −38.0% | −36.2% | −36.5% |
+| Sharpe | 1.63 | 1.53 | 1.57 | 1.59 | 1.58 | 1.61 |
+| Trades per year | 34 | 26 | 22 | 34 | 26 | 21 |
+| Draws in which 50 on the 22nd ends higher | - | 65 | **64, fail** | 58 | 55 | **48, fail** |
+
+- **Verdict: not confirmed; the 21st with rank 100 stays.** Against the live rule it is about a coin toss, and the middle draw ends only 1% higher.
+- **Most of the ₹7 lakh lead on the full stock list was luck** of which stocks each version held.

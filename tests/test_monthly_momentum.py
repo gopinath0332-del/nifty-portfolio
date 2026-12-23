@@ -8,9 +8,11 @@ import pytest
 
 from scripts import monthly_momentum_html as report
 from scripts import test_ema_exit as ema_exit
+from scripts import test_exit_rank as exit_rank
 from scripts import test_monthly_momentum as mm
 from scripts import test_supertrend_exit as supertrend_exit
 from scripts import test_volatility_rank as volatility_rank
+from src import momentum
 from src.config import ChargesConfig, TaxConfig
 
 NO_CHARGES = ChargesConfig(enabled=False)
@@ -41,6 +43,17 @@ def closes(n=30, end="2024-03-29", seed=1):
     days = pd.bdate_range("2022-06-01", end)
     steps = np.random.default_rng(seed).normal(0, 0.02, (len(days), n))
     return pd.DataFrame(100 * np.exp(steps.cumsum(axis=0)), index=days, columns=[f"S{i:02d}" for i in range(n)])
+
+
+def test_exit_rank_versions_all_use_the_live_ranking(monkeypatch):
+    monkeypatch.setattr(ema_exit, "RULES", {})
+    monkeypatch.setattr(ema_exit, "RANK", {})
+    exit_rank.set_rules()
+    assert ema_exit.RULES == {"50": (50, None), "75": (75, None), "100": (100, None)}
+    c, day = closes(), pd.Timestamp("2024-01-29")
+    live = momentum.rank_per_volatility(c, day)
+    assert live != mm.rank_stocks(c, day)
+    assert all(ema_exit.RANK[name](c, day) == live for name in exit_rank.NAMES)
 
 
 def test_ranking_ignores_refresh_day_and_later_prices():

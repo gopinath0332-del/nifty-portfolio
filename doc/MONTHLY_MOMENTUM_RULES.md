@@ -142,7 +142,8 @@ From January 2019: ₹48,99,101, 49.6% a year, worst fall −38.4% (`scripts/liv
 - **One stock can grow very large,** because winners are never trimmed.
 - **Expect falls of 35% to 40% or more.** From January 2024 version X fell further than version L (−35.1% against −31.6% on the 21st). For version L, with sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.
 - **It fell too far for the original pass mark** (at most 5 points worse than the breakout strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Twenty ideas were tried in all. The ranking and the 21st were chosen the same way.
+- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. More than twenty ideas were tried in all. The ranking and the 21st were chosen the same way.
+- **With version X, cutoffs between 50 and 100 end about level,** though single dates differ a lot. Selling below rank 50, 75 or 100 ended at ₹38,14,496, ₹35,63,005 and ₹37,61,915 (median over the dates 1 to 28). Neither 50 nor 75 passed the checks against 100, which also trades least (`scripts/test_exit_rank.py`).
 - **Switching from L to X gained no profit in the test.** On most dates X trades half as often, but its smaller worst fall did not hold from 2024 on.
 - **The breakout strategy did better in 2025.**
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.
