@@ -2579,3 +2579,49 @@ Script: `scripts/test_monthly_momentum.py --version S`. The only change from the
 - **They are similar portfolios:** 12 of 20 stocks are shared after an average refresh.
 - **S trades about a quarter less,** and it does better without CUPID.
 - **Limits:** this is the fifteenth idea on the same history, and today's stock list flatters both. It also beat 100 of 100 random runs, and fails the original pass mark only on the worst fall.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION M: FIRST TRADING DAY OF THE MONTH (run 2026-12-23)
+
+Script: `scripts/test_monthly_momentum.py --version M`. The only change from the live version L: the monthly check is on the first trading day of the month instead of the last Monday. Winners are still left to grow; holdings are not made equal again. The checks were fixed before running; worst fall is not judged.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage:
+
+| Median of 7 runs | Version L (last Monday, live) | Version M (first trading day) | Nifty 500 |
+| :--- | :--- | :--- | :--- |
+| Ending value (range) | ₹43,86,921 (₹43,54,201 to ₹46,90,426) | ₹37,61,908 (₹25,22,688 to ₹45,32,044) | ₹4,89,541 |
+| CAGR | 57.0% | 53.5% | 14.0% |
+| Max drawdown | −40.0% | −38.2% | −38.3% |
+| Sharpe | 1.57 | 1.50 | 0.48 |
+| t score | 4.14 | 3.96 | 1.26 |
+| Win rate | 49.1% | 46.8% | - |
+| Trades per year | 50 | 50 | - |
+| Average holding (days) | 137 | 137 | - |
+| 2020 | 68.0% | 73.0% | 16.4% |
+| 2021 | 152.6% | 114.8% | 30.2% |
+| 2022 | 13.2% | 0.1% | 3.0% |
+| 2023 | 87.0% | 109.0% | 25.8% |
+| 2024 | 57.6% | 41.8% | 15.2% |
+| 2025 | −7.4% | −5.0% | 6.7% |
+| 2026 (to 11 Dec) | 72.4% | 80.5% | 1.5% |
+
+| Middle run (DP ₹15.375) | Version L | Version M |
+| :--- | :--- | :--- |
+| Ending value | ₹43,54,201 | ₹37,76,445 |
+| CUPID never bought | ₹26,87,638 | ₹24,88,842 |
+| Its own 5 best stocks never bought | ₹21,78,386 | ₹16,90,210 |
+| Median of 90 draws with a random 20% of the stocks missing | ₹33,33,578 | ₹34,86,842 |
+
+| Check, fixed before running | Result |
+| :--- | :--- |
+| Ends higher in 7 of 7 runs | **Fail** (1 of 7) |
+| Higher return in 2020-2024 and also in 2025-2026 | **Fail** (1,009% against 1,290%; 71% against 59%) |
+| Ends higher without the 5 best stocks | **Fail** |
+| Ends higher in at least 70 of 90 draws with missing stocks | **Fail** (48) |
+| The 2nd and 3rd trading days also end above L | **Fail** (₹32,24,710 and ₹35,66,604) |
+
+- **Verdict: not better, so the last Monday stays.** The 48 of 90 draws are close to a coin toss: the day itself hardly matters.
+- **The day of the month moves the result a lot by luck:** the 1st to 18th trading days end between ₹23,70,379 (5th) and ₹47,43,291 (17th). The last Monday is one of the lucky ones, so expect less than its ₹43.87 lakh.
+- **One run ended at ₹25,22,688** because of tiny changes in costs: it made 32.6% in 2026 against about 80% in the other six.
+- **Limits:** the sixteenth idea on the same history, and today's stock list flatters both. The first check is 1 February 2020 for M (a special Saturday session) and 27 January for L.
