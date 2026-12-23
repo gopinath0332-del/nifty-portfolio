@@ -96,6 +96,12 @@ def test_build_skips_price_jumps_and_uses_older_prices_when_the_day_before_is_a_
     assert [t.symbol for t in plan.buys] == names(21)[1:] and not plan.start_over
 
 
+def test_late_list_is_for_the_next_session():
+    data, day = candles(last="2027-01-22")  # a Friday, after the 21st
+    assert build(data, day, today=date(2027, 1, 22)).trade_date == "2027-01-25"  # market closed: Monday
+    assert build(data, day, today=date(2027, 1, 25)).trade_date == "2027-01-25"  # before Monday's close
+
+
 def test_build_names_the_stocks_it_skips():
     data, day = candles()
     for s in ("S02", "S25"):  # S25 ranks below the last purchase, so it was never tried

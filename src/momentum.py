@@ -206,8 +206,10 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     last_bought = max((rank[s] for s in buys), default=0)
     trades = lambda d: [RebalanceTrade(s, q, prices[s], rank.get(s)) for s, q in d.items()]
     planned = rebalance_date(today, m.rebalance_day)
+    # Today's finished candle means the market has closed, so a late list is for the next weekday.
+    soonest = (pd.Timestamp(today) + pd.offsets.BDay()).date() if price_date.date() == today else today
     return Rebalance(
-        trade_date=(planned if planned > today else today).isoformat(),
+        trade_date=max(planned, soonest).isoformat(),
         price_date=str(price_date.date()),
         ranked=len(order),
         sells=trades(sells),
