@@ -77,7 +77,7 @@ def row(kind: str, day: int, name: str, r: dict, dp: float = DP, draw: int = -1)
     m = mm.metrics(r["curve"], mm.CFG.capital.total_capital, r["trades"])
     return {"kind": kind, "day": day, "name": name, "dp": dp, "draw": draw, **m,
             **{k: r[k] for k in ("weak_sales", "held", "charges", "tax")},
-            **{p: (np.prod([1 + m[str(y)] / 100 for y in years]) - 1) * 100 for p, years in PERIODS.items()}}
+            **{p: (np.prod([1 + m[str(y)] / 100 for y in years if str(y) in m]) - 1) * 100 for p, years in PERIODS.items()}}
 
 
 def job(day: int) -> List[dict]:

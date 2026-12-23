@@ -2913,6 +2913,44 @@ Script: `scripts/test_volatility_rank.py --date 21`. The user asked for this to 
 - **Verdict: X is not confirmed as more profitable.** It is clearly ahead on the 21st, but over all dates it is a coin toss.
 - **The 21st is a good date for X and a below-average one for L.** X is also ahead on the 20th and 22nd, and behind on the 19th and from the 23rd to the 27th.
 - **X on the 21st equals L on the last Monday:** ₹43,60,646 against ₹43,86,921.
-- **The lower risk is confirmed.** X had a smaller worst fall on 26 of 28 dates and a higher Sharpe on 21. On the 21st its Sharpe was higher in 90 of 90 draws.
+- **Lower risk over the whole period** (not from 2024 on, see the next entry). X had a smaller worst fall on 26 of 28 dates and a higher Sharpe on 21. On the 21st its Sharpe was higher in 90 of 90 draws.
 - **X depends on the date as much as L:** one run per date ends between ₹22,32,278 and ₹49,54,632.
 - **Limits:** the same history again, so this is not new evidence from unseen data. The 28 dates overlap heavily and are not 28 separate tests. Today's stock list flatters X more, because it holds longer.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSIONS L AND X FROM JANUARY 2024 (run 2026-12-23)
+
+Scripts: `scripts/test_volatility_rank.py --date 0 --start 2024-01-01` (last Monday) and `--date 21 --start 2024-01-01`; production and random portfolios from `scripts/test_monthly_momentum.py --version X --start 2024-01-01`. Both versions start fresh with ₹2,00,000 on 2024-01-01 and run to 2026-12-11. Rankings use earlier prices. Same costs and the same five checks as the previous entry.
+
+| Medians | L, last Monday | X, last Monday | L, 21st | X, 21st | L, dates 1-28 | X, dates 1-28 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹5,19,793 | ₹4,77,457 | ₹4,57,960 | ₹5,56,878 | ₹4,64,403 | ₹5,55,192 |
+| CAGR | 38.9% | 34.9% | 33.0% | 42.3% | 33.7% | 42.1% |
+| Max drawdown | −30.3% | −33.8% | −31.6% | −35.1% | −31.4% | −34.4% |
+| Sharpe | 1.10 | 1.09 | 0.93 | 1.26 | 0.97 | 1.27 |
+| t score | 1.89 | 1.87 | 1.60 | 2.17 | 1.66 | 2.18 |
+| Win rate | 41.5% | 39.1% | 41.1% | 43.0% | 40.7% | 47.7% |
+| Trades per year | 55 | 30 | 59 | 27 | 58 | 27 |
+| 2024 | 52.3% | 49.2% | 45.7% | 50.2% | 45.3% | 57.5% |
+| 2025 | −2.8% | −0.7% | −6.7% | 0.9% | −7.1% | −0.5% |
+| 2026 (to 11 Dec) | 75.5% | 61.2% | 68.5% | 83.7% | 72.4% | 76.0% |
+| 5 best stocks never bought | ₹2,60,511 | ₹2,63,429 | ₹2,43,086 | ₹2,90,176 | - | - |
+| CUPID never bought | ₹3,13,414 | ₹3,57,735 | ₹2,88,705 | ₹3,75,061 | - | - |
+
+Over dates 1 to 28 the ending values range from ₹2,92,160 to ₹5,68,719 for L and from ₹4,36,927 to ₹6,21,409 for X. Same period: breakout strategy ₹4,27,962 with a worst fall of −13.5% and Sharpe 1.06; Nifty 500 ₹2,49,098, −18.8%.
+
+| Check, fixed before running | X vs L, last Monday | X vs L, 21st |
+| :--- | :--- | :--- |
+| Ends higher in 7 of 7 runs | **Fail** (0) | Pass (7) |
+| Higher in 2024 and also in 2025-2026 | **Fail** (neither) | Pass |
+| Higher without the 5 best stocks | Pass | Pass |
+| Higher in at least 70 of 90 draws with missing stocks | **Fail** (69) | Pass (89) |
+| Higher on at least 22 of the 28 dates | Pass (26) | Pass (26) |
+
+- **Verdict: X did better in this period on most dates, but not on the live one.** The last Monday is a good date for L and a poor one for X.
+- **From 2020 X was ahead on only 13 of 28 dates,** so its lead comes from the recent years; L did better in 2023.
+- **X fell further this time.** Its worst fall was deeper on 26 of 28 dates, always in the early-2025 fall. Within single years of the run from 2020 (one-off check) it fell less in 2020, 2021, 2022 and 2024 and more in 2025. So a smaller worst fall is not dependable.
+- **Tax explains little:** if everything were sold at the end, X would still lead on 25 of 28 dates.
+- **The breakout strategy fell far less** than both in this period, with about the same Sharpe as the last-Monday runs.
+- **Limits:** under three years, no t score near 3.29. This is part of the same history that both rules were chosen on, not new evidence. The 28 dates overlap heavily.
