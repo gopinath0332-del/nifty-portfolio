@@ -8,8 +8,8 @@ Workflow:
   1. Loads configuration (.env and settings.yaml).
   2. Resolves Kite Connect credentials (via KITE_ENV_PATH if provided).
   3. Loads Nifty 500 universe and maps instrument tokens.
-  4. momentum.enabled = true (live): builds the monthly sell/buy list on the Thursday and Friday before the
-     last Monday of the month, and nothing on other days. See src/momentum.py.
+  4. momentum.enabled = true (live): builds the monthly sell/buy list on the two weekdays before
+     momentum.rebalance_day (the 21st), and nothing on other days. See src/momentum.py.
      momentum.enabled = false: Donchian breakout scan, exits on active positions, Top N by Breakout% * RVOL.
   5. Dispatches the lists and the portfolio summary to Discord. Orders are placed by hand.
 
@@ -118,7 +118,7 @@ def main() -> None:
                 use_cache=not args.no_cache,
                 max_stocks_to_scan=args.limit,
             )
-        elif args.rebalance or list_is_due(now.date()):
+        elif args.rebalance or list_is_due(now.date(), config.momentum.rebalance_day):
             if not sync_res.get("holdings_ok") or sync_res.get("error"):
                 raise RuntimeError("Zerodha holdings could not be read. No momentum list was made.")
             chosen = [s for s in stocks if s.instrument_token][: args.limit]

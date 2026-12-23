@@ -35,7 +35,7 @@ RULES = {
     "A": "Holds 20 stocks. Sells below rank 50.",
     "B": "Same as version A, but sells below rank 20.",
     "C": "Same as version A, but holds 50 stocks with 1/50 of the portfolio in each.",
-    "L": "The live rule. Same as version A, but sells below rank 100.",
+    "L": "The live rule on 22 and 23 December 2026. Same as version A, but sells below rank 100.",
 }
 
 

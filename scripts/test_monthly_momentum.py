@@ -11,7 +11,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version H   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version V   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version W   # shown beside A
-  venv/bin/python scripts/test_monthly_momentum.py --version L   # shown beside A; the live rule since 2026-12-22
+  venv/bin/python scripts/test_monthly_momentum.py --version L   # shown beside A; the live rule on 2026-12-22 and 23
   venv/bin/python scripts/test_monthly_momentum.py --version S   # shown beside L
   venv/bin/python scripts/test_monthly_momentum.py --version M   # shown beside L
   venv/bin/python scripts/test_monthly_momentum.py --version R   # shown beside L
@@ -93,7 +93,8 @@ stocks do not exist, and the 2nd and 3rd trading days also end above L (otherwis
 
 Version R, the only change from L: rank on (3-month + 6-month + 9-month return) / 3-month volatility.
 Version X, the only change from L: rank on (3-month + 6-month + 9-month + 12-month return) / 4-month volatility.
-Checks and other refresh days of both: scripts/test_volatility_rank.py.
+Checks and other refresh days of both: scripts/test_volatility_rank.py. X is the live ranking since 2026-12-23, but live it is
+checked on the 21st: here it runs on the last Monday.
 
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
@@ -122,7 +123,7 @@ from scripts.test_turtle_classic import make_prod_bt
 from src.charges import buy_cost_multiplier, delivery_charges
 from src.config import load_config
 from src.formatting import rs
-from src.momentum import rank_stocks, share_count, to_sell
+from src.momentum import rank_per_volatility, rank_stocks, share_count, to_sell
 from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
@@ -138,7 +139,7 @@ MAX_PER_SECTOR = {"H": 5}
 NEAR_HIGH = {"W": 10.0}  # version -> buy only within this % of the 52-week high
 FIRST_DAY = {"V", "M"}  # trade on the first trading day of the month instead of the last Monday
 BASELINE = {"E": "C", "S": "L", "M": "L", "R": "L", "X": "L"}  # version it is shown beside, otherwise A
-PER_VOLATILITY = {"R": 3, "X": 4}  # version -> months of volatility; ranked by rank_per_volatility instead of the live ranking
+PER_VOLATILITY = {"R": 3, "X": 4}  # version -> months of volatility; ranked by rank_per_volatility instead of rank_stocks
 TOP = 10
 FILTER_DAYS, DD_BETTER = 200, 10.0  # version F: index average, and points the worst fall of F, G and H must improve on A
 DP = np.linspace(15.00, 15.75, 7)  # tiny cost changes, to show how much one run depends on trade order
@@ -171,28 +172,6 @@ def first_days(calendar: pd.DatetimeIndex, history_start: pd.Timestamp) -> List[
     """First trading day of each month whose signal, the previous trading day, has 12 months of prices before it."""
     return [day for before, day in zip(calendar, calendar[1:])
             if before.month != day.month and before - pd.DateOffset(months=12) >= history_start]
-
-
-def volatility_scores(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = (3, 6, 9),
-                      divide: bool = True, volatility_months: int = 3) -> pd.Series:
-    """Sum of the returns over `months`, divided by the standard deviation of the last `volatility_months` of daily returns.
-
-    From closes before `refresh` only, for stocks with 12 months of prices. A stock whose price never moved has no score.
-    """
-    raw = closes.loc[closes.index < refresh]
-    past, asof = raw.ffill(), raw.index[-1]
-    base = lambda m: past.loc[:asof - pd.DateOffset(months=m)].iloc[-1]
-    score = sum(past.iloc[-1] / base(m) - 1 for m in months)
-    volatility = raw.loc[raw.index > asof - pd.DateOffset(months=volatility_months)].pct_change(fill_method=None).std()
-    usable = base(12).notna() & (volatility > 0)
-    return (score / volatility if divide else score)[usable].round(12)
-
-
-def rank_per_volatility(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = (3, 6, 9), divide: bool = True,
-                        volatility_months: int = 3) -> List[str]:
-    """Symbols by `volatility_scores`, best first."""
-    score = volatility_scores(closes, refresh, months, divide, volatility_months)
-    return list(score.sort_index().sort_values(ascending=False, kind="stable").index)
 
 
 def below_average(index_close: pd.Series, days: List[pd.Timestamp], length: int = FILTER_DAYS) -> set:

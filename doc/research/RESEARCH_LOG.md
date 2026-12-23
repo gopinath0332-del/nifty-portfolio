@@ -2954,3 +2954,14 @@ Over dates 1 to 28 the ending values range from ₹2,92,160 to ₹5,68,719 for L
 - **Tax explains little:** if everything were sold at the end, X would still lead on 25 of 28 dates.
 - **The breakout strategy fell far less** than both in this period, with about the same Sharpe as the last-Monday runs.
 - **Limits:** under three years, no t score near 3.29. This is part of the same history that both rules were chosen on, not new evidence. The 28 dates overlap heavily.
+
+---
+
+### 🔬 VERSION X ON THE 21ST GOES LIVE (2026-12-23)
+
+The user chose version X, checked on the 21st, over version L on the last Monday. The tests above show about the same profit, half the trades and no dependable difference in the worst fall.
+
+- **Live code against the backtest, on real prices from 2020 (one-off check):** the live list used the same prices and gave the same ranking at 81 of 83 checks. At the other two (January and May 2024) a special Saturday session came just before the check, so the live list would use prices one session older.
+- **From January 2019** (`scripts/live_strategy_report.py`, middle of 7 runs): ₹48,99,101, 49.6% a year, worst fall −38.4%, Sharpe 1.58, beta 0.87. Version L on the last Monday: ₹47,80,720, 49.1%, −39.5%, 1.46, 0.87. It beat 100 of 100 random runs.
+- **`momentum.start_date` is 2026-12-24.** Breakout holdings carry 2026-12-22, the day the Zerodha sync imported them, so the first list still clears them.
+- **Known gap:** if both weekdays before the 21st are market holidays, no list is sent. Use `--rebalance`. It did not happen from 2020 to 2026.

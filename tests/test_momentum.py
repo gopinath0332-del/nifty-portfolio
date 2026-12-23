@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from scripts import test_monthly_momentum as mm
+from scripts.test_volatility_rank import on_date
 from src import momentum
 from src.config import AppConfig, ChargesConfig, MomentumConfig, TaxConfig, load_config
 from src.discord_notifier import RECEIPT_WIDTH, DiscordNotifier
@@ -19,9 +20,11 @@ def names(n):
     return [f"S{i:02d}" for i in range(1, n + 1)]
 
 
-def test_list_days_cover_a_friday_holiday():
-    due = [d.date() for d in pd.date_range("2026-12-01", "2027-02-28") if momentum.list_is_due(d.date())]
-    assert due == [date(2026, 12, 24), date(2026, 12, 25), date(2027, 1, 21), date(2027, 1, 22), date(2027, 2, 18), date(2027, 2, 19)]
+def test_list_comes_on_the_two_weekdays_before_the_21st():
+    due = [d.date() for d in pd.date_range("2026-12-01", "2027-03-31") if momentum.list_is_due(d.date(), 21)]
+    assert due == [date(2026, 12, 17), date(2026, 12, 18), date(2027, 1, 19), date(2027, 1, 20),
+                   date(2027, 2, 18), date(2027, 2, 19), date(2027, 3, 18), date(2027, 3, 19)]
+    assert [momentum.rebalance_date(date(2027, m, 1), 21) for m in (1, 2, 8)] == [date(2027, 1, 21), date(2027, 2, 22), date(2027, 8, 23)]
 
 
 @pytest.mark.parametrize("cutoff", [30, 50])  # 80 made-up stocks, so the live cutoff of 100 would never sell
@@ -30,7 +33,7 @@ def test_plan_matches_the_backtest_every_month(cutoff):
     rng = np.random.default_rng(7)
     px = pd.DataFrame(300 * np.exp(rng.normal(0.0005, 0.03, (len(days), 80)).cumsum(axis=0)), index=days, columns=names(80))
     px["S01"] *= 40  # often too dear for one share
-    orders = {d: mm.rank_stocks(px, d) for d in mm.refresh_dates(days) if d >= pd.Timestamp("2023-02-01")}
+    orders = {d: momentum.rank_per_volatility(px, d) for d in on_date(days, 21, days[0]) if d >= pd.Timestamp("2023-02-01")}
     charges = ChargesConfig()
     steps = mm.simulate_steps(px, px, orders, 200_000.0, charges, TaxConfig(enabled=False, regimes=[
         {"effective_from": "2018-04-01", "stcg_pct": 0.0, "ltcg_pct": 0.0, "ltcg_exemption": 0.0}]), sell_below=cutoff)
@@ -53,7 +56,7 @@ def test_plan_matches_the_backtest_every_month(cutoff):
         except StopIteration as done:
             assert done.value["holdings"][day] == set(held)
             assert done.value["curve"]["cash"].iloc[-1] == pytest.approx(cash, abs=0.01)
-    assert sold > 50 and bought > 70
+    assert sold > 30 and bought > 50
 
 
 def test_first_list_clears_old_stocks_and_resizes_the_ones_it_wants():
@@ -73,23 +76,23 @@ def test_holding_without_a_price_is_left_alone_and_uses_a_place():
         assert not sells and len(buys) == 19
 
 
-def candles(count=60, last="2026-12-24"):
-    days = pd.bdate_range(end=last, periods=300)
+def candles(count=60, last="2027-01-19"):
+    days = pd.bdate_range(end=last, periods=300)  # every stock is equally bumpy, so the biggest rise ranks first
     return {s: pd.DataFrame({"open": c, "close": c}, index=days)
-            for i, s in enumerate(names(count)) for c in [np.linspace(100, 300 - i, 300)]}, days[-1]
+            for i, s in enumerate(names(count)) for c in [np.linspace(100, 300 - i, 300) * (1 + 0.02 * (np.arange(300) % 2))]}, days[-1]
 
 
-def build(data, day, held=None, entry=(), prices=None, count=60, today=date(2026, 12, 25)):
+def build(data, day, held=None, entry=(), prices=None, count=60, today=date(2027, 1, 20)):
     cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28"))
     return momentum.build_rebalance(cfg, data, day, count, held or {}, list(entry), 200_000.0, prices or {}, today)
 
 
-def test_build_skips_price_jumps_and_uses_thursday_when_friday_is_a_holiday():
+def test_build_skips_price_jumps_and_uses_older_prices_when_the_day_before_is_a_holiday():
     data, day = candles()
     data["S01"] = data["S01"].copy()
     data["S01"].iloc[-30:] *= 1.5
     plan = build(data, day)
-    assert (plan.trade_date, plan.price_date, plan.ranked) == ("2026-12-28", "2026-12-24", 59)
+    assert (plan.trade_date, plan.price_date, plan.ranked) == ("2027-01-21", "2027-01-19", 59)
     assert [t.symbol for t in plan.buys] == names(21)[1:] and not plan.start_over
 
 
@@ -120,7 +123,7 @@ def test_build_keeps_a_suspended_holding_and_sells_one_outside_the_list():
 def test_build_stops_on_old_or_missing_prices():
     data, day = candles()
     with pytest.raises(RuntimeError, match="Newest price"):
-        build(data, day, today=date(2027, 1, 22))
+        build(data, day, today=date(2027, 2, 19))
     with pytest.raises(RuntimeError, match="Only 60 of 70"):
         build(data, day, count=70)
 
@@ -156,7 +159,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
     assert "SELL" in send.call_args_list[0].args[0]
 
 
-def test_live_settings_match_version_l():
+def test_live_settings_match_version_x_on_the_21st():
     m = load_config(env_path="no-such.env").momentum
-    assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["L"], mm.SELL_BELOW["L"], mm.LOOKBACKS["L"])
-    assert m.sell_below_rank == 100
+    assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["X"], mm.SELL_BELOW["X"], mm.LOOKBACKS["X"])
+    assert (m.sell_below_rank, m.rebalance_day, momentum.VOLATILITY_MONTHS) == (100, 21, mm.PER_VOLATILITY["X"])

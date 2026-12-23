@@ -73,6 +73,7 @@ class MomentumConfig:
     enabled: bool = False
     slots: int = 20
     sell_below_rank: int = 50
+    rebalance_day: int = 21  # day of the month
     start_date: str = ""  # holdings bought before this date belong to the breakout strategy
 
 
@@ -261,6 +262,7 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
             enabled=bool(momentum_data.get("enabled", False)),
             slots=int(momentum_data.get("slots", 20)),
             sell_below_rank=int(momentum_data.get("sell_below_rank", 50)),
+            rebalance_day=int(momentum_data.get("rebalance_day", 21)),
             start_date=str(momentum_data.get("start_date") or ""),
         ),
         execution=ExecutionConfig(

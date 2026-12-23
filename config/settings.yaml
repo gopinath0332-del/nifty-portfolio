@@ -41,12 +41,13 @@ market_regime:
   ema_len: 50 # EMA period for index trend filter
 
 momentum:
-  # Monthly momentum (version L). Rules: doc/MONTHLY_MOMENTUM_RULES.md. It replaces the breakout signals in the live scan;
+  # Monthly momentum (version X). Rules: doc/MONTHLY_MOMENTUM_RULES.md. It replaces the breakout signals in the live scan;
   # the breakout settings above are then used by backtests only.
   enabled: true # false = go back to the breakout strategy
   slots: 20 # Stocks held; each new one gets portfolio value / 20
   sell_below_rank: 100 # Sell a holding ranked 101 or worse; never buy one either. Was 50 (version A) until 2026-12-22
-  start_date: "2026-12-28" # Holdings bought before this belong to the breakout strategy and are cleared in the first list
+  rebalance_day: 21 # Day of the month to trade, 1 to 28; the next trading day if the market is closed. Was the last Monday until 2026-12-23
+  start_date: "2026-12-24" # Holdings bought before this belong to the breakout strategy and are cleared in the first list
 
 execution:
   schedule_time: "16:05" # Post-market scan time (HH:MM IST)

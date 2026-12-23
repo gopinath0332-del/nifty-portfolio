@@ -1,14 +1,14 @@
 """
 scripts/test_volatility_rank.py
 ===============================
-Research benchmark: the live monthly momentum rule (version L) with stocks ranked by return per unit of volatility.
+Research benchmark: monthly momentum version L (live when this was run) with stocks ranked by return per unit of volatility.
 
   venv/bin/python scripts/test_volatility_rank.py    # writes reports/volatility_rank.csv
   venv/bin/python scripts/test_volatility_rank.py --date 21    # L and X only, checked on the 21st; writes reports/volatility_rank_date_21.csv
   venv/bin/python scripts/test_volatility_rank.py --date 0 --start 2024-01-01    # last Monday, fresh start on a later day
 
 Same rules, costs, kinds of run and five checks as scripts/test_ema_exit.py, with L as the only comparison.
-  L              average percentile of the 1, 3, 6 and 12-month returns, the live ranking
+  L              average percentile of the 1, 3, 6 and 12-month returns, the live ranking until 2026-12-23
   R              (3-month + 6-month + 9-month return) / 3-month volatility, the user's formula. Volatility is the standard
                  deviation of daily returns; making it yearly would multiply every score by the same number
   returns only   the same sum without the division, to show which half of the formula matters. Information only
@@ -31,7 +31,7 @@ import sys
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
-from typing import List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -65,12 +65,16 @@ def on_date(calendar: pd.DatetimeIndex, date: int, history_start: pd.Timestamp) 
     return out
 
 
+def orders_on(date: int, rank: Callable[[pd.DataFrame, pd.Timestamp], List[str]]) -> Dict[pd.Timestamp, List[str]]:
+    """Ranking at every check on day `date` of the month (0 = last Monday)."""
+    closes = pd.DataFrame({s: d.set_index("dt")["close"] for s, d in mm.DFS.items()}).sort_index()
+    return {d: rank(closes, d) for d in (on_date(mm.CLOSES.index, date, closes.index[0]) if date else mm.ORDERS["L"])}
+
+
 def job_date(a: Tuple[str, int, str, float, int]) -> dict:
     """One run. kind: main, without (that run's 5 best stocks), no CUPID or thinned (a random 20% of the stocks missing)."""
     kind, date, name, dp, draw = a
-    closes = pd.DataFrame({s: d.set_index("dt")["close"] for s, d in mm.DFS.items()}).sort_index()
-    rank = ex.RANK.get(name, rank_stocks)
-    orders = {d: rank(closes, d) for d in (on_date(mm.CLOSES.index, date, closes.index[0]) if date else mm.ORDERS["L"])}
+    orders = orders_on(date, ex.RANK.get(name, rank_stocks))
     gone = {"CUPID"} if kind == "no CUPID" else set()
     if kind == "without":
         r = ex.run(name, orders, dp)

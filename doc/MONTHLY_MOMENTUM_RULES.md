@@ -1,11 +1,11 @@
-# Monthly momentum, version L: rules
+# Monthly momentum, version X: rules
 
 > **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in section 5 and "Breakout" in section 7.
-> **Version L since 2026-12-22, also the user's decision:** version A, but selling below rank 100 instead of 50.
-> Both failed the original pass mark on the worst fall; read section 8.
-> Live code: `src/momentum.py`. Backtest: `scripts/test_monthly_momentum.py --version L`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
+> **Version X on the 21st since 2026-12-23, also the user's decision.** It replaced version L (average rank of the 1, 3, 6 and 12-month returns, checked on the last Monday), which had replaced version A (the same, but selling below rank 50) on 2026-12-22.
+> All three failed the original pass mark on the worst fall; read section 8.
+> Live code: `src/momentum.py`. Backtest: `scripts/test_volatility_rank.py --date 21`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
 
-**The idea:** own the 20 strongest stocks of the Nifty 500, check them once a month, and sell the ones that have become weak.
+**The idea:** own the 20 Nifty 500 stocks with the strongest and smoothest rise, check them once a month, and sell the ones that have become weak.
 
 ## Settings
 
@@ -13,8 +13,8 @@
 | :--- | :--- |
 | Stocks to choose from | Nifty 500 (`data/nifty500.csv`) |
 | Stocks held | 20 |
-| Check | Once a month |
-| Ranking periods | 1, 3, 6 and 12 months, equal weight |
+| Check | The 21st of each month (`momentum.rebalance_day`) |
+| Ranking | (3 + 6 + 9 + 12-month return) / 4-month volatility |
 | Sell when | Ranked 101 or worse |
 | Amount per new stock | Portfolio value / 20 |
 | Product | Delivery (CNC), long only, no borrowing to buy |
@@ -23,11 +23,11 @@
 
 The daily scan (Mon–Fri 16:05) makes the list. **You place every order yourself.**
 
-1. **Thursday and Friday before the last Monday:** Discord sends the sell list, the buy list and the stocks to keep. The newest list counts. Thursday's is there in case Friday is a market holiday.
-2. **Last Monday, after the open** (next trading day if closed): sell first, then buy.
+1. **The two weekdays before the 21st:** Discord sends the sell list, the buy list and the stocks to keep. The newest list counts. The first is there in case the second day is a market holiday. When the 21st is a weekend, count back from the Monday after it.
+2. **The 21st, after the open** (next trading day if closed): sell first, then buy.
 3. **Every evening:** a portfolio summary. There are no daily sell signals and no stop-loss.
 
-- Share counts use the last closing price, so Monday's cost will differ a little. If money runs short, buy fewer of the lowest-ranked stock.
+- Share counts use the last closing price, so the real cost will differ a little. If money runs short, buy fewer of the lowest-ranked stock.
 - To make a list on any day: `venv/bin/python scripts/run_daily_scan.py --rebalance`. It shows what is still left to do. Do not use it to trade more often.
 - **First list:** it sells all breakout stocks (bought before `momentum.start_date`). One that is also in the new top 20 is only brought to the normal size.
 - A stock with an opening gap above 20% in the last 12 months is not bought. One already held is ranked as usual.
@@ -40,16 +40,20 @@ The daily scan (Mon–Fri 16:05) makes the list. **You place every order yoursel
 
 ## 1. When
 
-Check on the **last Monday of each month**. If the market is closed that day, use the next trading day. Do nothing on other days.
+Check on the **21st of each month**. If the market is closed that day, use the next trading day. Do nothing on other days.
 
 ## 2. Rank the stocks
 
 Use closing prices **up to the previous trading day only**.
 
+**Score = (3-month + 6-month + 9-month + 12-month return) / 4-month volatility**
+
 1. Skip any stock with less than 12 months of prices.
-2. Work out each stock's return over the last 1, 3, 6 and 12 calendar months. The starting price is the last close on or before that date.
-3. For each period, give every stock a percentile rank against all the others.
-4. Average the four percentiles. The highest average is rank 1. Ties go in alphabetical order.
+2. Work out each stock's return over the last 3, 6, 9 and 12 calendar months, and add the four together. The starting price is the last close on or before that date.
+3. Volatility is the standard deviation of daily returns over the last 4 calendar months.
+4. Divide. The highest score is rank 1. Ties go in alphabetical order.
+
+**Example:** returns that add up to 170% with a daily volatility of 1.5% score 113. A sum of 240% with 3.0% scores only 80, so the smoother rise ranks higher.
 
 ## 3. Sell first
 
@@ -68,7 +72,7 @@ At that day's open, sell all shares of every holding ranked **101 or worse**, or
 
 ## 5. What it does not do
 
-Unless noted, these tests were run on version A (sell below rank 50), not repeated for version L.
+Unless noted, these tests were run on version A (sell below rank 50), not repeated for versions L and X. "The live rule" below means version L, which was live when they were run.
 
 - No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
 - No limit per sector. At most 5 stocks per sector was tested and rejected: same worst fall, no extra profit
@@ -81,7 +85,7 @@ Unless noted, these tests were run on version A (sell below rank 50), not repeat
 - Not on the first trading day of the month. Tested on version L itself: ₹37,61,908 against ₹43,86,921, and about a coin toss when some stocks are left out
 - No ranking on the 6-month return alone. Tested on version L itself: less profit on the last Monday, more on 13 of 18 other days, so no clear winner
 - No dividing by volatility. Ranking on (3 + 6 + 9-month return) / 3-month volatility was tested on version L itself: ₹32,75,798 against ₹43,86,921, and ahead on only 6 of 18 other days. The median worst fall was 2 to 4 points smaller, but on the unluckiest day it was deeper (−42.8% against −41.5%)
-- No (3 + 6 + 9 + 12-month return) / 4-month volatility either. Tested on version L itself: ₹41,53,408 against ₹43,86,921, and ahead on 9 of 18 other days, so no clear winner. It did have a smaller worst fall (−36.3% against −40.0%) and half the trades. Checked on the 21st instead, it made ₹43,60,646 against ₹34,38,084, but it was ahead on only 13 of the dates 1 to 28. From a fresh start in January 2024 it lost on the last Monday (₹4,77,457 against ₹5,19,793) but won on 26 of 28 dates, with a worst fall about 3 points deeper
+- **Version X against version L** (the ranking used now). On the last Monday: ₹41,53,408 against ₹43,86,921, and ahead on 9 of 18 other days, so no clear winner on profit. It did have a smaller worst fall (−36.3% against −40.0%) and half the trades. Checked on the 21st instead, it made ₹43,60,646 against ₹34,38,084, but it was ahead on only 13 of the dates 1 to 28. From a fresh start in January 2024 it lost on the last Monday (₹4,77,457 against ₹5,19,793) but won on 26 of 28 dates, with a worst fall about 3 points deeper
 
 ### Option: keep 25% in cash (version G, tested with version A)
 
@@ -117,25 +121,28 @@ With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making t
 
 One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after charges, tax and slippage. "Breakout" is the strategy that was live before:
 
-| | Version L (live) | Version A (sell below 50) | Breakout | Nifty 500 |
-| :--- | :--- | :--- | :--- | :--- |
-| Ending value | ₹43,86,921 | ₹23,78,083 | ₹10,87,283 | ₹4,89,541 |
-| Growth per year (CAGR) | 57.0% | 43.5% | 28.0% | 14.0% |
-| Max drawdown | −40.0% | −40.6% | −29.2% | −38.3% |
-| t score (3.29 needed) | 4.14 | 3.26 | 2.50 | 1.26 |
-| Sales per year | 50 | 96 | 70 | - |
-| Average holding | 137 days | 73 days | 46 days | - |
-| Trades that make money | 49.1% | 46.3% | 38.7% | - |
+| | Version X, 21st (live) | Version L, last Monday | Version A (sell below 50) | Breakout | Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹43,60,646 | ₹43,86,921 | ₹23,78,083 | ₹10,87,283 | ₹4,89,541 |
+| Growth per year (CAGR) | 56.8% | 57.0% | 43.5% | 28.0% | 14.0% |
+| Max drawdown | −35.5% | −40.0% | −40.6% | −29.2% | −38.3% |
+| t score (3.29 needed) | 4.48 | 4.14 | 3.26 | 2.50 | 1.26 |
+| Sales per year | 23 | 50 | 96 | 70 | - |
+| Average holding | 283 days | 137 days | 73 days | 46 days | - |
+| Trades that make money | 54.9% | 49.1% | 46.3% | 38.7% | - |
 
-The last Monday is a lucky day for version L. Over 18 other days of the month the median was 52.9% a year against 44.7% for version A, ahead on 15 of 18.
+The 21st is a good day for version X. Over the dates 1 to 28 its median was ₹37,61,915 (53.5% a year), level with version L's ₹37,04,804.
+
+From January 2019: ₹48,99,101, 49.6% a year, worst fall −38.4% (`scripts/live_strategy_report.py`).
 
 ## 8. Read before using
 
 - **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing. Holding longer gains most from this.
-- **One stock, CUPID, made 37% of the profit** and was 40% of the portfolio at the end. Without it, version L ended at ₹26,87,638 and version A at ₹20,05,877. Over 18 other days version L then led on 13, with a median of ₹22,56,485 against ₹19,83,253.
+- **One stock, CUPID, makes a large part of the profit.** Without it, version X on the 21st ended at ₹29,35,275 instead of ₹43,60,646. Version L ended at ₹26,87,638 on the last Monday.
 - **One stock can grow very large,** because winners are never trimmed.
-- **Expect falls deeper than 40%.** With sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.
+- **Expect falls of 35% to 40% or more.** From January 2024 version X fell further than version L (−35.1% against −31.6% on the 21st). For version L, with sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.
 - **It fell too far for the original pass mark** (at most 5 points worse than the breakout strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Twenty ideas were tried in all.
+- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Twenty ideas were tried in all. The ranking and the 21st were chosen the same way.
+- **Switching from L to X gained no profit in the test.** On most dates X trades half as often, but its smaller worst fall did not hold from 2024 on.
 - **The breakout strategy did better in 2025.**
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.

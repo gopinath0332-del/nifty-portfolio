@@ -1,7 +1,7 @@
 """
 scripts/live_strategy_report.py
 ===============================
-HTML report of the live strategy (monthly momentum, version L) from January 2019, against the Nifty 50, before, during
+HTML report of the live strategy (monthly momentum, version X, checked on the 21st) from January 2019, against the Nifty 50, before, during
 and after the corona crash.
 
   venv/bin/python scripts/extend_daily_history.py    # once, for the 2017-2018 prices
@@ -27,9 +27,11 @@ from tabulate import tabulate
 
 from scripts import test_monthly_momentum as mm
 from scripts.monthly_momentum_html import AQUA, BLUE, CSS, LIGHT, TABLE_JS, cell, heatmap, long_date, monthly_returns, pct, signed, table
+from scripts.test_volatility_rank import orders_on
 from src.formatting import inr, rs
+from src.momentum import rank_per_volatility
 
-LIVE = "L"  # the version in scripts/test_monthly_momentum.py that matches config/settings.yaml
+LIVE = "X"  # the version in scripts/test_monthly_momentum.py that matches config/settings.yaml
 START = "2019-01-01"
 OUT = Path("reports/live_strategy_2019_present.html")
 NIFTY_CSV = "../backtest-data/index-india/nse_index_daily.csv"
@@ -105,13 +107,20 @@ if (window.Chart) {
 """
 
 
+def init(*args) -> list:
+    """Load prices, and check on the live day of the month instead of the last Monday."""
+    left_out = mm.init(*args)
+    mm.ORDERS[LIVE] = orders_on(mm.CFG.momentum.rebalance_day, rank_per_volatility)
+    return left_out
+
+
 def main() -> None:
     args = (mm.END, START, True)
-    left_out = mm.init(*args)
+    left_out = init(*args)
     capital = mm.CFG.capital.total_capital
     jobs = [(f"Version {LIVE}", LIVE, capital, True, dp, 0) for dp in mm.DP]
     jobs += [("Random", LIVE, capital, True, mm.DP[i % len(mm.DP)], i) for i in range(mm.SEEDS)]
-    with get_context("spawn").Pool(8, initializer=mm.init, initargs=args) as pool:
+    with get_context("spawn").Pool(8, initializer=init, initargs=args) as pool:
         df = pd.DataFrame(pool.map(mm.job, jobs, chunksize=4))
     runs, rand = df[df["how"] == f"Version {LIVE}"], df[df["how"] == "Random"]
     middle = runs.sort_values("end").iloc[len(runs) // 2]
@@ -187,7 +196,7 @@ def main() -> None:
     first = min(mm.ORDERS[LIVE])
     html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live strategy since January 2019</title><style>{CSS}</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></head><body><main>
-<header><h1>Live strategy since January 2019</h1><p>Monthly momentum, version {LIVE}: buys the {mm.SLOTS[LIVE]} strongest Nifty 500 stocks, checks them once a month and sells those ranked below {mm.SELL_BELOW[LIVE]}.</p>
+<header><h1>Live strategy since January 2019</h1><p>Monthly momentum, version {LIVE}: buys the {mm.SLOTS[LIVE]} Nifty 500 stocks with the strongest and smoothest rise, checks them on day {mm.CFG.momentum.rebalance_day} of each month and sells those ranked below {mm.SELL_BELOW[LIVE]}.</p>
 <p class="note">Backtest, {long_date(START)} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage per side.</p>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
 <div class="tiles">{tile_html}</div>
@@ -196,7 +205,7 @@ def main() -> None:
 Random picks from the same list ended at {rs(rand["end"].median())} (middle of 100), against {rs(market.iloc[-1])} for the Nifty 50. The strategy beat {beaten} of 100.</li>
 <li>The longer the test, the bigger this effect: the list is almost 8 years newer than the first purchase.</li>
 <li>The index lines have no dividends, costs or tax. Dividends are not counted for the strategy either.</li>
-<li>The rules were chosen after looking at 2020 to 2026. The sell cutoff of rank 100 was chosen last, also with June 2018 to December 2019 in view.</li></ul></section>
+<li>The rules were chosen after looking at 2020 to 2026. The sell cutoff of rank 100 was chosen with June 2018 to December 2019 in view too. The ranking and the 21st were chosen last.</li></ul></section>
 <section><h3>Strategy against the market</h3>{table(["", *curves], head)}</section>
 <section><h3>Before, during and after corona</h3><p class="note">The phases were fixed before running. A yearly rate is shown only for periods of a year or more, and
 Sharpe only for periods over about six months. The strategy held cash until its first check on {long_date(first)}.</p>{table(phase_head, phase_rows)}</section>

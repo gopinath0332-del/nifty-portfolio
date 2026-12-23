@@ -1,7 +1,7 @@
 """
 src/momentum.py
 ===============
-Monthly momentum (version L of the research): own the 20 strongest Nifty 500 stocks, check once a month.
+Monthly momentum (version X of the research): own the 20 strongest Nifty 500 stocks, check once a month.
 Rules: doc/MONTHLY_MOMENTUM_RULES.md. The ranking and sizing functions are shared with scripts/test_monthly_momentum.py.
 
 This module only works out a list of trades. It never places an order.
@@ -23,7 +23,8 @@ from src.universe import StockInfo
 
 logger = logging.getLogger(__name__)
 
-MONTHS = (1, 3, 6, 12)
+MONTHS = (3, 6, 9, 12)  # returns added together
+VOLATILITY_MONTHS = 4  # daily returns whose standard deviation divides that sum
 MAX_GAP = 0.20  # a larger opening gap is mostly a demerger or bad data
 HISTORY_DAYS = 450  # 12 months plus room for holidays; the breakout scan's 365 days is too short
 MIN_FRESH = 0.95  # share of the stocks that must have an up-to-date price
@@ -53,24 +54,46 @@ class Rebalance:
     gapped: List[str] = field(default_factory=list)  # left out of the ranking for a large opening gap
 
 
-def last_monday(day: date) -> date:
-    """Last Monday of the month."""
-    month_end = (pd.Timestamp(day) + pd.offsets.MonthEnd(0)).date()
-    return month_end - timedelta(days=month_end.weekday())
+def rebalance_date(month: date, day: int) -> date:
+    """Day `day` of the month, or the Monday after it when that is a weekend. Market holidays are not known here."""
+    wanted = month.replace(day=day)
+    return wanted + timedelta(days=7 - wanted.weekday() if wanted.weekday() > 4 else 0)
 
 
-def list_is_due(today: date) -> bool:
-    """Thursday and Friday before the last Monday. Thursday covers a Friday holiday, when there is no Kite login."""
-    return today.weekday() < 5 and 0 < (last_monday(today) - today).days <= 4
+def list_is_due(today: date, day: int) -> bool:
+    """The two weekdays before the check. The first covers a holiday on the second, when there is no Kite login."""
+    return pd.Timestamp(today) in pd.bdate_range(end=rebalance_date(today, day), periods=3)[:2]
 
 
-def rank_stocks(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = MONTHS) -> List[str]:
-    """Symbols with 12 months of prices, best first, from closes before `refresh` only."""
+def rank_stocks(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = (1, 3, 6, 12)) -> List[str]:
+    """Research only: the ranking of version L and earlier. Symbols with 12 months of prices, best first, from closes before `refresh` only."""
     past = closes.loc[closes.index < refresh].ffill()
     asof = past.index[-1]
     returns = pd.DataFrame({m: past.iloc[-1] / past.loc[:asof - pd.DateOffset(months=m)].iloc[-1] - 1
                             for m in {*months, 12}})
     score = returns.dropna(subset=[12])[list(months)].rank(pct=True).mean(axis=1).round(12)  # so float noise cannot order ties
+    return list(score.sort_index().sort_values(ascending=False, kind="stable").index)
+
+
+def volatility_scores(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = MONTHS,
+                      divide: bool = True, volatility_months: int = VOLATILITY_MONTHS) -> pd.Series:
+    """Sum of the returns over `months`, divided by the standard deviation of the last `volatility_months` of daily returns.
+
+    From closes before `refresh` only, for stocks with 12 months of prices. A stock whose price never moved has no score.
+    """
+    raw = closes.loc[closes.index < refresh]
+    past, asof = raw.ffill(), raw.index[-1]
+    base = lambda m: past.loc[:asof - pd.DateOffset(months=m)].iloc[-1]
+    score = sum(past.iloc[-1] / base(m) - 1 for m in months)
+    volatility = raw.loc[raw.index > asof - pd.DateOffset(months=volatility_months)].pct_change(fill_method=None).std()
+    usable = base(12).notna() & (volatility > 0)
+    return (score / volatility if divide else score)[usable].round(12)
+
+
+def rank_per_volatility(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = MONTHS, divide: bool = True,
+                        volatility_months: int = VOLATILITY_MONTHS) -> List[str]:
+    """Symbols by `volatility_scores`, best first."""
+    score = volatility_scores(closes, refresh, months, divide, volatility_months)
     return list(score.sort_index().sort_values(ascending=False, kind="stable").index)
 
 
@@ -170,7 +193,7 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     gapped = [s for s, d in fresh.items() if s not in held and has_big_gap(d)]
     logger.info("Left out for an opening gap above 20%% in 12 months: %s", ", ".join(gapped) or "none")
     closes = pd.DataFrame({s: d["close"] for s, d in fresh.items() if s not in gapped}).sort_index()
-    order = rank_stocks(closes, price_date + pd.Timedelta(days=1))
+    order = rank_per_volatility(closes, price_date + pd.Timedelta(days=1))
 
     # A holding whose candles are old is probably suspended: leave it. One outside the stock list uses Zerodha's price.
     prices = {s: float(p) for s, p in closes.iloc[-1].items()}
@@ -182,9 +205,9 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     kept = {s: q - sells.get(s, 0) for s, q in held.items() if s in prices and q > sells.get(s, 0)}
     last_bought = max((rank[s] for s in buys), default=0)
     trades = lambda d: [RebalanceTrade(s, q, prices[s], rank.get(s)) for s, q in d.items()]
-    monday = last_monday(today)
+    planned = rebalance_date(today, m.rebalance_day)
     return Rebalance(
-        trade_date=(monday if monday > today else today).isoformat(),
+        trade_date=(planned if planned > today else today).isoformat(),
         price_date=str(price_date.date()),
         ranked=len(order),
         sells=trades(sells),
