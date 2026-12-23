@@ -65,12 +65,12 @@ def list_is_due(today: date) -> bool:
 
 
 def rank_stocks(closes: pd.DataFrame, refresh: pd.Timestamp, months: Tuple[int, ...] = MONTHS) -> List[str]:
-    """Eligible symbols, best first, from closes before `refresh` only."""
+    """Symbols with 12 months of prices, best first, from closes before `refresh` only."""
     past = closes.loc[closes.index < refresh].ffill()
     asof = past.index[-1]
     returns = pd.DataFrame({m: past.iloc[-1] / past.loc[:asof - pd.DateOffset(months=m)].iloc[-1] - 1
-                            for m in months})
-    score = returns.dropna(subset=[12]).rank(pct=True).mean(axis=1).round(12)  # so float noise cannot order ties
+                            for m in {*months, 12}})
+    score = returns.dropna(subset=[12])[list(months)].rank(pct=True).mean(axis=1).round(12)  # so float noise cannot order ties
     return list(score.sort_index().sort_values(ascending=False, kind="stable").index)
 
 

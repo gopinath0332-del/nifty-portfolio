@@ -2531,3 +2531,51 @@ Without its biggest winners (one run per refresh day, DP ₹15.375):
 - **CUPID is most of the lead over version A.** It made 37% of the profit and was 40% of the portfolio at the end (15% with version A). Without it L still leads, but on 13 of 18 days, one short of the 14 used as a bar in earlier entries.
 - **From January 2019** (middle of 7 runs): ₹47,80,720, 49.1% a year, worst fall −39.5%, Sharpe 1.46, beta 0.87. Version A: ₹32,25,160, 41.9%, −38.9%, 1.27, 0.89. 2019 itself was the same (12.1% against 12.6%).
 - **Survivorship bias** inflates this more than version A, because it holds longer.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION S: RANK ON THE 6-MONTH RETURN ALONE (run 2026-12-23)
+
+Script: `scripts/test_monthly_momentum.py --version S`. The only change from the live version L: rank on the 6-month return instead of the average of 1, 3, 6 and 12 months. Stocks still need 12 months of prices. The checks were fixed before running; worst fall is not judged.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage:
+
+| Last Monday, median of 7 runs | Version L (live) | Version S | Nifty 500 |
+| :--- | :--- | :--- | :--- |
+| Ending value (range) | ₹43,86,921 (₹43,54,201 to ₹46,90,426) | ₹37,22,819 (₹35,45,635 to ₹40,35,554) | ₹4,89,541 |
+| CAGR | 57.0% | 53.2% | 14.0% |
+| Max drawdown | −40.0% | −37.7% | −38.3% |
+| Sharpe | 1.57 | 1.50 | 0.48 |
+| t score | 4.14 | 3.96 | 1.26 |
+| Win rate | 49.1% | 51.6% | - |
+| Trades per year | 50 | 37 | - |
+| Average holding (days) | 137 | 187 | - |
+| 2020 | 68.0% | 64.9% | 16.4% |
+| 2021 | 152.6% | 109.9% | 30.2% |
+| 2022 | 13.2% | 8.8% | 3.0% |
+| 2023 | 87.0% | 108.6% | 25.8% |
+| 2024 | 57.6% | 54.6% | 15.2% |
+| 2025 | −7.4% | −5.0% | 6.7% |
+| 2026 (to 11 Dec) | 72.4% | 65.1% | 1.5% |
+
+| Median of 18 other refresh days | Version L | Version S | S ahead on |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹36,71,525 | ₹41,49,764 | 13 of 18 |
+| Max drawdown (unluckiest day) | −39.5% (−41.5%) | −39.1% (−41.6%) | - |
+| Return 2020-2024 | 1,028% | 1,173% | - |
+| Return 2025-2026 | 63.0% | 60.4% | - |
+| CUPID never bought | ₹22,56,485 | ₹28,14,880 | 16 of 18 |
+| Each run's 5 best stocks never bought | ₹17,38,047 | ₹19,40,707 | 9 of 18 |
+
+| Check, fixed before running | Result |
+| :--- | :--- |
+| Ends higher in 7 of 7 runs on the last Monday | **Fail** (0 of 7) |
+| Higher median over 18 other refresh days | Pass |
+| Ends higher on at least 14 of those days | **Fail** (13) |
+| Higher median in 2020-2024 and also in 2025-2026 | **Fail** (not in 2025-2026) |
+| Higher median without the 5 best stocks | Pass |
+
+- **Verdict: no clear winner, so version L stays.** S loses on the live refresh day and wins on most other days. The gap changes sign with the day of the month, so it is mostly noise.
+- **They are similar portfolios:** 12 of 20 stocks are shared after an average refresh.
+- **S trades about a quarter less,** and it does better without CUPID.
+- **Limits:** this is the fifteenth idea on the same history, and today's stock list flatters both. It also beat 100 of 100 random runs, and fails the original pass mark only on the worst fall.

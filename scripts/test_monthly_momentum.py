@@ -12,6 +12,7 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version V   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version W   # shown beside A
   venv/bin/python scripts/test_monthly_momentum.py --version L   # shown beside A; the live rule since 2026-12-22
+  venv/bin/python scripts/test_monthly_momentum.py --version S   # shown beside L
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
@@ -77,6 +78,11 @@ does not reduce the other's tax. Same aim as version F, fixed before running.
 --unique: a stock held by one pot cannot be bought by the other. The blocked pot takes its next choice. When both want
 a stock at the same open, production goes first.
 
+Version S, the only change from L: rank on the 6-month return alone. Stocks still need 12 months of prices, so both versions
+choose from the same stocks. Fixed before running: S is better than L only if it ends higher in 7 of 7 runs on the last Monday,
+has a higher median over 18 other refresh days and ends higher on at least 14 of them, has a higher median return in 2020-2024
+and also in 2025-2026, and still has a higher median when each run's own 5 best stocks are never bought. Worst fall is reported only.
+
 Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
 counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
 
@@ -110,16 +116,16 @@ from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
 INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX.csv"
-SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20, "V": 12, "W": 20, "L": 20}  # version -> stocks held
-SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50, "V": 12, "W": 50, "L": 100}  # version -> worst rank that is kept
+SLOTS = {"A": 20, "B": 20, "C": 50, "D": 20, "E": 50, "F": 20, "G": 20, "H": 20, "V": 12, "W": 20, "L": 20, "S": 20}  # version -> stocks held
+SELL_BELOW = {"A": 50, "B": 20, "C": 50, "D": 50, "E": 50, "F": 50, "G": 50, "H": 50, "V": 12, "W": 50, "L": 100, "S": 100}  # version -> worst rank that is kept
 LOOKBACKS = {"A": (1, 3, 6, 12), "B": (1, 3, 6, 12), "C": (1, 3, 6, 12), "D": (12,),
-             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12), "V": (12,), "W": (1, 3, 6, 12), "L": (1, 3, 6, 12)}  # months; 12 sets eligibility
+             "E": (1, 3, 6, 12), "F": (1, 3, 6, 12), "G": (1, 3, 6, 12), "H": (1, 3, 6, 12), "V": (12,), "W": (1, 3, 6, 12), "L": (1, 3, 6, 12), "S": (6,)}  # months; 12 sets eligibility
 WEIGHTS = {"E": [0.08] * 10 + [0.005] * 40}  # share of the portfolio by rank, reset at every refresh
 CASH_KEPT = {"G": 0.25}  # share of the portfolio that buying cannot use
 MAX_PER_SECTOR = {"H": 5}
 NEAR_HIGH = {"W": 10.0}  # version -> buy only within this % of the 52-week high
 FIRST_DAY = {"V"}  # trade on the first trading day of the month instead of the last Monday
-BASELINE = {"E": "C"}  # version it is shown beside, otherwise A
+BASELINE = {"E": "C", "S": "L"}  # version it is shown beside, otherwise A
 TOP = 10
 FILTER_DAYS, DD_BETTER = 200, 10.0  # version F: index average, and points the worst fall of F, G and H must improve on A
 DP = np.linspace(15.00, 15.75, 7)  # tiny cost changes, to show how much one run depends on trade order

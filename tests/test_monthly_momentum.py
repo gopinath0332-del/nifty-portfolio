@@ -64,6 +64,13 @@ def test_version_d_ranks_on_the_12_month_return_up_to_the_previous_close():
     assert mm.rank_stocks(c, day, mm.LOOKBACKS["D"]) == list(want.index)
 
 
+def test_version_s_ranks_on_the_6_month_return_but_needs_12_months_of_prices():
+    c, day = closes(), pd.Timestamp("2024-01-30")
+    c.loc[:"2023-03-01", "S00"] = np.nan  # listed under 12 months ago
+    want = (c.loc["2024-01-29"] / c.loc["2023-07-28"]).drop("S00").sort_values(ascending=False)  # 29 July is a Saturday
+    assert mm.rank_stocks(c, day, mm.LOOKBACKS["S"]) == list(want.index)
+
+
 def test_average_shared_holdings():
     a, b = {1: {"X", "Y"}, 2: {"X", "Y"}}, {1: {"X", "Z"}, 2: {"X", "Y"}}
     assert mm.average_shared(a, b) == 1.5

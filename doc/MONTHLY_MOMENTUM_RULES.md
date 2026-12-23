@@ -68,7 +68,7 @@ At that day's open, sell all shares of every holding ranked **101 or worse**, or
 
 ## 5. What it does not do
 
-These tests were run on version A (sell below rank 50), not repeated for version L.
+Unless noted, these tests were run on version A (sell below rank 50), not repeated for version L.
 
 - No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
 - No limit per sector. At most 5 stocks per sector was tested and rejected: same worst fall, no extra profit
@@ -76,6 +76,7 @@ These tests were run on version A (sell below rank 50), not repeated for version
 - Not fewer or more than 20 stocks. Sizes from 5 to 50 were tested. 10 stocks made more (47.7% a year against 44.7%), but only because of a few big winners, and its worst fall reached −50%. More than about 24 made less
 - No trimming or topping up: winners are left to grow
 - No trades between monthly checks
+- No ranking on the 6-month return alone. Tested on version L itself: less profit on the last Monday, more on 13 of 18 other days, so no clear winner
 
 ### Option: keep 25% in cash (version G, tested with version A)
 
@@ -130,6 +131,6 @@ The last Monday is a lucky day for version L. Over 18 other days of the month th
 - **One stock can grow very large,** because winners are never trimmed.
 - **Expect falls deeper than 40%.** With sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.
 - **It fell too far for the original pass mark** (at most 5 points worse than the breakout strategy). The user dropped that limit on 2026-12-22, after seeing the results.
-- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Fourteen ideas were tried in all.
+- **The cutoff was chosen after seeing the results** of 62 combinations on the same data, so its high t score is not a fair test. Fifteen ideas were tried in all.
 - **The breakout strategy did better in 2025.**
 - **Check prices for splits, bonuses and demergers** before ranking. The test left out 20 stocks with an opening gap above 20%, which live use cannot do in advance. Live use skips stocks with such a gap in the last 12 months.
