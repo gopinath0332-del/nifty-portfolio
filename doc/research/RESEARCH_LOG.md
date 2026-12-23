@@ -2747,3 +2747,66 @@ A stock in the sell state is not bought either. The settings and checks were fix
 - **On the last Monday alone** the Supertrend did better than cash: ₹18,11,643 with −24.2%, against ₹16,64,289 with −26.1% for 35% in cash.
 - **Weekly candles** do the least damage, but still lose to L on 17 of 18 days.
 - **Limits:** the eighteenth idea on the same history. Today's stock list leaves out stocks that collapsed and dropped out, which understates what an exit rule is worth.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION R: RANK ON RETURN PER UNIT OF VOLATILITY (run 2026-12-23)
+
+Scripts: `scripts/test_volatility_rank.py` and `scripts/test_monthly_momentum.py --version R`. The only change from the live version L is the ranking:
+
+**score = (3-month return + 6-month return + 9-month return) / 3-month volatility**
+
+- Volatility is the standard deviation of daily returns over the last 3 months. Making it yearly would not change the order.
+- The returns are added as they are. Version L averages percentile ranks of the 1, 3, 6 and 12-month returns instead.
+- Stocks still need 12 months of prices, so both versions choose from the same stocks.
+- "Returns only" is the same sum without the division. Information only.
+
+The settings and checks were fixed before running; worst fall is not judged.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage. Nifty 500: ₹4,89,541, worst fall −38.3%.
+
+| Last Monday, median of 7 runs | L (live) | R | Returns only |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹43,86,921 | ₹32,75,798 | ₹42,60,250 |
+| Range | ₹43,54,201 to ₹46,90,426 | ₹28,63,136 to ₹36,37,843 | ₹41,47,801 to ₹50,14,195 |
+| CAGR | 57.0% | 50.4% | 56.3% |
+| Max drawdown | −40.0% | −36.4% | −37.4% |
+| Sharpe | 1.57 | 1.56 | 1.61 |
+| t score | 4.14 | 4.12 | 4.24 |
+| Win rate | 49.1% | 54.4% | 51.1% |
+| Trades per year | 50 | 31 | 28 |
+| Average holding (days) | 137 | 216 | 245 |
+| 2020 | 68.0% | 69.3% | 61.5% |
+| 2021 | 152.6% | 116.1% | 179.6% |
+| 2022 | 13.2% | 7.8% | −4.4% |
+| 2023 | 87.0% | 88.6% | 127.4% |
+| 2024 | 57.6% | 50.2% | 52.9% |
+| 2025 | −7.4% | −7.1% | −11.0% |
+| 2026 (to 11 Dec) | 72.4% | 57.8% | 69.1% |
+
+| 18 other refresh days, medians | L (live) | R | Returns only |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹36,71,525 | ₹33,48,301 | ₹36,30,776 |
+| Max drawdown (unluckiest day) | −39.5% (−41.5%) | −37.2% (−42.8%) | −39.3% (−45.5%) |
+| Sharpe | 1.51 | 1.55 | 1.48 |
+| Return 2020-2024 | 1,028% | 943% | 1,026% |
+| Return 2025-2026 | 63.0% | 58.2% | 55.7% |
+| Each run's 5 best stocks never bought | ₹17,38,047 | ₹15,85,938 | ₹20,74,103 |
+| CUPID never bought | ₹22,56,485 | ₹22,38,172 | ₹24,19,016 |
+| Days ahead of L | - | 6 | 8 |
+
+| Check, fixed before running | R vs L |
+| :--- | :--- |
+| Ends higher in 7 of 7 runs on the last Monday | **Fail** (0) |
+| Ends higher on at least 14 of 18 other days | **Fail** (6) |
+| Higher in 2020-2024 and also in 2025-2026 | **Fail** (neither) |
+| Higher without the 5 best stocks | **Fail** |
+| Higher in at least 70 of 90 draws with missing stocks | **Fail** (32) |
+
+- **Verdict: rejected.** Less profit on the live day and on most other days.
+- **It is a good ranking, just not a better one.** It beat 100 of 100 random runs and fails the original pass mark only on the worst fall. About 10 of 20 stocks are shared with L after an average refresh.
+- **It is a little calmer:** worst fall 2 to 4 points smaller at the median, about 40% fewer trades. Sharpe is about the same, so the lower risk only pays for the lower return.
+- **The division probably costs profit.** "Returns only" ended above R in 73 of 90 draws with missing stocks, though on only 11 of 18 other days. Without the division the result is level with L. Probably because it pushes down volatile stocks, and big winners are often volatile (not measured).
+- **"Returns only" is not a replacement either:** ahead of L on 8 of 18 days and in 57 of 90 draws, below the bars used here. It was run for information, not as a candidate.
+- **A quirk of the formula:** when the summed return is negative, dividing by a larger volatility gives a better score. Negative scores never reached the top 20, and reached the top 100 at 3 of 83 refreshes (March to May 2020), so they affected only which holdings were kept.
+- **Limits:** the nineteenth idea on the same history, and today's stock list flatters every version.

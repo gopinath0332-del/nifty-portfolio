@@ -33,7 +33,7 @@ from __future__ import annotations
 import sys
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -66,11 +66,11 @@ def nth_days(calendar: pd.DatetimeIndex, n: int, history_start: pd.Timestamp) ->
     return out
 
 
-def orders_for(day: int) -> Dict[pd.Timestamp, List[str]]:
-    if day == 0:
-        return mm.ORDERS["A"]
+def orders_for(day: int, rank: Callable[[pd.DataFrame, pd.Timestamp], List[str]] = rank_stocks) -> Dict[pd.Timestamp, List[str]]:
+    """Ranking at every refresh on the `day`-th trading day of the month (0 = last Monday)."""
     closes = pd.DataFrame({s: d.set_index("dt")["close"] for s, d in mm.DFS.items()}).sort_index()
-    return {d: rank_stocks(closes, d) for d in nth_days(mm.CLOSES.index, day, closes.index[0])}
+    days = nth_days(mm.CLOSES.index, day, closes.index[0]) if day else mm.ORDERS["A"]
+    return {d: rank(closes, d) for d in days}
 
 
 def run(kind: str, day: int, orders: dict, size: int, dp: float = DP,

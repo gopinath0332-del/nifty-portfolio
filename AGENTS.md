@@ -70,6 +70,7 @@ scripts/test_portfolio_size.py, portfolio_size_html.py # Best number of stocks f
 scripts/test_size_and_cutoff.py # Number of stocks and sell cutoff together (research); shown in the same report
 scripts/test_ema_exit.py  # Monthly momentum that also sells below the 200-day EMA (research, rejected)
 scripts/test_supertrend_exit.py # The live rule that also sells below its Supertrend (research, rejected); reuses test_ema_exit.py
+scripts/test_volatility_rank.py # The live rule ranked by return / volatility (research, rejected); reuses test_ema_exit.py
 scripts/live_strategy_report.py # Live strategy vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
@@ -165,6 +166,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Monthly momentum version M: version L, but checked on the first trading day of the month (`test_monthly_momentum.py --version M`) | Rejected — ₹37.62L vs L's ₹43.87L, above it in 1/7 runs; 48 of 90 draws with missing stocks, about a coin toss. The day of the month is mostly luck: trading days 1–18 end between ₹23.70L and ₹47.43L |
 | Monthly momentum that also sells below the 200-day EMA, with a rank-50 cutoff; EMA checked daily or monthly (`test_ema_exit.py`) | Rejected — daily ₹23.80L, monthly ₹24.31L vs L's ₹43.87L (0/7 runs, ahead on 2 of 18 other refresh days) and level with A's ₹23.78L. The daily check cuts the worst fall by about 5 points (−35.8%), all from the 2020 crash. Added to L's rank-100 cutoff it also lowers profit: ₹38.61L daily, ₹42.48L monthly |
 | Monthly momentum version L that also sells below its Supertrend (10, 3); checked daily or monthly (`test_supertrend_exit.py`) | Rejected — daily ₹18.12L, monthly ₹18.43L vs L's ₹43.87L; 0 of 18 other refresh days ahead. The daily check does cut the worst fall (−24.2% vs −40.0%; −27.9% vs −39.5% on other days), but keeping 35% in cash does about the same. Weekly candles cost least: ₹35.51L, −33.6% |
+| Monthly momentum version R: version L, but ranks on (3 + 6 + 9-month return) / 3-month volatility (`test_volatility_rank.py`, `test_monthly_momentum.py --version R`) | Rejected — ₹32.76L vs L's ₹43.87L, 0/7 runs; ₹33.48L vs ₹36.72L over 18 other refresh days, ahead on 6. Median worst fall 2–4 points smaller (unluckiest day deeper), about 40% fewer trades, same Sharpe. The volatility division probably costs profit (73 of 90 draws, 11 of 18 days): without it ₹42.60L and ₹36.31L, level with L |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

@@ -73,6 +73,30 @@ def test_version_s_ranks_on_the_6_month_return_but_needs_12_months_of_prices():
     assert mm.rank_stocks(c, day, mm.LOOKBACKS["S"]) == list(want.index)
 
 
+def test_version_r_divides_the_summed_returns_by_3_month_volatility():
+    c, day = closes(), pd.Timestamp("2024-01-30")  # signal date Monday 29 January
+    c.loc[:"2023-03-01", "S00"] = np.nan  # listed under 12 months ago
+    c["S01"] = 100.0  # suspended: no volatility, must not come first
+    last = c.loc["2024-01-29"]
+    total = sum(last / c.loc[base] - 1 for base in ("2023-10-27", "2023-07-28", "2023-04-28"))  # the 29ths are weekend days
+    daily = c.loc["2023-10-30":"2024-01-29"].pct_change()
+    want = (total / daily.std()).drop(["S00", "S01"]).sort_values(ascending=False)
+    assert mm.rank_per_volatility(c, day, mm.LOOKBACKS["R"]) == list(want.index)
+    assert list(want.index) != list(total[want.index].sort_values(ascending=False).index)
+    c.loc[day:] *= np.random.default_rng(2).uniform(0.1, 10, c.loc[day:].shape)
+    assert mm.rank_per_volatility(c, day) == list(want.index)
+
+
+def test_version_r_prefers_the_calmer_of_two_equal_gains():
+    days = pd.bdate_range("2022-06-01", "2024-01-30")
+    calm = np.linspace(100, 200, len(days))
+    wild = calm * np.where(np.arange(len(days)) % 2, 1.05, 1.0)
+    wild[-2] = calm[-2] * 1.1  # the wilder stock has also gained more
+    c = pd.DataFrame({"CALM": calm, "WILD": wild}, index=days)
+    assert mm.rank_per_volatility(c, days[-1]) == ["CALM", "WILD"]
+    assert mm.rank_per_volatility(c, days[-1], divide=False) == ["WILD", "CALM"]
+
+
 def test_average_shared_holdings():
     a, b = {1: {"X", "Y"}, 2: {"X", "Y"}}, {1: {"X", "Z"}, 2: {"X", "Y"}}
     assert mm.average_shared(a, b) == 1.5

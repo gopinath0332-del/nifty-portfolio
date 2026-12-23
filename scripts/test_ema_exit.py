@@ -42,6 +42,7 @@ from tabulate import tabulate
 from scripts import test_monthly_momentum as mm
 from scripts.test_portfolio_size import DAYS, DAYS_NEEDED, DP, DRAWS, MISSING, PERIODS, orders_for
 from src.formatting import rs
+from src.momentum import rank_stocks
 
 EMA = 200
 RULES = {"A": (50, None), "L": (100, None), "50 daily": (50, "daily"), "50 monthly": (50, "monthly"),
@@ -49,6 +50,7 @@ RULES = {"A": (50, None), "L": (100, None), "50 daily": (50, "daily"), "50 month
 JUDGED = ("50 daily", "50 monthly")
 DRAWS_NEEDED = 70
 CSV = Path("reports/ema_exit.csv")
+RANK: Dict[str, Callable] = {}  # rule name -> its ranking function, when it is not the live one
 WEAK: Dict[str, pd.DataFrame] = {}  # rule name -> day x stock, True where the stock must be sold
 
 
@@ -80,19 +82,19 @@ def row(kind: str, day: int, name: str, r: dict, dp: float = DP, draw: int = -1)
 
 def job(day: int) -> List[dict]:
     """Every rule on one refresh day."""
-    orders, rows = orders_for(day), []
-    without = lambda gone: {d: [s for s in order if s not in gone] for d, order in orders.items()}
+    orders, rows = {name: orders_for(day, RANK.get(name, rank_stocks)) for name in RULES}, []
+    without = lambda name, gone: {d: [s for s in order if s not in gone] for d, order in orders[name].items()}
     for name in RULES:
-        r = run(name, orders)
+        r = run(name, orders[name])
         best, _ = mm.top_five([(t["symbol"], t["pnl"]) for t in r["closed"] + r["still_held"]])
-        rows += [row("main", day, name, r), row("without", day, name, run(name, without(best))),
-                 row("no CUPID", day, name, run(name, without({"CUPID"})))]
+        rows += [row("main", day, name, r), row("without", day, name, run(name, without(name, best))),
+                 row("no CUPID", day, name, run(name, without(name, {"CUPID"})))]
         if day == 0:
-            rows += [row("main", day, name, run(name, orders, float(dp)), float(dp)) for dp in mm.DP if float(dp) != DP]
+            rows += [row("main", day, name, run(name, orders[name], float(dp)), float(dp)) for dp in mm.DP if float(dp) != DP]
     stocks = sorted(mm.DFS)
     for draw in range(DRAWS if day else 0):
-        orders_left = without(set(np.random.default_rng([day, draw]).choice(stocks, int(len(stocks) * MISSING), replace=False)))
-        rows += [row("thinned", day, name, run(name, orders_left), draw=draw) for name in RULES]
+        gone = set(np.random.default_rng([day, draw]).choice(stocks, int(len(stocks) * MISSING), replace=False))
+        rows += [row("thinned", day, name, run(name, without(name, gone)), draw=draw) for name in RULES]
     return rows
 
 
@@ -115,8 +117,11 @@ def judge(df: pd.DataFrame, name: str, base: str) -> Dict[str, bool]:
             f"higher in at least {DRAWS_NEEDED} of {len(DAYS) * DRAWS} draws with missing stocks ({draws})": draws >= DRAWS_NEEDED}
 
 
-def report(init: Callable[[], None], csv: Path, judged: Tuple[str, ...], bases: Tuple[str, ...], signal: str) -> None:
-    """Run every rule in RULES on every refresh day and print the comparison. Also used by scripts/test_supertrend_exit.py."""
+def report(init: Callable[[], None], csv: Path, judged: Tuple[str, ...], bases: Tuple[str, ...], signal: str = "") -> None:
+    """Run every rule in RULES on every refresh day and print the comparison. Also used by test_supertrend_exit.py and test_volatility_rank.py.
+
+    signal: name of the exit signal, empty when the rules differ in their ranking instead.
+    """
     init()
     with get_context("spawn").Pool(8, initializer=init) as pool:
         df = pd.DataFrame([r for rows in pool.imap(job, [0, *DAYS], chunksize=1) for r in rows])
@@ -130,7 +135,7 @@ def report(init: Callable[[], None], csv: Path, judged: Tuple[str, ...], bases: 
               ("Worst fall", pct("dd")), ("Unluckiest worst fall", lambda g: f"{g['dd'].min():.1f}%"),
               *((k, lambda g, c=c: f"{g[c].median():.2f}") for k, c in (("Sharpe", "sharpe"), ("t score", "t"))),
               ("Win rate", pct("win")), *((k, lambda g, c=c: f"{g[c].median():.0f}") for k, c in (
-                  ("Trades per year", "per_year"), ("Average holding (days)", "hold"), (f"Sales made by the {signal} rule", "weak_sales"))),
+                  ("Trades per year", "per_year"), ("Average holding (days)", "hold"), *([(f"Sales made by the {signal} rule", "weak_sales")] if signal else []))),
               ("Average cash", pct("cash")), *((k, pct(k)) for k in (*years, *PERIODS))]
     print(f"{mm.START} to {mm.END}, {len(mm.DFS)} stocks, {rs(mm.CFG.capital.total_capital)}, after charges, tax and slippage. Medians.")
     index = mm.index_row(mm.CFG.capital.total_capital)
