@@ -10,6 +10,7 @@ from scripts import monthly_momentum_html as report
 from scripts import test_ema_exit as ema_exit
 from scripts import test_monthly_momentum as mm
 from scripts import test_supertrend_exit as supertrend_exit
+from scripts import test_volatility_rank as volatility_rank
 from src.config import ChargesConfig, TaxConfig
 
 NO_CHARGES = ChargesConfig(enabled=False)
@@ -27,6 +28,13 @@ def test_refresh_is_last_monday_or_next_trading_day():
 
 def test_refresh_dropped_when_no_trading_day_is_left():
     assert mm.refresh_dates(pd.bdate_range("2024-12-02", "2024-12-27")) == []
+
+
+def test_check_on_the_21st_or_next_trading_day():
+    days = pd.bdate_range("2024-01-01", "2024-07-19").drop(pd.Timestamp("2024-03-21"))
+    got = volatility_rank.on_date(days, 21, pd.Timestamp("2023-02-01"))
+    assert [str(d.date()) for d in got] == [  # January lacks 12 months of prices, July has not reached the 21st
+        "2024-02-21", "2024-03-22", "2024-04-22", "2024-05-21", "2024-06-21"]
 
 
 def closes(n=30, end="2024-03-29", seed=1):

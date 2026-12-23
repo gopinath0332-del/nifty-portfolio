@@ -81,7 +81,7 @@ Unless noted, these tests were run on version A (sell below rank 50), not repeat
 - Not on the first trading day of the month. Tested on version L itself: ₹37,61,908 against ₹43,86,921, and about a coin toss when some stocks are left out
 - No ranking on the 6-month return alone. Tested on version L itself: less profit on the last Monday, more on 13 of 18 other days, so no clear winner
 - No dividing by volatility. Ranking on (3 + 6 + 9-month return) / 3-month volatility was tested on version L itself: ₹32,75,798 against ₹43,86,921, and ahead on only 6 of 18 other days. The median worst fall was 2 to 4 points smaller, but on the unluckiest day it was deeper (−42.8% against −41.5%)
-- No (3 + 6 + 9 + 12-month return) / 4-month volatility either. Tested on version L itself: ₹41,53,408 against ₹43,86,921, and ahead on 9 of 18 other days, so no clear winner. It did have a smaller worst fall (−36.3% against −40.0%) and half the trades
+- No (3 + 6 + 9 + 12-month return) / 4-month volatility either. Tested on version L itself: ₹41,53,408 against ₹43,86,921, and ahead on 9 of 18 other days, so no clear winner. It did have a smaller worst fall (−36.3% against −40.0%) and half the trades. Checked on the 21st instead, it made ₹43,60,646 against ₹34,38,084, but it was ahead on only 13 of the dates 1 to 28
 
 ### Option: keep 25% in cash (version G, tested with version A)
 

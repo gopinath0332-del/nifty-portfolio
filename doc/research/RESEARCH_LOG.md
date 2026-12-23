@@ -2866,3 +2866,53 @@ Same definitions, costs and five checks as version R above. "Returns only" is th
 - **The division again lowers profit on most other days, and risk.** On the last Monday it made no real difference. "Returns only" ended above X on 12 of 18 days and in 69 of 90 draws, with a deeper worst fall. It does not pass all five checks either.
 - **It beat 100 of 100 random runs** and fails the original pass mark only on the worst fall. Negative scores: never in the top 20, in the top 100 at 3 of 83 refreshes.
 - **Limits:** the twentieth idea on the same history, adjusted after seeing the first formula's result, so any lead deserves extra doubt. Today's stock list flatters every version, most of all those that hold longest.
+
+---
+
+### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSIONS L AND X CHECKED ON THE 21ST (run 2026-12-23)
+
+Script: `scripts/test_volatility_rank.py --date 21`. The user asked for this to decide whether version X can be used. Both versions are checked on the 21st of the month, or the next trading day, instead of the last Monday. Nothing else changes. Both were also run on every date from the 1st to the 28th, to see whether the 21st is a lucky date. The checks were fixed before running.
+
+₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage:
+
+| Medians | L, 21st (7 runs) | X, 21st (7 runs) | L, dates 1-28 | X, dates 1-28 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹34,38,084 | ₹43,60,646 | ₹37,04,804 | ₹37,61,915 |
+| Range | ₹33,36,835 to ₹36,92,562 | ₹34,86,096 to ₹44,62,001 | ₹25,62,050 to ₹52,84,752 | ₹22,32,278 to ₹49,54,632 |
+| CAGR | 51.5% | 56.8% | 53.1% | 53.5% |
+| Max drawdown (deepest) | −40.1% (−41.2%) | −35.5% (−35.5%) | −39.6% (−42.6%) | −36.4% (−40.7%) |
+| Sharpe | 1.44 | 1.70 | 1.49 | 1.61 |
+| t score | 3.78 | 4.48 | 3.92 | 4.25 |
+| Win rate | 50.0% | 54.9% | 48.3% | 54.6% |
+| Trades per year | 52 | 23 | 52 | 24 |
+| Average holding (days) | 134 | 283 | 133 | 278 |
+| 2020 | 55.5% | 73.9% | 66.2% | 68.1% |
+| 2021 | 164.3% | 145.6% | 132.6% | 159.7% |
+| 2022 | −5.7% | 3.6% | 1.5% | 0.2% |
+| 2023 | 115.6% | 80.4% | 108.1% | 71.7% |
+| 2024 | 28.4% | 66.8% | 44.4% | 62.7% |
+| 2025 | −4.7% | −7.8% | −9.3% | −5.7% |
+| 2026 (to 11 Dec) | 70.7% | 70.5% | 71.5% | 73.5% |
+| Return 2020-2024 | 962% | 1,231% | 1,043% | 1,109% |
+| Return 2025-2026 | 62.2% | 62.0% | 57.4% | 63.8% |
+
+| Other tests on the 21st, medians | L | X |
+| :--- | :--- | :--- |
+| Each run's 5 best stocks never bought | ₹18,01,821 | ₹20,78,018 |
+| CUPID never bought | ₹23,39,387 | ₹29,35,275 |
+| A random 20% of the stocks missing, 90 draws | ₹30,48,429 | ₹37,40,665 |
+
+| Check, fixed before running | X vs L on the 21st |
+| :--- | :--- |
+| Ends higher in 7 of 7 runs | **Fail** (6) |
+| Higher in 2020-2024 and also in 2025-2026 | **Fail** (level in 2025-2026) |
+| Higher without the 5 best stocks | Pass |
+| Higher in at least 70 of 90 draws with missing stocks | Pass (82) |
+| Higher on at least 22 of the 28 dates | **Fail** (13) |
+
+- **Verdict: X is not confirmed as more profitable.** It is clearly ahead on the 21st, but over all dates it is a coin toss.
+- **The 21st is a good date for X and a below-average one for L.** X is also ahead on the 20th and 22nd, and behind on the 19th and from the 23rd to the 27th.
+- **X on the 21st equals L on the last Monday:** ₹43,60,646 against ₹43,86,921.
+- **The lower risk is confirmed.** X had a smaller worst fall on 26 of 28 dates and a higher Sharpe on 21. On the 21st its Sharpe was higher in 90 of 90 draws.
+- **X depends on the date as much as L:** one run per date ends between ₹22,32,278 and ₹49,54,632.
+- **Limits:** the same history again, so this is not new evidence from unseen data. The 28 dates overlap heavily and are not 28 separate tests. Today's stock list flatters X more, because it holds longer.
