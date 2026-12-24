@@ -119,6 +119,8 @@ With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making t
 
 ## 7. Results
 
+**The strategy figures below are far too high** (the Nifty 500 column is not affected). They use today's Nifty 500 list for all years. With the list as it stood at each check, version X on the 21st ended at ₹14,67,604 (33.8% a year, worst fall −37.1%) instead of about ₹43.7 lakh, and lost 11.6% in 2025 (`scripts/test_dated_lists.py`). The other versions and the breakout strategy were not tested that way.
+
 One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after charges, tax and slippage. "Breakout" is the strategy that was live before:
 
 | | Version X, 21st (live) | Version L, last Monday | Version A (sell below 50) | Breakout | Nifty 500 |

@@ -3161,3 +3161,81 @@ Returns, Sharpe and falls marked * have the additions taken out (daily return = 
 - **Risk:** a deeper worst fall than live on 20 of 28 dates, and a worse 2022 on 26 of 28 (median −11.9% against 0.2%).
 - **Newer years, where hindsight matters less:** 650 is ahead on 20 of 28 dates in 2025-2026 (median 76% against 64%), below the 22 asked of the whole period.
 - **Limits:** the 28 dates overlap heavily, and three stocks (CUPID, SIGMAADV, V2RETAIL) made about half of the 650 list's profit in one run.
+
+### Live strategy on the Nifty Smallcap 500, compared with the other lists
+
+`scripts/test_universe.py`, run 2026-12-24 after the results above, with the same rules and pass mark. Report: `scripts/universe_html.py` writes `reports/universe.html`. NSE's list of 2026-12-24 is close to Smallcap 250 plus Microcap 250, but 9 microcaps are not in it and 8 other companies were added to the prices (Raymond, 3M India, P&G Hygiene and others). 466 stocks used. All earlier numbers are unchanged.
+
+| | Nifty 500 (live) | 650 | Smallcap 500 |
+| :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹43,60,646 | ₹61,63,845 | ₹58,49,153 |
+| CAGR / worst fall / Sharpe | 56.8% / −35.5% / 1.70 | 65.0% / −40.2% / 1.85 | 63.7% / −40.3% / 1.78 |
+| Ending value, dates 1 to 28, median | ₹37,61,915 | ₹57,13,991 | ₹57,46,906 |
+| Worst fall, dates 1 to 28, median | −36.4% | −38.4% | −40.4% |
+| 2022 / 2025-2026, dates 1 to 28, median | 0.2% / 64% | −11.9% / 76% | −18.9% / 66% |
+| Without its 5 best stocks | ₹20,78,018 | ₹29,38,431 | ₹26,70,012 |
+| Middle of 100 random portfolios | ₹9,92,879 | ₹11,14,164 | ₹11,64,877 |
+| Ahead of live: runs / draws of 90 / dates of 28 | - | 7 / 80 / 25 | 7 / 87 / 25 |
+| Only stocks above ₹1 crore a day: ending value, dates / draws ahead | ₹35,40,014 | ₹43,66,206, 25 / 51 | ₹45,00,906, 23 / 61 |
+| Only stocks above ₹5 crore a day | ₹28,52,348 | ₹25,29,716, 6 / 4 | ₹22,34,840, 4 / 3 |
+| Only stocks above ₹10 crore a day | ₹24,34,536 | ₹17,89,213, 0 / 0 | ₹11,31,106, 0 / 0 |
+
+- **Verdict: passed all six checks, but not reliable enough to adopt**, for the same reason as the 650 list: today's list includes companies that were tiny and grew.
+- **The limits say less here.** Only 66 Smallcap 500 stocks traded ₹5 crore a day in January 2020 and 41 traded ₹10 crore, so the strategy had fewer than the 100 ranks it uses. ₹1 crore (156 stocks) is the fairer test.
+- **About level with the 650 list:** ahead of it on 17 of 28 dates, but with a slightly lower Sharpe and deeper falls.
+- **More risk than live:** 2022 was worse on 28 of 28 dates and the worst fall deeper on 23.
+- **Little lead in recent years, where hindsight matters less:** ahead of live on 17 of 28 dates in 2025-2026.
+
+### Live strategy with the index lists as they stood at the time
+
+`scripts/test_dated_lists.py`, run 2026-12-24. Version X, 20 stocks, sell below rank 100, checked on the 21st, ₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage. At every check only the index members of that day can be bought; a holding that left the index is sold at the next check. "Today" uses the members of 2026-12-11 all along, as every earlier test did.
+
+Data: member lists from github.com/marketcalls/india-index-pit-universe (unofficial, MIT, commit 10bd1e2); 137 former members from Zerodha; 28 that Zerodha no longer lists from NSE's daily price files, adjusted for splits and bonuses. Every member at the first check of each year has prices. Three property trusts that joined in September 2026 are left out. A stock is not bought in the 12 months after an opening gap above 20%, the live app's rule; the earlier tests removed such stocks from the start.
+
+| | Nifty 500, dated | MidSmallcap 400, dated | Smallcap 250, dated | Nifty 500, today | MidSmallcap 400, today | Smallcap 250, today |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹14,67,604 | ₹15,21,621 | ₹11,93,438 | ₹43,68,547 | ₹37,23,354 | ₹41,78,822 |
+| CAGR | 33.8% | 34.5% | 29.8% | 56.9% | 53.3% | 55.9% |
+| Worst fall | −37.1% | −35.8% | −39.0% | −35.5% | −36.1% | −39.5% |
+| Sharpe / t | 1.07 / 2.81 | 1.12 / 2.95 | 0.94 / 2.47 | 1.71 / 4.51 | 1.59 / 4.19 | 1.57 / 4.13 |
+| Ending value, dates 1 to 28, median | ₹12,82,740 | ₹15,82,516 | ₹11,12,611 | ₹38,82,056 | ₹36,61,071 | ₹36,09,787 |
+| Lowest to highest of the 28 dates | ₹10,07,520 to ₹15,89,389 | ₹12,54,734 to ₹23,56,509 | ₹9,60,589 to ₹14,37,846 | ₹29,04,195 to ₹53,34,866 | ₹21,60,482 to ₹46,12,949 | ₹22,70,143 to ₹52,24,511 |
+| 2025 / 2026, dates 1 to 28, median | −15.5% / 27.9% | −15.4% / 36.8% | −17.2% / 25.0% | −2.2% / 74.1% | −4.9% / 71.3% | −4.8% / 75.3% |
+| Without its 5 best stocks | ₹9,11,548 | ₹10,24,507 | ₹8,21,074 | ₹20,95,545 | ₹21,72,980 | ₹18,20,147 |
+| Middle of 100 random portfolios | ₹5,42,821 | ₹5,48,680 | ₹5,92,891 | ₹10,16,611 | ₹10,99,477 | ₹13,12,175 |
+| Random portfolios beaten | 100 | 100 | 99 | 99 | 99 | 100 |
+
+- **Main finding: hindsight made about two thirds of the tested profit.** On the live list, ₹14.68 lakh instead of ₹43.69 lakh, and a CAGR of 33.8% instead of 56.9%. Today's list ends higher on 28 of 28 dates and in 90 of 90 draws with missing stocks, for all three indices.
+- **Where it came from:** in one run with today's Nifty 500 list, 64 of 190 purchases were companies that were not in the index at the time. They made ₹32,01,822 of ₹43,43,344 profit. CUPID made ₹15,19,054; it joined the Nifty 500 in September 2026.
+- **The strategy still worked:** the Nifty 500 index itself turned ₹2,00,000 into about ₹4,90,000 (13.8% a year, without dividends, charges or tax), and the dated run beats 100 of 100 random portfolios picked from the same dated lists. But t is 2.81 (3.29 needed), so luck is not ruled out, and the rules themselves were chosen on today's lists.
+- **MidSmallcap 400 instead of the Nifty 500, both dated: not better under the pass mark.** It passes 5 of 6 checks (7 of 7 runs, 89 of 90 draws, 27 of 28 dates, a higher Sharpe on 26) and fails one: on the 21st it was behind in 2025-2026 (10.0% against 16.0%). Over the dates 1 to 28 it was ahead in those years (median 15.9% against 7.6%, 23 dates), so that failure may be specific to the 21st. It is not caused by demergers: on the 21st neither list held a stock through one. Turnover was not limited, and a limit is what removed the lead of the smaller-company lists above. **Smallcap 250 fails all six.**
+- **Not covered:** Microcap 250, so the 650 and Smallcap 500 lists above are still untested without hindsight. The breakout strategy and the other studies in this log use today's lists too and are probably flattered as well; by how much is not measured.
+
+**Checks.** With today's list and the earlier gap rule the script gives the earlier results exactly (₹37,61,915 median for the Nifty 500, ₹36,41,368 for MidSmallcap 400). A calculation without the backtest engine (top 20 each month, no costs) shows the same drop: 5.9 times the money dated, 18.3 times with today's list. The newest dated lists equal NSE's files except for HEGRAPHITE and its placeholder DUMMYHEG; the older dates were not checked against NSE's own lists. The method for the NSE files was tried on 6 companies Zerodha still lists: 5 match within 0.2%, and TATASTEEL differs by a few rupees a share because Zerodha also takes some dividends out of old prices (at least those of June 2024 and June 2025). The highest random runs with today's list (up to ₹10.44 crore) come from unusable prices, probably RAINBOW before May 2022; the middles are not affected.
+
+### MidSmallcap 400 + Microcap 250 (650 stocks) with the lists as they stood at the time
+
+`scripts/test_dated_650.py`, run 2026-12-24. Version X, 20 stocks, sell below rank 100, checked on the 21st, ₹2,00,000 from 2021-06-30 to 2026-12-11, after charges, tax and 0.1% slippage. Only members on the day of the check can be bought. New here: no trade on a day with one price all day, and for the lists marked "1 crore" a stock is bought only if its median turnover over 126 days was at least ₹1 crore a day. The live list has no such limit, as in the live app. The pass mark was fixed before running: the same six checks as above.
+
+The Microcap 250 was launched in May 2021, so there is no older list and the 2020 crash is not in this test. Its members were rebuilt from NSE's notices (`scripts/build_microcap_lists.py`), starting from the official list of 2021-06-12: 33 change dates and 615 removals without a contradiction, never a stock that was also in the Nifty 500, and the last list equals NSE's own of 2026-12-24 except for one placeholder. Every member of every list has prices (218 more from Zerodha, 14 delisted ones from NSE's daily files).
+
+| | Nifty 500 (live) | 650, 1 crore | MidSmallcap 400, 1 crore | Smallcap 250 + Microcap 250, 1 crore |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹6,25,342 | ₹8,40,569 | ₹7,05,463 | ₹6,54,778 |
+| CAGR / worst fall / Sharpe | 23.7% / −34.4% / 0.77 | 30.7% / −33.1% / 0.98 | 26.5% / −37.8% / 0.84 | 24.7% / −40.9% / 0.76 |
+| Ending value, dates 1 to 28, median | ₹5,78,975 | ₹7,66,102 | ₹6,93,274 | ₹7,53,671 |
+| CAGR / worst fall, dates 1 to 28, median | 21.9% / −36.7% | 28.4% / −34.0% | 26.1% / −37.6% | 28.0% / −34.9% |
+| 2022 / 2023, dates 1 to 28, median | −0.1% / 51.4% | −12.2% / 83.3% | −6.4% / 67.9% | −15.1% / 90.7% |
+| 2025 / 2026, dates 1 to 28, median | −13.0% / 28.3% | −16.5% / 47.1% | −13.2% / 36.0% | −17.4% / 44.0% |
+| Without its 5 best stocks | ₹4,76,436 | ₹5,62,003 | ₹4,68,026 | ₹4,88,104 |
+| Middle of 100 random portfolios / beaten | ₹3,58,924 / 100 | ₹3,81,107 / 100 | ₹3,52,949 / 100 | ₹3,79,151 / 98 |
+| Ahead of live: runs / draws of 90 / dates of 28 | - | 7 / 80 / 27 | 7 / 90 / 27 | 7 / 67 / 28 |
+| Pass mark (six checks) | - | passes all 6 | fails 2 | fails 2 |
+
+- **Verdict: 650 passes all six checks without hindsight.** Nothing is adopted; that is the user's decision.
+- **But the lead could still be luck.** It is about 5 points a year (log returns, average of the 28 dates) with a t of only about 1, and resampling blocks of six months gives about 1 chance in 9 that there is no lead. This check was added after seeing the results, outside the script. The strategy itself has t 2.29 on this list (3.29 needed).
+- **Bumpier years:** behind live in 2022 (−12.2% against −0.1%) and 2025, ahead in 2023, 2024 and 2026. The worst fall is a little smaller on all 28 dates.
+- **The trading limit hardly matters now:** without a limit ₹7,75,604, with ₹5 crore ₹7,89,597 (27 and 28 dates ahead). In the earlier test on today's lists the lead was gone at ₹5 crore, because the limit was then removing companies that had been tiny. The largest order was 0.1% of a stock's daily turnover.
+- **Costs:** with 1% slippage a side against 0.1% for live, 650 is still ahead on 26 of 28 dates (₹6,88,094).
+- **Hindsight again:** with today's 650 list the same rules end at ₹16,05,607 instead of ₹7,66,102, and today's Nifty 500 at ₹14,59,986 instead of ₹5,78,975.
+- **Limits:** five and a half years, mostly rising; the 28 dates overlap heavily; the Nifty 500, Midcap 150 and Smallcap 250 lists are from an unofficial source; the strategy's rules were chosen on today's Nifty 500. The Nifty 500 index ended at ₹3,58,570 (11.5% a year, worst fall −18.8%), so all these lists earned more but fell about twice as far.

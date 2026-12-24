@@ -5,11 +5,14 @@ Research benchmark: the live monthly momentum strategy (version X, 20 stocks, se
 from other stock lists than the Nifty 500.
 
   venv/bin/python scripts/test_universe.py    # writes reports/universe.csv; needs scripts/fetch_microcap.py once
+  venv/bin/python scripts/universe_html.py    # the report, after both runs of this script
 
   Nifty 500        the live list
   MidSmallcap 400  the Nifty 500 without its 100 largest companies
   Microcap 250     the 250 companies after the Nifty 500
   650              MidSmallcap 400 and Microcap 250 together, the user's idea
+  Smallcap 500     added on 2026-12-24 after the other results, with the same pass mark. Close to Smallcap 250 and Microcap 250
+                   together, but not the same: 9 microcaps are not in it and 9 stocks are in none of the other lists
 Same rules, costs and kinds of run as scripts/test_exit_rank.py; only the list changes. The Nifty 500 runs must equal the "100" runs
 in reports/exit_rank.csv.
 
@@ -50,9 +53,9 @@ from src.formatting import rs
 from src.momentum import rank_per_volatility
 
 DATE, LIVE, IDEA = 21, "Nifty 500", "650"
-NAMES = (LIVE, "MidSmallcap 400", "Microcap 250", IDEA)
+NAMES = (LIVE, "MidSmallcap 400", "Microcap 250", IDEA, "Smallcap 500")
 SLIPPAGES, HIGH_SLIPPAGE = (0.3, 0.5, 1.0), 0.5
-MICRO_DIR = "../backtest-data/stocks-nse/daily-microcap250"
+MORE_DIR = "../backtest-data/stocks-nse/daily-beyond-nifty500"
 CSV = Path("reports/universe.csv")
 FLOORS, FLOOR_DAYS = (0, 1, 5, 10), 126  # follow-up: Rs crore a day
 LISTS: Dict[str, set] = {}
@@ -63,11 +66,11 @@ def symbols(name: str) -> set:
 
 
 def init() -> None:
-    """mm.init() for the Nifty 500, then the microcap prices added on the same trading days and with the same gap rule."""
+    """mm.init() for the Nifty 500, then the other stocks added on the same trading days and with the same gap rule."""
     mm.init()
-    mid, micro = symbols("niftymidsmallcap400"), symbols("niftymicrocap250")
-    LISTS.update({LIVE: set(mm.DFS), "MidSmallcap 400": mid, "Microcap 250": micro, IDEA: mid | micro, "750": set(mm.DFS) | micro})
-    dfs = mm.make_prod_bt(mm.CFG, mm.START, mm.CFG.charges).load_universe_data(MICRO_DIR, symbols=sorted(micro))
+    mid, micro, small = (symbols(n) for n in ("niftymidsmallcap400", "niftymicrocap250", "niftysmallcap500"))
+    LISTS.update({LIVE: set(mm.DFS), "MidSmallcap 400": mid, "Microcap 250": micro, IDEA: mid | micro, "750": set(mm.DFS) | micro, "Smallcap 500": small})
+    dfs = mm.make_prod_bt(mm.CFG, mm.START, mm.CFG.charges).load_universe_data(MORE_DIR, symbols=sorted(micro | small))
     assert len(dfs) > 200, "run scripts/fetch_microcap.py first"
     dfs = {s: d[d["dt"] <= mm.END] for s, d in sorted(dfs.items())}
     dfs = {s: d for s, d in dfs.items() if len(d) and (d["open"] / d["close"].shift(1) - 1).abs().max() <= mm.JUMP}
@@ -76,7 +79,15 @@ def init() -> None:
     days = mm.CLOSES.index
     mm.CLOSES, mm.OPENS = closes.loc[mm.START:].copy(), opens.loc[mm.START:]
     mm.CLOSES.iloc[0] = closes.ffill().loc[mm.START:].iloc[0]
-    assert mm.CLOSES.index.equals(days), "the microcap prices have other trading days"
+    assert mm.CLOSES.index.equals(days), "the added prices have other trading days"
+
+
+def missing_stocks(date: int, draw: int) -> set:
+    """A random 20% of the stocks. The few that are only in the Smallcap 500 are drawn apart, so the other lists keep their draws."""
+    stocks = sorted(set(mm.DFS) & LISTS["750"])
+    extra = sorted(set(mm.DFS) - LISTS["750"])
+    gone = np.random.default_rng([date, draw]).choice(stocks, int(len(stocks) * ex.MISSING), replace=False)
+    return {*gone, *np.array(extra)[np.random.default_rng([date, draw, 1]).random(len(extra)) < ex.MISSING]}
 
 
 @lru_cache(maxsize=None)
@@ -91,8 +102,7 @@ def job(a: Tuple[str, int, str, float, float, int]) -> dict:
     mm.SLIPPAGE_PCT = slip
     gone = {"CUPID"} if kind == "no CUPID" else set()
     if kind == "thinned":
-        stocks = sorted(mm.DFS)
-        gone = set(np.random.default_rng([date, draw]).choice(stocks, int(len(stocks) * ex.MISSING), replace=False))
+        gone = missing_stocks(date, draw)
 
     def run(gone: set, **more) -> dict:
         orders = {d: [s for s in order if s in LISTS[name] and s not in gone] for d, order in ranking(date).items()}
@@ -142,8 +152,7 @@ def tradable() -> Tuple[pd.DataFrame, pd.DataFrame]:
 def job_follow_up(a: Tuple[str, int, str, int, int]) -> dict:
     kind, date, name, floor, draw = a
     opens, turnover = tradable()
-    stocks = sorted(mm.DFS)
-    gone = set() if draw < 0 else set(np.random.default_rng([date, draw]).choice(stocks, int(len(stocks) * ex.MISSING), replace=False))
+    gone = set() if draw < 0 else missing_stocks(date, draw)
     orders = {d: [s for s in order if s in LISTS[name] and s not in gone] for d, order in ranking(date).items()}
     small = {d: {s for s in order if not turnover.at[d, s] >= floor} for d, order in orders.items()}
     orders = {d: sorted(order, key=small[d].__contains__) for d, order in orders.items()}  # stable: the small ones go last
@@ -155,10 +164,10 @@ def job_follow_up(a: Tuple[str, int, str, int, int]) -> dict:
 
 def follow_up() -> None:
     init()
-    names = (LIVE, IDEA, "750")
+    names = (LIVE, IDEA, "750", "Smallcap 500")
     jobs = [("main", d, n, f, -1) for d in vr.DATES for f in FLOORS for n in names]
     jobs += [("thinned", DATE, n, f, i) for i in range(vr.DRAWS) for f in FLOORS for n in names]
-    with get_context("spawn").Pool(8, initializer=init) as pool:
+    with get_context("spawn").Pool(6, initializer=init) as pool:
         df = pd.DataFrame(pool.map(job_follow_up, jobs, chunksize=12))
     df.to_csv(CSV.with_name("universe_follow_up.csv"), index=False)
     rows = []
@@ -188,7 +197,7 @@ def main() -> None:
     jobs += [(kind, DATE, n, 0.1, dp, -1) for kind in ("without", "no CUPID") for dp in dps for n in NAMES]
     jobs += [("thinned", DATE, n, 0.1, ex.DP, i) for i in range(vr.DRAWS) for n in NAMES]
     jobs += [("random", DATE, n, 0.1, dps[i % 7], i) for i in range(mm.SEEDS) for n in NAMES]
-    with get_context("spawn").Pool(8, initializer=init) as pool:
+    with get_context("spawn").Pool(6, initializer=init) as pool:
         df = pd.DataFrame(pool.map(job, jobs, chunksize=8))
     CSV.parent.mkdir(exist_ok=True)
     df.to_csv(CSV, index=False)
