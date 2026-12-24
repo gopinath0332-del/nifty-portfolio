@@ -1,7 +1,7 @@
 """
 src/universe.py
 ===============
-Manages the Nifty 500 stock universe, loads symbols from CSV,
+Manages the live stock universe (momentum.universe_csvs, or files.universe_csv for the breakout strategy), loads symbols from CSV,
 and maps NSE symbols to Zerodha Kite instrument tokens.
 """
 
@@ -30,22 +30,25 @@ class StockInfo:
 
 
 class UniverseManager:
-    """Manages Nifty 500 universe and instrument token resolution."""
+    """Manages the stock universe and instrument token resolution."""
 
     def __init__(self, config: AppConfig, kite: Optional[KiteConnect] = None):
         self.config = config
         self.kite = kite
-        self.csv_path = BASE_DIR / config.files.universe_csv
+        momentum_lists = config.momentum.universe_csvs if config.momentum.enabled else []
+        self.csv_paths = [BASE_DIR / f for f in momentum_lists or [config.files.universe_csv]]
         self.cache_dir = BASE_DIR / config.files.cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.instruments_cache_file = self.cache_dir / "nse_instruments.json"
 
-    def load_nifty500_symbols(self) -> List[StockInfo]:
-        """Load Nifty 500 stock symbols and metadata from CSV."""
-        if not self.csv_path.exists():
-            raise FileNotFoundError(f"Nifty 500 CSV not found at: {self.csv_path}")
+    def load_symbols(self) -> List[StockInfo]:
+        """Load stock symbols and metadata from the CSVs, without property trusts (series RR) and NSE's demerger placeholders."""
+        for path in self.csv_paths:
+            if not path.exists():
+                raise FileNotFoundError(f"Stock list not found at: {path}")
 
-        df = pd.read_csv(self.csv_path)
+        df = pd.concat([pd.read_csv(path) for path in self.csv_paths]).drop_duplicates("Symbol")
+        df = df[~df["Symbol"].astype(str).str.startswith("DUMMY") & (df["Series"] != "RR")]
         stocks: List[StockInfo] = []
         for _, row in df.iterrows():
             sym = str(row.get("Symbol", "")).strip()
@@ -58,7 +61,7 @@ class UniverseManager:
                     industry=str(row.get("Industry", "")).strip(),
                 )
             )
-        logger.info("Loaded %d stocks from Nifty 500 universe list", len(stocks))
+        logger.info("Loaded %d stocks from %s", len(stocks), ", ".join(p.name for p in self.csv_paths))
         return stocks
 
     def get_instrument_tokens(self, refresh_cache: bool = False) -> Dict[str, int]:
@@ -97,25 +100,25 @@ class UniverseManager:
             return token_map
         except Exception as e:
             logger.error("Error fetching instruments from Zerodha: %s", e)
-            return {}
+            return self.get_instrument_tokens() if refresh_cache and self.instruments_cache_file.exists() else {}
 
     def get_stocks_with_tokens(self, refresh_cache: bool = False) -> List[StockInfo]:
-        """Return list of Nifty 500 stocks mapped with their instrument tokens."""
-        stocks = self.load_nifty500_symbols()
+        """Return the stocks mapped with their instrument tokens."""
+        stocks = self.load_symbols()
         token_map = self.get_instrument_tokens(refresh_cache=refresh_cache)
 
         mapped: List[StockInfo] = []
-        unmapped = 0
+        unmapped: List[str] = []
         for stock in stocks:
-            token = token_map.get(stock.symbol)
+            token = token_map.get(stock.symbol) or token_map.get(f"{stock.symbol}-BE")  # -BE: delivery-only trading
             if token:
                 stock.instrument_token = token
                 mapped.append(stock)
             else:
-                unmapped += 1
+                unmapped.append(stock.symbol)
 
-        if unmapped > 0:
-            logger.warning("%d stocks in Nifty 500 list could not be mapped to NSE instrument tokens", unmapped)
-        logger.info("Universe ready with %d mapped Nifty 500 stocks", len(mapped))
+        if unmapped:
+            logger.warning("%d stocks could not be mapped to NSE instrument tokens: %s", len(unmapped), ", ".join(unmapped))
+        logger.info("Universe ready with %d mapped stocks", len(mapped))
         return mapped
 

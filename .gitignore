@@ -35,3 +35,5 @@ data/cache/
 # Generated backtest reports
 reports/
 *.csv
+!data/niftymidsmallcap400.csv
+!data/niftymicrocap250.csv

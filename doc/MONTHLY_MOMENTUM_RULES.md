@@ -2,16 +2,18 @@
 
 > **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in section 5 and "Breakout" in section 7.
 > **Version X on the 21st since 2026-12-23, also the user's decision.** It replaced version L (average rank of the 1, 3, 6 and 12-month returns, checked on the last Monday), which had replaced version A (the same, but selling below rank 50) on 2026-12-22.
-> All three failed the original pass mark on the worst fall; read section 8.
+> **650 stocks instead of the Nifty 500 since 2026-12-24, also the user's decision:** MidSmallcap 400 + Microcap 250, with a trading limit of ₹1 crore a day. The first list from them is for 21 January 2027.
+> All three versions failed the original pass mark on the worst fall; read section 8.
 > Live code: `src/momentum.py`. Backtest: `scripts/test_volatility_rank.py --date 21`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
 
-**The idea:** own the 20 Nifty 500 stocks with the strongest and smoothest rise, check them once a month, and sell the ones that have become weak.
+**The idea:** own the 20 stocks out of about 650 mid, small and micro caps with the strongest and smoothest rise, check them once a month, and sell the ones that have become weak.
 
 ## Settings
 
 | Setting | Value |
 | :--- | :--- |
-| Stocks to choose from | Nifty 500 (`data/nifty500.csv`) |
+| Stocks to choose from | Nifty MidSmallcap 400 and Nifty Microcap 250 (`momentum.universe_csvs`), without property trusts. The 100 largest companies are not included |
+| Trading limit | At least ₹1 crore traded a day, median of the last 126 trading days (`momentum.min_turnover_crore`) |
 | Stocks held | 20 |
 | Check | The 21st of each month (`momentum.rebalance_day`) |
 | Ranking | (3 + 6 + 9 + 12-month return) / 4-month volatility |
@@ -35,8 +37,11 @@ The daily scan (Mon–Fri 16:05) makes the list. **You place every order yoursel
 - A holding without a fresh price is left alone and named in the message. If more than 5% of all stocks lack one, no list is made and an error is sent.
 - Every stock in the Zerodha account counts as part of the portfolio, up to 20. Keep other investments in another account.
 - Cash is worked out from the ₹2,00,000 budget and trade profits. It does not know about charges or tax, so check your real balance.
-- `data/nifty500.csv` must be updated by hand when the index changes (usually end of March and September).
-- To go back: `momentum.enabled: false` in `config/settings.yaml`.
+- **Refresh the stock lists before each monthly list,** by the 18th: `venv/bin/python scripts/update_lists.py`, then commit the two files so the Pi gets them. NSE changes about 60 of the 250 microcaps at the end of March and September, and a few in between. The test always used the list of the day.
+- A stock that trades below the limit is not bought, and one already held is sold. The message names those that would have ranked in the top 100.
+- A few small stocks are delivery-only: Zerodha shows them with "-BE" after the name (SIGMAADV-BE). The list uses the name without it.
+- Small stocks can hit their daily price limit, and then an order may not fill. The test did not trade on days with one price all day. Skip such a buy and take the next rank; try a sale again the next day.
+- To go back to the Nifty 500: remove `universe_csvs` and set `min_turnover_crore: 0`. To go back to the breakout strategy: `momentum.enabled: false`. Both are in `config/settings.yaml`.
 
 ## 1. When
 
@@ -48,7 +53,7 @@ Use closing prices **up to the previous trading day only**.
 
 **Score = (3-month + 6-month + 9-month + 12-month return) / 4-month volatility**
 
-1. Skip any stock with less than 12 months of prices.
+1. Skip any stock with less than 12 months of prices, or that traded less than ₹1 crore a day (median of the last 126 trading days).
 2. Work out each stock's return over the last 3, 6, 9 and 12 calendar months, and add the four together. The starting price is the last close on or before that date.
 3. Volatility is the standard deviation of daily returns over the last 4 calendar months.
 4. Divide. The highest score is rank 1. Ties go in alphabetical order.
@@ -119,6 +124,20 @@ With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making t
 
 ## 7. Results
 
+**The 650 stocks used now, against the Nifty 500, both with the lists as they stood at each check** (`scripts/test_dated_650.py`). ₹2,00,000 from July 2021 to 2026-12-11, version X on the 21st, after charges, tax and slippage:
+
+| | 650 stocks (live) | Nifty 500 |
+| :--- | :--- | :--- |
+| Ending value | ₹8,40,569 | ₹6,25,342 |
+| Growth per year (CAGR) | 30.7% | 23.7% |
+| Max drawdown | −33.1% | −34.4% |
+| Median of the dates 1 to 28 | ₹7,66,102 | ₹5,78,975 |
+| 2022, median of the dates | −12.2% | −0.1% |
+
+It passed all six checks, but the lead over the Nifty 500 could be luck (about 1 chance in 9 that there is none), and there is no test of a crash like 2020 because the Microcap 250 started in May 2021.
+
+**Older tests, all on the Nifty 500**
+
 **The strategy figures below are far too high** (the Nifty 500 column is not affected). They use today's Nifty 500 list for all years. With the list as it stood at each check, version X on the 21st ended at ₹14,67,604 (33.8% a year, worst fall −37.1%) instead of about ₹43.7 lakh, and lost 11.6% in 2025 (`scripts/test_dated_lists.py`). The other versions and the breakout strategy were not tested that way.
 
 One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after charges, tax and slippage. "Breakout" is the strategy that was live before:
@@ -139,7 +158,7 @@ From January 2019: ₹47,03,608, 48.8% a year, worst fall −38.8% (`scripts/liv
 
 ## 8. Read before using
 
-- **The results look better than reality.** The test uses today's Nifty 500 list, so stocks that dropped out are missing. Holding longer gains most from this.
+- **The results look better than reality.** The older tests use today's Nifty 500 list, so stocks that dropped out are missing. Holding longer gains most from this.
 - **One stock, CUPID, makes a large part of the profit.** Without it, version X on the 21st ended at ₹29,35,275 instead of ₹43,60,646. Version L ended at ₹26,87,638 on the last Monday.
 - **One stock can grow very large,** because winners are never trimmed.
 - **Expect falls of 35% to 40% or more.** From January 2024 version X fell further than version L (−35.1% against −31.6% on the 21st). For version L, with sell cutoffs of 75 and 125 the worst fall was −50% and −57% on the unluckiest day of the month.

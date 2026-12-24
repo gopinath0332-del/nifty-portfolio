@@ -75,6 +75,8 @@ class MomentumConfig:
     sell_below_rank: int = 50
     rebalance_day: int = 21  # day of the month
     start_date: str = ""  # holdings bought before this date belong to the breakout strategy
+    universe_csvs: List[str] = field(default_factory=list)  # stock lists, used together; empty = files.universe_csv
+    min_turnover_crore: float = 0.0  # buy and keep only stocks that trade at least this much a day (median of 126 days)
 
 
 @dataclass
@@ -264,6 +266,8 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
             sell_below_rank=int(momentum_data.get("sell_below_rank", 50)),
             rebalance_day=int(momentum_data.get("rebalance_day", 21)),
             start_date=str(momentum_data.get("start_date") or ""),
+            universe_csvs=[str(f) for f in momentum_data.get("universe_csvs") or []],
+            min_turnover_crore=float(momentum_data.get("min_turnover_crore", 0.0)),
         ),
         execution=ExecutionConfig(
             schedule_time=str(exec_data.get("schedule_time", "16:05")),

@@ -1,7 +1,7 @@
 """
 src/momentum.py
 ===============
-Monthly momentum (version X of the research): own the 20 strongest Nifty 500 stocks, check once a month.
+Monthly momentum (version X of the research): own the 20 strongest stocks of momentum.universe_csvs, check once a month.
 Rules: doc/MONTHLY_MOMENTUM_RULES.md. The ranking and sizing functions are shared with scripts/test_monthly_momentum.py.
 
 This module only works out a list of trades. It never places an order.
@@ -29,6 +29,7 @@ MAX_GAP = 0.20  # a larger opening gap is mostly a demerger or bad data
 HISTORY_DAYS = 450  # 12 months plus room for holidays; the breakout scan's 365 days is too short
 MIN_FRESH = 0.95  # share of the stocks that must have an up-to-date price
 CLOSE_READY = "15:45"
+TURNOVER_DAYS = 126  # trading days of the median traded value; a stock needs at least half of them
 
 
 @dataclass
@@ -52,6 +53,7 @@ class Rebalance:
     skipped: List[RebalanceTrade] = field(default_factory=list)  # ranked above the last purchase, but one share cost too much
     amount: float = 0.0  # portfolio value / slots, before charges
     gapped: List[str] = field(default_factory=list)  # left out of the ranking for a large opening gap
+    thin: List[str] = field(default_factory=list)  # would have been in the top ranks, but trade too little
 
 
 def rebalance_date(month: date, day: int) -> date:
@@ -155,6 +157,17 @@ def has_big_gap(candles: pd.DataFrame) -> bool:
     return bool((gap[candles.index > candles.index[-1] - pd.DateOffset(months=12)] > MAX_GAP).any())
 
 
+def median_turnover(candles: Dict[str, pd.DataFrame]) -> pd.Series:
+    """Median traded value of the last TURNOVER_DAYS trading days, in Rs crore a day. NaN for a stock without enough days."""
+    traded = pd.DataFrame({s: d["close"] * d["volume"] for s, d in candles.items()}).sort_index().tail(TURNOVER_DAYS)
+    return traded.median().where(traded.count() >= TURNOVER_DAYS // 2) / 1e7
+
+
+def plain_symbol(symbol: str) -> str:
+    """Zerodha may add the series to the name of a delivery-only stock (STLTECH-BE); the stock lists do not."""
+    return symbol.removesuffix("-BE").removesuffix("-BZ")
+
+
 def load_candles(config: AppConfig, kite, stocks: List[StockInfo], now: datetime) -> Tuple[Dict[str, pd.DataFrame], pd.Timestamp]:
     """Finished daily candles by symbol, and the date of the newest one (from the Nifty 500 index)."""
     fetcher = MarketDataFetcher(config, kite=kite)
@@ -184,6 +197,8 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
                     today: date) -> Rebalance:
     """This month's sell and buy list."""
     m = config.momentum
+    held = {plain_symbol(s): q for s, q in held.items()}
+    exchange_prices = {plain_symbol(s): p for s, p in exchange_prices.items()}
     if (pd.Timestamp(today) - price_date).days > 5:
         raise RuntimeError(f"Newest price is from {price_date.date()}. No momentum list was made.")
     fresh = {s: d for s, d in candles.items() if d.index[-1] == price_date}
@@ -193,7 +208,13 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     gapped = [s for s, d in fresh.items() if s not in held and has_big_gap(d)]
     logger.info("Left out for an opening gap above 20%% in 12 months: %s", ", ".join(gapped) or "none")
     closes = pd.DataFrame({s: d["close"] for s, d in fresh.items() if s not in gapped}).sort_index()
-    order = rank_per_volatility(closes, price_date + pd.Timedelta(days=1))
+    order, thin = rank_per_volatility(closes, price_date + pd.Timedelta(days=1)), []
+    if m.min_turnover_crore > 0:
+        turnover = median_turnover({s: fresh[s] for s in order})
+        enough = set(turnover.index[turnover >= m.min_turnover_crore])
+        thin = [s for s in order[:m.sell_below_rank] if s not in enough]
+        order = [s for s in order if s in enough]
+        logger.info("Top %d stocks that trade below Rs %g crore a day: %s", m.sell_below_rank, m.min_turnover_crore, ", ".join(thin) or "none")
 
     # A holding whose candles are old is probably suspended: leave it. One outside the stock list uses Zerodha's price.
     prices = {s: float(p) for s, p in closes.iloc[-1].items()}
@@ -220,4 +241,5 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
         skipped=[RebalanceTrade(s, 0, prices[s], rank[s]) for s in order[:last_bought] if s not in buys and s not in kept],
         amount=(cash + sum(q * prices[s] for s, q in held.items() if s in prices)) / m.slots,
         gapped=sorted(gapped),
+        thin=thin,
     )

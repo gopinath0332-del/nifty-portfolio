@@ -71,8 +71,9 @@ class PortfolioManager:
         mapping: Dict[str, str] = {}
         try:
             import csv
-            universe_path = BASE_DIR / self.config.files.universe_csv
-            if universe_path.exists():
+            for universe_path in (BASE_DIR / f for f in (self.config.files.universe_csv, *self.config.momentum.universe_csvs)):
+                if not universe_path.exists():
+                    continue
                 with open(universe_path, "r", encoding="utf-8") as f:
                     for row in csv.DictReader(f):
                         sym = str(row.get("Symbol", "")).strip().upper()

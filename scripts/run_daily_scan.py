@@ -7,7 +7,7 @@ Scheduled to run at 16:05 IST (Monday to Friday).
 Workflow:
   1. Loads configuration (.env and settings.yaml).
   2. Resolves Kite Connect credentials (via KITE_ENV_PATH if provided).
-  3. Loads Nifty 500 universe and maps instrument tokens.
+  3. Loads the stock lists and maps instrument tokens.
   4. momentum.enabled = true (live): builds the monthly sell/buy list on the two weekdays before
      momentum.rebalance_day (the 21st), and nothing on other days. See src/momentum.py.
      momentum.enabled = false: Donchian breakout scan, exits on active positions, Top N by Breakout% * RVOL.
@@ -48,7 +48,7 @@ logger = setup_logger("daily_scan")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Nifty 500 Donchian Daily Breakout Scanner")
+    parser = argparse.ArgumentParser(description="Daily portfolio scan (monthly momentum, or the breakout strategy)")
     parser.add_argument("--limit", type=int, default=None, help="Limit scan to first N stocks")
     parser.add_argument("--no-cache", action="store_true", help="Force fresh data from Kite API")
     parser.add_argument("--no-discord", action="store_true", help="Suppress Discord alerts")
@@ -84,9 +84,11 @@ def main() -> None:
 
         # 3. Initialize Universe & Market Data
         universe_mgr = UniverseManager(config, kite=kite)
-        stocks = universe_mgr.get_stocks_with_tokens(refresh_cache=False)
+        now = datetime.now()
+        list_due = config.momentum.enabled and (args.rebalance or list_is_due(now.date(), config.momentum.rebalance_day))
+        stocks = universe_mgr.get_stocks_with_tokens(refresh_cache=list_due)  # new listings and changed series
         if not stocks:
-            logger.error("No Nifty 500 stocks mapped with tokens. Exiting.")
+            logger.error("No stocks mapped with tokens. Exiting.")
             sys.exit(1)
 
         fetcher = MarketDataFetcher(config, kite=kite)
@@ -111,14 +113,13 @@ def main() -> None:
 
         # 4. Run Strategy Scan
         result = plan = None
-        now = datetime.now()
         if not config.momentum.enabled:
             result = StrategyEngine(config, portfolio=portfolio, fetcher=fetcher).run_daily_scan(
                 universe=stocks,
                 use_cache=not args.no_cache,
                 max_stocks_to_scan=args.limit,
             )
-        elif args.rebalance or list_is_due(now.date(), config.momentum.rebalance_day):
+        elif list_due:
             if not sync_res.get("holdings_ok") or sync_res.get("error"):
                 raise RuntimeError("Zerodha holdings could not be read. No momentum list was made.")
             chosen = [s for s in stocks if s.instrument_token][: args.limit]
@@ -201,6 +202,8 @@ def main() -> None:
             if plan.skipped:
                 print(f"Skipped, one share costs more than the money for it (about {rs(plan.amount)} per stock): "
                       + ", ".join(f"#{t.rank} {t.symbol} {rs(t.price)}" for t in plan.skipped))
+            if plan.thin:
+                print(f"Left out, less than ₹{config.momentum.min_turnover_crore:g} crore traded a day: {', '.join(plan.thin)}")
             if plan.gapped:
                 print(f"Left out, opening gap above 20% in 12 months: {', '.join(plan.gapped)}")
 

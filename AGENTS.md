@@ -1,6 +1,6 @@
 # AGENTS.md — Nifty 500 Momentum & Donchian Trend-Following Engine
 
-**Live strategy since 2026-12-22 (user's decision): monthly momentum; version X, checked on the 21st, since 2026-12-23** (top 20 by (3 + 6 + 9 + 12-month return) / 4-month volatility, sell below rank 100; version L ranked by average percentile and was checked on the last Monday) ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The breakout strategy described below is switched off live (`momentum.enabled: false` brings it back) and is still what "production" means in the backtests and the research log.
+**Live strategy since 2026-12-22 (user's decision): monthly momentum; version X, checked on the 21st, since 2026-12-23** (top 20 by (3 + 6 + 9 + 12-month return) / 4-month volatility, sell below rank 100; version L ranked by average percentile and was checked on the last Monday). **It chooses from MidSmallcap 400 + Microcap 250 (650 stocks, at least ₹1 crore traded a day) since 2026-12-24**, instead of the Nifty 500 ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The breakout strategy described below is switched off live (`momentum.enabled: false` brings it back) and is still what "production" means in the backtests and the research log.
 
 Automated post-market scanner, portfolio manager and backtester for NSE Nifty 500 equities (Zerodha Kite Connect), deployed on a Raspberry Pi 5 via systemd. Python 3, pandas, no web framework.
 
@@ -38,6 +38,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
 | Live strategy with money added every month | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (all the data: `--start 2018-06-01`) (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; realised and unrealised P&L, margin invested and cash by month; same data as above) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
+| Refresh the live stock lists from NSE | `venv/bin/python scripts/update_lists.py` (before each monthly list; the user then commits the two CSVs so the Pi gets them) | Yes (NSE) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
 | Populate candle cache | `venv/bin/python scripts/fetch_5yr_data.py --start 2019-01-01` (~8 min, chunked <2000-day requests) | Yes (Kite) |
@@ -57,7 +58,7 @@ src/charges.py            # Zerodha equity delivery (CNC) charges: delivery_char
 src/formatting.py         # inr()/rs(): Indian lakh/crore number formatting for reports
 src/tax.py                # Capital-gains tax: CapitalGainsTaxBook (STCG/LTCG, set-off, carry-forward, exemption)
 src/kite_client.py        # get_kite_client(): Kite auth shared with nifty-strike-engine
-src/universe.py           # Nifty 500 universe + instrument token mapping
+src/universe.py           # Stock lists (momentum.universe_csvs, or files.universe_csv for the breakout strategy) + instrument token mapping
 src/market_data.py        # MarketDataFetcher: rate-limited (3 req/s) candles + CSV cache
 src/indicators.py         # compute_indicators(), evaluate_breakout_and_exit() (vectorised), exit_reason() (exit rules shared by live scan + backtest)
 src/momentum.py           # LIVE monthly momentum: ranking and sizing (shared with the backtest), candle checks, sell/buy list. Never places orders
@@ -66,6 +67,7 @@ src/portfolio.py          # PortfolioManager: state JSON, risk sizing, sector ca
 src/discord_notifier.py   # 27-char mobile "receipt" Discord messages
 src/logger.py             # Rotating file logs (logs/), errors.log, sys.excepthook → Discord
 scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 16:05 IST)
+scripts/update_lists.py   # Refreshes the two live stock lists from NSE, refusing files that look wrong
 scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/add-funds)
 scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
 scripts/generate_html_report.py # Chart.js HTML report
@@ -91,7 +93,8 @@ scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benc
 tests/                    # Real pytest suite: test_live_strategy_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py, test_dated_lists.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
-data/niftymidsmallcap400.csv, niftymicrocap250.csv, niftysmallcap500.csv # Lists of 2026-12-24 from niftyindices.com, research only
+data/niftymidsmallcap400.csv, niftymicrocap250.csv # LIVE stock lists of the monthly momentum strategy, from niftyindices.com
+data/niftysmallcap500.csv # List of 2026-12-24, research only (git-ignored)
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
 doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
@@ -187,8 +190,8 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Version X on the 21st, selling below rank 50, 75 or 100 (`test_exit_rank.py`) | No clear winner, keep 100 — on the 21st 50 ₹47.05L, 75 ₹40.19L, 100 ₹43.61L, but over dates 1–28 ₹38.14L, ₹35.63L, ₹37.62L; against 100, 50 is ahead on 16 dates and in 37 of 90 draws, 75 on 12 and 39. 100 has about a third fewer trades than 50 and a worst fall about 2 points smaller. Best of dates 15–25 was 50 on the 22nd (₹51.22L), but with missing stocks (`--missing 22`) it beats the live rule in only 48 of 90 draws (70 needed) |
 | Live strategy on MidSmallcap 400 + Microcap 250 (650 stocks) instead of the Nifty 500 (`test_universe.py`, then `--follow-up`) | Passed its pass mark, **not reliable enough to adopt** — on the 21st ₹61.64L vs ₹43.61L, 7/7 runs, ahead on 25 of 28 dates (median ₹57.14L vs ₹37.62L) and in 80 of 90 draws. But today's lists include companies that were tiny then and grew, and the lead shrinks when only stocks that already traded enough can be bought: above ₹1 crore a day still ahead on 25 dates but in 51 of 90 draws, above ₹5 crore behind (₹25.30L vs ₹28.52L, ahead on 6 dates). Dropping the 100 largest alone (MidSmallcap 400) does not help (12 of 28 dates); Microcap 250 alone is worse (6 of 28) |
 | Live strategy on the Nifty Smallcap 500 (`test_universe.py`, report `universe_html.py`) | Passed the same pass mark, **not reliable enough to adopt**, same weakness — on the 21st ₹58.49L vs ₹43.61L, 7/7 runs, ahead on 25 of 28 dates (median ₹57.47L vs ₹37.62L) and in 87 of 90 draws; level with the 650 list. Above ₹1 crore a day 23 dates and 61 draws, above ₹5 crore behind (₹22.35L vs ₹28.52L, 4 dates, but only 66 stocks allowed in 2020). 2022 worse on 28 of 28 dates (−18.9% vs 0.2%), worst fall deeper on 23 |
-| Live strategy with the index lists as they stood at the time (`test_dated_lists.py`) | **Today's lists made about two thirds of the tested profit** — Nifty 500 on the 21st ₹14.68L (33.8% a year) vs ₹43.69L (56.9%) with today's list, which ends higher on 28 of 28 dates. Still ahead of the index (about ₹4.90L) and 100 of 100 random portfolios, but t 2.81 (could be luck). MidSmallcap 400 (₹15.22L, ahead on 27 of 28 dates) fails one of six checks: behind in 2025–2026 on the 21st, though ahead then on 23 of 28 dates; Smallcap 250 fails all six. Every other monthly momentum figure in this table uses today's list |
-| Live strategy on MidSmallcap 400 + Microcap 250 (650 stocks) with the lists as they stood, from July 2021, at least ₹1 crore traded a day (`test_dated_650.py`) | **Passes all six checks; not adopted yet, the user decides** — on the 21st ₹8.41L vs ₹6.25L for the Nifty 500, ahead on 27 of 28 dates (median ₹7.66L vs ₹5.79L) and in 80 of 90 draws, worst fall −33.1% vs −34.4%. The lead could be luck (t about 1), and 2022 was worse (median −12.2% vs −0.1%). No data for the 2020 crash. MidSmallcap 400 and Smallcap 250 + Microcap 250 each fail two checks |
+| Live strategy with the index lists as they stood at the time (`test_dated_lists.py`) | **Today's lists made about two thirds of the tested profit** — Nifty 500 on the 21st ₹14.68L (33.8% a year) vs ₹43.69L (56.9%) with today's list, which ends higher on 28 of 28 dates. Still ahead of the index (about ₹4.90L) and 100 of 100 random portfolios, but t 2.81 (could be luck). MidSmallcap 400 (₹15.22L, ahead on 27 of 28 dates) fails one of six checks: behind in 2025–2026 on the 21st, though ahead then on 23 of 28 dates; Smallcap 250 fails all six. Every other monthly momentum figure in this table, except the next row, uses today's list |
+| Live strategy on MidSmallcap 400 + Microcap 250 (650 stocks) with the lists as they stood, from July 2021, at least ₹1 crore traded a day (`test_dated_650.py`) | **Passes all six checks; live since 2026-12-24 (user's decision)** — on the 21st ₹8.41L vs ₹6.25L for the Nifty 500, ahead on 27 of 28 dates (median ₹7.66L vs ₹5.79L) and in 80 of 90 draws, worst fall −33.1% vs −34.4%. The lead could be luck (t about 1), and 2022 was worse (median −12.2% vs −0.1%). No data for the 2020 crash. MidSmallcap 400 and Smallcap 250 + Microcap 250 each fail two checks |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

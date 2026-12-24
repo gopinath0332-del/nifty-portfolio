@@ -251,6 +251,8 @@ class DiscordNotifier:
         if plan.skipped:
             notes.append(f"**Skipped, one share costs more than the money for it (about {rs(plan.amount)} per stock):**\n"
                          + "\n".join(f"#{t.rank} `{t.symbol}` {rs(t.price)}" for t in plan.skipped))
+        if plan.thin:
+            notes.append(f"**Left out, too little traded a day:** {', '.join(plan.thin)}")
         if plan.gapped:
             notes.append(f"**Left out, opening gap above 20% in 12 months:** {', '.join(plan.gapped)}")
         if notes:

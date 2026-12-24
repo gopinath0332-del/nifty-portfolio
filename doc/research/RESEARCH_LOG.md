@@ -3232,7 +3232,7 @@ The Microcap 250 was launched in May 2021, so there is no older list and the 202
 | Ahead of live: runs / draws of 90 / dates of 28 | - | 7 / 80 / 27 | 7 / 90 / 27 | 7 / 67 / 28 |
 | Pass mark (six checks) | - | passes all 6 | fails 2 | fails 2 |
 
-- **Verdict: 650 passes all six checks without hindsight.** Nothing is adopted; that is the user's decision.
+- **Verdict: 650 passes all six checks without hindsight. Adopted by the user on 2026-12-24.** The live code gave the same 20 purchases in the same order as this test on 8 past check dates, one or two a year from July 2021 to November 2026.
 - **But the lead could still be luck.** It is about 5 points a year (log returns, average of the 28 dates) with a t of only about 1, and resampling blocks of six months gives about 1 chance in 9 that there is no lead. This check was added after seeing the results, outside the script. The strategy itself has t 2.29 on this list (3.29 needed).
 - **Bumpier years:** behind live in 2022 (−12.2% against −0.1%) and 2025, ahead in 2023, 2024 and 2026. The worst fall is a little smaller on all 28 dates.
 - **The trading limit hardly matters now:** without a limit ₹7,75,604, with ₹5 crore ₹7,89,597 (27 and 28 dates ahead). In the earlier test on today's lists the lead was gone at ₹5 crore, because the limit was then removing companies that had been tiny. The largest order was 0.1% of a stock's daily turnover.

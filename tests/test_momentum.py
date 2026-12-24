@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scripts import test_dated_650
 from scripts import test_monthly_momentum as mm
 from scripts.test_volatility_rank import on_date
 from src import momentum
@@ -78,7 +79,7 @@ def test_holding_without_a_price_is_left_alone_and_uses_a_place():
 
 def candles(count=60, last="2027-01-19"):
     days = pd.bdate_range(end=last, periods=300)  # every stock is equally bumpy, so the biggest rise ranks first
-    return {s: pd.DataFrame({"open": c, "close": c}, index=days)
+    return {s: pd.DataFrame({"open": c, "close": c, "volume": 100_000.0}, index=days)
             for i, s in enumerate(names(count)) for c in [np.linspace(100, 300 - i, 300) * (1 + 0.02 * (np.arange(300) % 2))]}, days[-1]
 
 
@@ -94,6 +95,72 @@ def test_build_skips_price_jumps_and_uses_older_prices_when_the_day_before_is_a_
     plan = build(data, day)
     assert (plan.trade_date, plan.price_date, plan.ranked) == ("2027-01-21", "2027-01-19", 59)
     assert [t.symbol for t in plan.buys] == names(21)[1:] and not plan.start_over
+
+
+def test_thinly_traded_stocks_are_not_bought_and_a_holding_is_sold():
+    data, day = candles()  # every stock trades at least Rs 1 crore a day
+    for s in ("S02", "S05"):
+        data[s] = data[s].assign(volume=[1e6] * 200 + [10.0] * 100)  # traded well until 100 days ago
+    data["S03"] = data["S03"].assign(volume=[10.0] * 230 + [1e6] * 70)  # busy, but only lately
+    cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28", min_turnover_crore=1.0))
+    plan = momentum.build_rebalance(cfg, data, day, 60, {"S05": 7}, ["2026-12-28"], 200_000.0, {}, date(2027, 1, 20))
+    assert plan.thin == ["S02", "S05"] and plan.ranked == 58
+    assert [(t.symbol, t.quantity, t.rank) for t in plan.sells] == [("S05", 7, None)]
+    assert [t.symbol for t in plan.buys][:3] == ["S01", "S03", "S04"] and len(plan.buys) == 20
+    assert len(build(data, day).buys) == 20 and not build(data, day).thin  # no limit set
+
+
+def test_turnover_needs_63_days_and_equals_the_backtest(monkeypatch):
+    from scripts import test_universe as uni
+    data, day = candles(3)
+    data["S02"] = data["S02"].iloc[-62:]
+    data["S03"] = data["S03"].iloc[-63:]
+    live = momentum.median_turnover(data)
+    assert np.isnan(live["S02"]) and live["S03"] > 0
+    after = pd.bdate_range(day, periods=2)[1]
+    frames = {s: pd.concat([d, d.iloc[-1:].set_axis([after])]).assign(high=2.0, low=1.0).rename_axis("dt").reset_index() for s, d in data.items()}
+    monkeypatch.setattr(mm, "DFS", frames)
+    monkeypatch.setattr(mm, "OPENS", pd.DataFrame({s: d.set_index("dt")["open"] for s, d in frames.items()}))
+    uni.tradable.cache_clear()
+    backtest = uni.tradable()[1].loc[after]
+    uni.tradable.cache_clear()
+    pd.testing.assert_series_equal(live, backtest, check_names=False)
+
+
+def test_delivery_only_holding_is_recognised():
+    data, day = candles()
+    plan = build(data, day, {"S01-BE": 5}, ["2026-12-28"], {"S01-BE": 300.0})
+    assert plan.kept == {"S01": 5} and not plan.sells and not plan.no_price
+
+
+def test_live_lists_are_the_650_stocks_and_map_delivery_only_names(tmp_path):
+    from src.universe import UniverseManager
+    cfg = load_config(env_path="no-such.env")
+    cfg.files.cache_dir = str(tmp_path)
+    manager = UniverseManager(cfg)
+    symbols = [s.symbol for s in manager.load_symbols()]
+    assert 640 <= len(symbols) == len(set(symbols)) <= 655 and not any(s.startswith("DUMMY") for s in symbols)
+    with patch.object(manager, "get_instrument_tokens", return_value={symbols[0]: 1, f"{symbols[1]}-BE": 2}):
+        assert [(s.symbol, s.instrument_token) for s in manager.get_stocks_with_tokens()] == [(symbols[0], 1), (symbols[1], 2)]
+    cfg.momentum.enabled = False
+    assert [p.name for p in UniverseManager(cfg).csv_paths] == ["nifty500.csv"]
+
+
+def test_failed_ticker_refresh_keeps_the_saved_ones(tmp_path):
+    from unittest.mock import Mock
+    from src.universe import UniverseManager
+    cfg = AppConfig()
+    cfg.files.cache_dir = str(tmp_path)
+    (tmp_path / "nse_instruments.json").write_text('{"AAA": 7}')
+    assert UniverseManager(cfg, kite=Mock(instruments=Mock(side_effect=OSError("down")))).get_instrument_tokens(refresh_cache=True) == {"AAA": 7}
+
+
+def test_bad_list_download_is_refused():
+    from scripts import update_lists
+    good = pd.DataFrame({c: [f"{c}{i}" for i in range(250)] for c in update_lists.COLUMNS})
+    assert not update_lists.problem(good, 250)
+    assert update_lists.problem(good.iloc[:100], 250) and update_lists.problem(good.rename(columns={"Symbol": "x"}), 250)
+    assert update_lists.problem(pd.concat([good.iloc[:249], good.iloc[:1]]), 250)
 
 
 def test_late_list_is_for_the_next_session():
@@ -168,4 +235,5 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
 def test_live_settings_match_version_x_on_the_21st():
     m = load_config(env_path="no-such.env").momentum
     assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["X"], mm.SELL_BELOW["X"], mm.LOOKBACKS["X"])
+    assert m.min_turnover_crore == test_dated_650.LIMIT  # the limit that was tested
     assert (m.sell_below_rank, m.rebalance_day, momentum.VOLATILITY_MONTHS) == (100, 21, mm.PER_VOLATILITY["X"])
