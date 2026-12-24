@@ -87,6 +87,21 @@ def deepest_falls(value: pd.Series, count: int = 6) -> list:
     return sorted(out, key=lambda x: x[3])[:count]
 
 
+def fall_table(value: pd.Series, market: pd.Series) -> list:
+    """Table rows of the deepest falls, beside the market over the same days."""
+    return [[long_date(p), long_date(low), long_date(back) if back is not None else "Not yet", f"{((back or value.index[-1]) - p).days} days",
+                  signed(f, pct(f)), pct((market.asof(low) / market.asof(p) - 1) * 100)] for p, low, back, f in deepest_falls(value)]
+
+
+def stock_rows(run: dict) -> tuple:
+    """Table rows of the 10 stocks that made the most and the 10 that lost the most."""
+    everything = pd.DataFrame([(t["symbol"], t["pnl"]) for t in run["closed"] + run["still_held"]], columns=["s", "p"]).groupby("s")["p"].sum()
+    everything = everything.sort_values(ascending=False)
+    best = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.head(10).items()]
+    worst = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.tail(10)[::-1].items()]
+    return best, worst
+
+
 def trade_rows(run: dict) -> tuple:
     """Table rows of the closed trades and of the holdings on the last day."""
     end = run["curve"]["equity"].iloc[-1]
@@ -180,13 +195,8 @@ def main() -> None:
     years = [int(y) for y in yearly["Live strategy"].index]
     year_rows = [[f"<strong>{y}</strong>" + (" (to 11 Dec)" if y == years[-1] else ""), *[signed(v[y], pct(v[y])) for v in yearly.values()],
                   signed(yearly["Live strategy"][y] - yearly["Nifty 50"][y], pct(yearly["Live strategy"][y] - yearly["Nifty 50"][y]))] for y in years]
-    fall_rows = [[long_date(p), long_date(low), long_date(back) if back is not None else "Not yet", f"{((back or value.index[-1]) - p).days} days",
-                  signed(f, pct(f)), pct((market[low] / market[p] - 1) * 100)] for p, low, back, f in deepest_falls(value)]
-
-    everything = pd.DataFrame([(t["symbol"], t["pnl"]) for t in run["closed"] + run["still_held"]], columns=["s", "p"]).groupby("s")["p"].sum()
-    everything = everything.sort_values(ascending=False)
-    best = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.head(10).items()]
-    worst = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.tail(10)[::-1].items()]
+    fall_rows = fall_table(value, market)
+    best, worst = stock_rows(run)
     trades, held = trade_rows(run)
 
     r2 = lambda c: [round(float(v), 2) for v in c]  # noqa: E731

@@ -133,7 +133,7 @@ One run, 2020-01-01 to 2026-12-11, starting with ₹2,00,000. Medians after char
 
 The 21st is a good day for version X. Over the dates 1 to 28 its median was ₹37,61,915 (53.5% a year), level with version L's ₹37,04,804.
 
-From January 2019: ₹48,99,101, 49.6% a year, worst fall −38.4% (`scripts/live_strategy_report.py`).
+From January 2019: ₹47,03,608, 48.8% a year, worst fall −38.8% (`scripts/live_strategy_report.py`). From June 2018, the earliest start the data allows: ₹44,70,053, 43.9% a year, −38.6% (`scripts/sip_report.py --start 2018-06-01`).
 
 ## 8. Read before using
 

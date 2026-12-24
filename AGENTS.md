@@ -33,7 +33,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C\|L]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
 | How many stocks to hold | `venv/bin/python scripts/test_portfolio_size.py`, `scripts/test_size_and_cutoff.py`, the same with `--follow-up`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`) | No |
 | Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
-| Live strategy with money added every month | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; margin invested, cash and cumulative P&L by month; same data as above) | No |
+| Live strategy with money added every month | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (all the data: `--start 2018-06-01`) (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; realised and unrealised P&L, margin invested and cash by month; same data as above) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
@@ -179,7 +179,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
 | Monthly SIP / capital infusion, breakout strategy (`test_capital_infusion.py`) | Supported via `manage_portfolio.py add-funds`. The recorded "halves DD" is not reliable: the fall was measured on a curve that includes the deposits, which hide losses |
-| Live strategy with ₹5,000 added every month, from January 2019 (`sip_report.py`) | Works; nothing to change in the rules — ₹6.75L put in became ₹91.36L vs ₹48.99L from ₹2L alone (₹53.74L with the additions kept as cash). Return per year with additions taken out about the same (46.8% vs 46.6% over dates 1–28); worst fall about 3 points smaller, but hardly over the last 5 years (−33.6% vs −33.7%). Fresh start on 2024-01-01: ₹3.75L became ₹7.96L vs ₹5.29L, and the return per year was lower than live's on 26 of 28 dates (median 37.5% vs 42.1%) |
+| Live strategy with ₹5,000 added every month, all the data from June 2018 (`sip_report.py --start 2018-06-01`) | Works; nothing to change in the rules — ₹7.10L put in became ₹91.32L vs ₹44.70L from ₹2L alone (₹49.80L with the additions kept as cash). Return per year with additions taken out about the same (42.4% vs 42.1% over dates 1–28); worst fall about 3 points smaller, but hardly over the last 5 years (−33.6% vs −33.7%). Fresh start on 2024-01-01: ₹3.75L became ₹7.96L vs ₹5.29L, and the return per year was lower than live's on 26 of 28 dates (median 37.5% vs 42.1%) |
 
 ---
 

@@ -183,7 +183,7 @@ class PortfolioBacktester:
                     continue
 
                 # Standardize dates
-                df["dt"] = pd.to_datetime(df["date"]).dt.tz_localize(None)
+                df["dt"] = pd.to_datetime(df["date"]).dt.tz_localize(None).dt.normalize()  # Kite stamps some 2018 candles 09:15
                 df = df.sort_values("dt").reset_index(drop=True)
 
                 # Precompute indicators

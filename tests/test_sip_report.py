@@ -5,6 +5,7 @@ import pytest
 
 from scripts import sip_report as sip
 from scripts import test_monthly_momentum as mm
+from scripts.backtest import PortfolioBacktester
 from src.config import ChargesConfig, TaxConfig
 
 FREE = ChargesConfig(enabled=False)
@@ -64,3 +65,17 @@ def test_account_adds_up_to_the_tax_that_was_paid():
     assert d["paid"].tolist() == [100_000, 120_000, 120_000, 120_000, 120_000] and d["held"].tolist() == [20] * 5
     assert d["invested"].iloc[0] == 20 * 49 * 100
     assert (d["paid"] + d["realised"] + d["unrealised"] - d["tax"]).tolist() == pytest.approx(run["curve"]["equity"].tolist())
+
+
+def test_candles_stamped_during_the_day_share_the_day_with_the_others(tmp_path):
+    days = pd.bdate_range("2018-01-01", periods=80)
+    for name, time in (("AAA", "00:00:00"), ("BBB", "09:15:00")):
+        pd.DataFrame({"date": [f"{d:%Y-%m-%d} {time}+05:30" for d in days], **dict.fromkeys(("open", "high", "low", "close"), 100.0), "volume": 1_000}
+                     ).to_csv(tmp_path / f"{name}_1.csv", index=False)
+    data = PortfolioBacktester(universe_csv=None).load_universe_data(str(tmp_path), ["AAA", "BBB"])
+    assert list(data["AAA"]["dt"]) == list(data["BBB"]["dt"]) == list(days)
+
+
+def test_year_returns_include_a_first_year_that_starts_in_june():
+    value = pd.Series([100.0, 110.0, 120.0, 60.0], pd.to_datetime(["2018-05-31", "2018-06-01", "2018-12-31", "2019-12-31"]))
+    assert sip.year_returns(value).to_dict() == pytest.approx({2018: 20.0, 2019: -50.0})

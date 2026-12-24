@@ -2231,6 +2231,7 @@ Stress tests, chosen after seeing the result (one run each, DP ₹15.375). A, D 
 ### 🔬 MONTHLY MOMENTUM PORTFOLIO, VERSION A FROM JANUARY 2019: BEFORE AND AFTER CORONA (run 2026-12-22)
 
 Script: `scripts/live_strategy_report.py`, which writes `reports/live_strategy_2019_present.html`. Version A's rules, costs and tax are unchanged; only the start moves to 2019-01-01 (first check 2019-01-28, 328 stocks ranked). Prices come from the new `../backtest-data/stocks-nse/daily-from-2017/`. The phases and the risk scale were fixed before running. This describes the live strategy; it is not a new idea or a pass/fail test.
+- **Note (2026-12-24):** run before the candle-time fix described in the last entry of this log, and not rerun. For version X the fix lowered the ending value by 4%.
 - ⚠️ **Survivorship bias: these results look better than reality,** and more so than in the 2020 test, because today's Nifty 500 list is almost 8 years newer than the first purchase. Random picks from the same list ended at a median ₹8,05,422 against ₹4,76,429 for the Nifty 50.
 - **Left out** (opening gap above 20%), beyond the 20 stocks of the 2020 test: ADANIENT, AVANTIFEED, HOMEFIRST, MAZDOCK.
 
@@ -2964,7 +2965,7 @@ Over dates 1 to 28 the ending values range from ₹2,92,160 to ₹5,68,719 for L
 The user chose version X, checked on the 21st, over version L on the last Monday. The tests above show about the same profit, half the trades and no dependable difference in the worst fall.
 
 - **Live code against the backtest, on real prices from 2020 (one-off check):** the live list used the same prices and gave the same ranking at 81 of 83 checks. At the other two (January and May 2024) a special Saturday session came just before the check, so the live list would use prices one session older.
-- **From January 2019** (`scripts/live_strategy_report.py`, middle of 7 runs): ₹48,99,101, 49.6% a year, worst fall −38.4%, Sharpe 1.58, beta 0.87. Version L on the last Monday: ₹47,80,720, 49.1%, −39.5%, 1.46, 0.87. It beat 100 of 100 random runs.
+- **From January 2019** (`scripts/live_strategy_report.py`, middle of 7 runs): ₹48,99,101, 49.6% a year, worst fall −38.4%, Sharpe 1.58, beta 0.87. *Corrected on 2026-12-24 (candle times, see the last entry): ₹47,03,608, 48.8%, −38.8%, 1.56, 0.86; the version L figures here were not rerun.* Version L on the last Monday: ₹47,80,720, 49.1%, −39.5%, 1.46, 0.87. It beat 100 of 100 random runs.
 - **`momentum.start_date` is 2026-12-24.** Breakout holdings carry 2026-12-22, the day the Zerodha sync imported them, so the first list still clears them.
 - **Known gap:** if both weekdays before the 21st are market holidays, no list is sent. Use `--rebalance`. It did not happen from 2020 to 2026.
 
@@ -3045,15 +3046,15 @@ Returns, Sharpe and falls marked * have the additions taken out (daily return = 
 | Middle of 7 runs | SIP | Live, nothing added | Same SIP in Nifty 50 | Same SIP in Nifty 500 |
 | :--- | :--- | :--- | :--- | :--- |
 | Money put in | ₹6,75,000 | ₹2,00,000 | ₹6,75,000 | ₹6,75,000 |
-| Ending value | ₹91,36,033 | ₹48,99,101 | ₹12,12,483 | ₹13,27,753 |
-| Range of 7 runs | ₹84,54,117 to ₹97,02,455 | ₹45,81,013 to ₹53,76,074 | - | - |
-| Profit | ₹84,61,033 | ₹46,99,101 | ₹5,37,483 | ₹6,52,753 |
-| XIRR | 51.5% | 49.6% | 11.3% | 13.0% |
-| Return per year* | 50.6% | 49.6% | 11.5% | 13.0% |
-| Max drawdown* | −34.3% | −38.4% | −38.4% | −38.3% |
-| Sharpe* | 1.65 | 1.58 | 0.37 | 0.44 |
-| Average cash | 3.2% | 1.5% | - | - |
-| Charges / tax | ₹51,678 / ₹4,21,578 | ₹29,629 / ₹2,11,613 | - | - |
+| Ending value | ₹90,33,510 | ₹47,03,608 | ₹12,12,483 | ₹13,27,753 |
+| Range of 7 runs | ₹86,47,333 to ₹92,26,848 | ₹44,54,331 to ₹50,20,216 | - | - |
+| Profit | ₹83,58,510 | ₹45,03,608 | ₹5,37,483 | ₹6,52,753 |
+| XIRR | 51.3% | 48.8% | 11.3% | 13.0% |
+| Return per year* | 50.1% | 48.8% | 11.5% | 13.0% |
+| Max drawdown* | −34.1% | −38.8% | −38.4% | −38.3% |
+| Sharpe* | 1.62 | 1.56 | 0.37 | 0.44 |
+| Average cash | 3.4% | 2.0% | - | - |
+| Charges / tax | ₹48,847 / ₹4,04,557 | ₹28,351 / ₹2,10,357 | - | - |
 
 | Fresh start | Put in, SIP | End, SIP | End, live | Live + additions as cash | Return, SIP* | Return, live | Worst fall, SIP* | Worst fall, live | Runs with the higher return: SIP* |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3061,18 +3062,18 @@ Returns, Sharpe and falls marked * have the additions taken out (daily return = 
 | Last 12 months | ₹2,60,000 | ₹3,57,473 | ₹2,91,704 | ₹3,51,704 | 40.6% | 45.9% | −10.6% | −11.3% | 0 of 7 |
 | Last 2 years | ₹3,20,000 | ₹5,55,467 | ₹2,98,670 | ₹4,18,670 | 74.5% | 49.3% | −28.6% | −29.6% | 7 of 7 |
 | Last 5 years | ₹5,00,000 | ₹20,18,308 | ₹11,64,185 | ₹14,64,185 | 472.8% | 482.1% | −33.6% | −33.7% | 1 of 7 |
-| Since January 2019 | ₹6,75,000 | ₹91,36,033 | ₹48,99,101 | ₹53,74,101 | 2,484.0% | 2,349.6% | −34.3% | −38.4% | 5 of 7 |
+| Since January 2019 | ₹6,75,000 | ₹90,33,510 | ₹47,03,608 | ₹51,78,608 | 2,423.2% | 2,251.8% | −34.1% | −38.8% | 6 of 7 |
 
 | Checked on days 1 to 28, since January 2019, medians | SIP | Live | SIP better |
 | :--- | :--- | :--- | :--- |
-| Ending value | ₹76,16,411 | ₹41,82,731 | - |
-| Return per year* | 46.8% | 46.6% | 19 of 28 |
-| Max drawdown* | −35.5% | −38.8% | 28 of 28 |
-| Sharpe* | 1.54 | 1.50 | 24 of 28 |
+| Ending value | ₹79,77,629 | ₹42,47,273 | - |
+| Return per year* | 47.7% | 46.9% | 16 of 28 |
+| Max drawdown* | −34.6% | −37.7% | 27 of 28 |
+| Sharpe* | 1.55 | 1.51 | 18 of 28 |
 
-- **Verdict: adding money works, and no rule has to change.** The ₹4,75,000 added became ₹42,36,932. The SIP ended above live plus the additions kept as cash on all 28 dates.
+- **Verdict: adding money works, and no rule has to change.** The ₹4,75,000 added became ₹43,29,902. The SIP ended above live plus the additions kept as cash on all 28 dates.
 - **It does not make the strategy itself better.** With the additions taken out, the return per year is about the same.
-- **The smaller worst fall is not general.** It is about 3 to 4 points from 2019, but 0.1 to 1 point from the four later starts.
+- **The smaller worst fall is not general.** It is about 3 to 5 points from 2019, but 0.1 to 1 point from the four later starts.
 - **Limits:** today's stock list flatters both sides, the rules were chosen after seeing most of this period, and the 28 dates overlap heavily. Tax on unsold gains is not included. No random portfolios were run.
 
 **Follow-up: fresh start on 2024-01-01, and is the added money used?** (`scripts/sip_report.py --start 2024-01-01`, report `reports/live_strategy_sip_from_2024-01-01.html`, run 2026-12-24.) Same rules, 35 additions. Both reports now show margin invested, cash and cumulative P&L month by month.
@@ -3098,3 +3099,29 @@ Returns, Sharpe and falls marked * have the additions taken out (daily return = 
 - **The SIP earned a lower rate here:** behind live on 26 of 28 dates (median 37.5% vs 42.1% a year*). It still ended above live plus the additions as cash on all 28.
 - **The profit is not secured.** Closed trades made −₹10,983 and open ones +₹4,31,495. CUPID alone is 32% of the account and ₹2,36,264 of the profit. Selling everything would add about ₹39,446 of tax.
 - **The 7 runs hardly differ here** (SIP by ₹75, live by ₹674), so they say little about luck. The 28 dates are the better guide.
+
+**Follow-up: all the data, from 2018-06-01** (`scripts/sip_report.py --start 2018-06-01`, report `reports/live_strategy_sip_from_2018-06-01.html`, run 2026-12-24.) Prices begin on 2017-06-01 and the ranking needs 12 months, so this is the earliest possible start. First check 2018-06-21, 312 stocks ranked; 102 additions.
+
+- **Bug found and fixed:** up to November 2018, 10 stocks have candles stamped 09:15 or later instead of 00:00. Joined with the others, one trading day became two rows, which disturbed the rankings that look back into 2018. `load_universe_data()` now drops the time. The January 2019 figures above are the corrected ones (before: SIP ₹91,36,033, live ₹48,99,101). `daily/`, used by all backtests from 2020, has no such stamps, and the 2024 run did not change.
+
+| Middle of 7 runs, 2018-06-01 to 2026-12-11 | SIP | Live, nothing added | Same SIP in Nifty 50 | Same SIP in Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Money put in | ₹7,10,000 | ₹2,00,000 | ₹7,10,000 | ₹7,10,000 |
+| Ending value | ₹91,31,619 | ₹44,70,053 | ₹13,01,628 | ₹14,11,864 |
+| Range of 7 runs | ₹87,38,534 to ₹1,00,23,720 | ₹41,74,468 to ₹46,13,581 | - | - |
+| XIRR | 46.7% | 43.9% | 10.9% | 12.4% |
+| Return per year* | 44.2% | 43.9% | 10.9% | 11.9% |
+| Max drawdown* | −34.5% | −38.6% | −38.4% | −38.3% |
+| Sharpe* | 1.49 | 1.44 | 0.33 | 0.39 |
+| Tax | ₹4,19,133 | ₹1,93,425 | - | - |
+
+| SIP, by year | 2018 (Jun) | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 (11 Dec) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Return* | −3.4% | 14.1% | 82.2% | 114.4% | 2.9% | 93.4% | 75.3% | −10.8% | 69.8% |
+| Realised P&L in the year | −₹11,822 | −₹12,293 | ₹12,250 | ₹3,43,296 | ₹3,31,875 | ₹8,29,770 | ₹19,12,876 | ₹6,21,710 | −₹4,53,561 |
+| Account value at the end | ₹2,21,742 | ₹3,20,508 | ₹6,84,101 | ₹15,60,667 | ₹16,68,980 | ₹33,18,816 | ₹58,94,531 | ₹53,24,001 | ₹91,31,619 |
+
+- **Same picture as from 2019:** over dates 1 to 28 the return per year* is 42.4% against 42.1% (SIP ahead on 17), worst fall −35.7% against −38.6%. The SIP ended above live plus the additions as cash on all 28.
+- **The start was slow:** below the August 2018 peak for 490 days (−19.0%), and the realised P&L so far was still negative at the end of 2020.
+- **Where the profit is:** ₹35,74,098 realised, ₹52,66,654 unrealised, ₹4,19,133 tax. CUPID made ₹32,88,090, 37% of it. Selling everything would add about ₹6,50,781 of tax.
+- **Random picks:** 100 portfolios with the same money and as many trades ended between ₹13,73,732 and ₹63,57,309 (middle ₹23,51,750, against ₹13,01,628 for the Nifty 50). The SIP beat all 100. That gap over the index shows how much today's stock list flatters everything here.
