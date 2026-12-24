@@ -73,15 +73,18 @@ scripts/test_ema_exit.py  # Monthly momentum that also sells below the 200-day E
 scripts/test_supertrend_exit.py # Version L that also sells below its Supertrend (research, rejected); reuses test_ema_exit.py
 scripts/test_volatility_rank.py # Version L against R and X (the live ranking); --date 21 = the live schedule; reuses test_ema_exit.py
 scripts/test_exit_rank.py # Live strategy (version X, the 21st) selling below rank 50, 75 or 100 (research); reuses test_volatility_rank.py
+scripts/test_universe.py  # Live strategy on MidSmallcap 400, Microcap 250 or both instead of the Nifty 500 (research); --follow-up limits it to stocks that traded enough
+scripts/fetch_microcap.py # Microcap 250 prices into ../backtest-data/stocks-nse/daily-microcap250/
 scripts/live_strategy_report.py # Live strategy vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
 scripts/sip_report.py     # Live strategy with a monthly SIP against nothing added; unit_value() takes the additions out of returns and falls
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/fetch_etf.py      # Daily candles of an ETF (default GOLDBEES) into ../backtest-data/etf-nse/daily/
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_live_strategy_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py
+tests/                    # Real pytest suite: test_live_strategy_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
+data/niftymidsmallcap400.csv, niftymicrocap250.csv # Lists of 2026-12-24 from niftyindices.com, research only
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
 doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
@@ -175,6 +178,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Versions L and X checked on the 21st of the month (`test_volatility_rank.py --date 21`) | X not confirmed on profit; **adopted by the user on 2026-12-23** — on the 21st X ₹43.61L vs L ₹34.38L, 6/7 runs and 82 of 90 draws, but over all dates 1–28 it is ahead on 13 (₹37.62L vs ₹37.05L). X's risk is lower over 2020–2026 (but not from 2024, see below): smaller worst fall on 26 of 28 dates, higher Sharpe on 21. X on the 21st only equals L on the last Monday (₹43.87L) |
 | Versions L and X with a fresh start on 2024-01-01 (`test_volatility_rank.py --date 0 --start 2024-01-01`, same with `--date 21`) | Mixed — last Monday L ₹5.20L vs X ₹4.77L (0/7 runs); on the 21st X ₹5.57L vs ₹4.58L, all five checks pass; X ahead on 26 of 28 dates (₹5.55L vs ₹4.64L). X's worst fall is about 3 points deeper here (26 of 28 dates), all from early 2025. Under 3 years: t about 2, could be luck |
 | Version X on the 21st, selling below rank 50, 75 or 100 (`test_exit_rank.py`) | No clear winner, keep 100 — on the 21st 50 ₹47.05L, 75 ₹40.19L, 100 ₹43.61L, but over dates 1–28 ₹38.14L, ₹35.63L, ₹37.62L; against 100, 50 is ahead on 16 dates and in 37 of 90 draws, 75 on 12 and 39. 100 has about a third fewer trades than 50 and a worst fall about 2 points smaller. Best of dates 15–25 was 50 on the 22nd (₹51.22L), but with missing stocks (`--missing 22`) it beats the live rule in only 48 of 90 draws (70 needed) |
+| Live strategy on MidSmallcap 400 + Microcap 250 (650 stocks) instead of the Nifty 500 (`test_universe.py`, then `--follow-up`) | Passed its pass mark, **not reliable enough to adopt** — on the 21st ₹61.64L vs ₹43.61L, 7/7 runs, ahead on 25 of 28 dates (median ₹57.14L vs ₹37.62L) and in 80 of 90 draws. But today's lists include companies that were tiny then and grew, and the lead shrinks when only stocks that already traded enough can be bought: above ₹1 crore a day still ahead on 25 dates but in 51 of 90 draws, above ₹5 crore behind (₹25.30L vs ₹28.52L, ahead on 6 dates). Dropping the 100 largest alone (MidSmallcap 400) does not help (12 of 28 dates); Microcap 250 alone is worse (6 of 28) |
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |

@@ -3125,3 +3125,39 @@ Returns, Sharpe and falls marked * have the additions taken out (daily return = 
 - **The start was slow:** below the August 2018 peak for 490 days (−19.0%), and the realised P&L so far was still negative at the end of 2020.
 - **Where the profit is:** ₹35,74,098 realised, ₹52,66,654 unrealised, ₹4,19,133 tax. CUPID made ₹32,88,090, 37% of it. Selling everything would add about ₹6,50,781 of tax.
 - **Random picks:** 100 portfolios with the same money and as many trades ended between ₹13,73,732 and ₹63,57,309 (middle ₹23,51,750, against ₹13,01,628 for the Nifty 50). The SIP beat all 100. That gap over the index shows how much today's stock list flatters everything here.
+
+### Live strategy on MidSmallcap 400 + Microcap 250 (650 stocks) instead of the Nifty 500
+
+`scripts/test_universe.py`, run 2026-12-24. Version X, 20 stocks, sell below rank 100, checked on the 21st, ₹2,00,000 from 2020-01-01 to 2026-12-11, after charges, tax and 0.1% slippage. MidSmallcap 400 is the Nifty 500 without its 100 largest companies; Microcap 250 is the next 250. Lists of 2026-12-24. The Nifty 500 runs equal the earlier ones exactly. 611 of the 650 stocks are used (gaps above 20% or no prices); STLTECH has no prices in `daily/` and is missing everywhere.
+
+| | Nifty 500 (live) | MidSmallcap 400 | Microcap 250 | 650 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹43,60,646 | ₹41,58,225 | ₹34,41,117 | ₹61,63,845 |
+| CAGR | 56.8% | 55.7% | 51.5% | 65.0% |
+| Worst fall | −35.5% | −36.9% | −41.1% | −40.2% |
+| Sharpe | 1.70 | 1.68 | 1.49 | 1.85 |
+| Win rate / trades a year / average holding | 54.9% / 23 / 283 days | 59.6% / 20 / 322 days | 64.0% / 13 / 477 days | 52.3% / 25 / 264 days |
+| 2020-2024 / 2025-2026 | 1231% / 62% | 1090% / 80% | 1183% / 34% | 1662% / 81% |
+| Ending value, dates 1 to 28, median | ₹37,61,915 | ₹36,41,368 | ₹29,76,480 | ₹57,13,991 |
+| Without its 5 best stocks | ₹20,78,018 | ₹22,73,588 | ₹19,68,741 | ₹29,38,431 |
+| 0.5% slippage, dates 1 to 28, median | ₹34,50,221 | ₹30,87,834 | ₹28,64,788 | ₹53,70,306 |
+| Middle of 100 random portfolios | ₹9,92,879 | ₹10,10,056 | ₹11,91,692 | ₹11,14,164 |
+| Ahead of live: runs / draws of 90 / dates of 28 | - | 2 / 62 / 12 | 1 / 10 / 6 | 7 / 80 / 25 |
+| Pass mark (six checks fixed before running) | - | fails 5 | fails 6 | passes all 6 |
+
+**Follow-up, added after the 650 list passed, to try to break it** (`--follow-up`). No trades on days with one price all day, and a stock is bought only if its median turnover over the 126 days before the check reached a limit; smaller ones are ranked after all others. "750" is the Nifty 500 plus Microcap 250. Medians over dates 1 to 28.
+
+| Turnover needed, crore a day | Nifty 500 | 650 | 750 | 650 ahead: dates of 28 / draws of 90 |
+| :--- | :--- | :--- | :--- | :--- |
+| none | ₹36,91,034 | ₹54,26,925 | ₹51,08,105 | 25 / 78 |
+| 1 | ₹35,40,014 | ₹43,66,206 | ₹47,55,206 | 25 / 51 |
+| 5 | ₹28,52,348 | ₹25,29,716 | ₹27,85,508 | 6 / 4 |
+| 10 | ₹24,34,536 | ₹17,89,213 | ₹21,47,414 | 0 / 0 |
+
+- **Verdict: passed, but not reliable enough to adopt.** The lead depends on stocks that traded little at the time. With a limit of ₹1 crore a day it is smaller and close to a coin toss when stocks are missing; with ₹5 crore it is gone.
+- **Why that matters:** today's lists include companies that were tiny in 2020 because they grew since. Of the Microcap 250, only 120 could be ranked in January 2020. Equally small companies that shrank or were delisted are missing. This data cannot separate a real small-company effect from that hindsight; lists as they were at the time could.
+- **The limit is a rough test, not proof:** it also removes small stocks that could really have been bought. Orders here are small, about ₹10,000 at first and ₹3 lakh at the end. The live list also ends lower with a limit, so part of its own result has the same weakness.
+- **The gain comes from adding microcaps, not from dropping the 100 largest:** MidSmallcap 400 alone does not beat the Nifty 500, and 750 does about as well as 650.
+- **Risk:** a deeper worst fall than live on 20 of 28 dates, and a worse 2022 on 26 of 28 (median −11.9% against 0.2%).
+- **Newer years, where hindsight matters less:** 650 is ahead on 20 of 28 dates in 2025-2026 (median 76% against 64%), below the 22 asked of the whole period.
+- **Limits:** the 28 dates overlap heavily, and three stocks (CUPID, SIGMAADV, V2RETAIL) made about half of the 650 list's profit in one run.
