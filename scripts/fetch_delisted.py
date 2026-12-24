@@ -92,9 +92,9 @@ def download() -> None:
     print("Missing days:", failed or "none")
 
 
-def factors(symbol: str) -> dict:
+def factors(symbol: str, acts: pd.DataFrame | None = None) -> dict:
     """Ex-date -> what earlier prices are multiplied by, from the wording of splits and bonuses."""
-    acts = pd.read_csv(STOCKS / "events" / "corporate_actions.csv")
+    acts = pd.read_csv(STOCKS / "events" / "corporate_actions.csv") if acts is None else acts
     acts = acts[acts["SYMBOL"].str.strip().replace(OLD_NAMES).eq(symbol) & acts["SERIES"].str.strip().isin(SERIES)]
     out = {}
     for day, text in acts[["EX-DATE", "PURPOSE"]].drop_duplicates().itertuples(index=False):
@@ -111,10 +111,10 @@ def factors(symbol: str) -> dict:
     return out
 
 
-def candles(raw: pd.DataFrame, symbol: str) -> pd.DataFrame:
+def candles(raw: pd.DataFrame, symbol: str, acts: pd.DataFrame | None = None) -> pd.DataFrame:
     d = raw[raw["symbol"] == symbol].sort_values(["day", "volume"]).drop_duplicates("day", keep="last").reset_index(drop=True)
     d[["open", "high", "low", "close", "volume"]] = d[["open", "high", "low", "close", "volume"]].astype(float)
-    for ex_date, factor in factors(symbol).items():
+    for ex_date, factor in factors(symbol, acts).items():
         before = d["day"] < ex_date
         d.loc[before, ["open", "high", "low", "close"]] *= factor
         d.loc[before, "volume"] /= factor

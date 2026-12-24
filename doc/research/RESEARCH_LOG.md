@@ -3242,6 +3242,41 @@ The Microcap 250 was launched in May 2021, so there is no older list and the 202
 - **Detailed report:** `scripts/live_650_report.py` (writes `reports/live_650_2021_present.html`) takes the middle run on the 21st: ₹8,40,569, 30.1% a year over calendar time (30.7% above counts 252 trading days a year), 177 closed trades, 44.6% winners, profit factor 1.99. Realised profit is ₹2,92,469 and ₹3,65,091 was still unrealised on 2026-12-11. Microcap 250 members made 63% of the profit before tax, Midcap 150 members 4%. The 21st ranks 6th of 28 days.
 - **With ₹5,000 added every month:** `scripts/sip_report.py --live-650`, report `reports/live_650_sip.html`, run 2026-12-24. 66 additions, ₹5,30,000 put in, ended at ₹15,68,421 (range of 7 runs ₹15,45,424 to ₹15,81,898), against ₹8,40,569 with nothing added, ₹11,70,569 with the additions kept as cash, and ₹7,43,445 for the same money in the Nifty 50. XIRR 29.9%. With the additions taken out the SIP returned 29.6% a year against 30.1%, worst fall −33.7% against −33.0%; over dates 1 to 28 27.8% against 27.9%, ahead on 13. ₹6,39,998 of the ₹10,38,421 profit was unrealised at the end. It beat 100 of 100 random portfolios with the same money. Fresh starts on later days returned a little less than without additions in 7 of 7 runs each.
 
+### Nifty 500 or 650 stocks over ten years, lists as they stood at the time
+
+`scripts/test_10yr.py`, run 2026-12-25; the user's idea. Version X on the 21st, 20 stocks, sell below rank 100, ₹2,00,000, after charges, tax and 0.1% slippage, ₹1 crore trading limit for 650, 12 December 2016 to 11 December 2026. All prices are one fresh download. The pass mark was fixed before any return was seen. 2021 to 2026 had led to the choice of 650, so only the new years, 12 December 2016 to 30 June 2021 as a separate test, could confirm it.
+
+The Microcap 250 did not exist before May 2021. Until June 2021 a stand-in is used (`scripts/build_10yr_data.py lists`): the 250 largest companies by market value outside the Nifty 500 among the 1,000 most traded, renewed each April and October. This recipe was chosen from four because it shares most companies with NSE's own list since October 2021 (205 of 250 on average); returns were not looked at. NSE's market values start in January 2019, so earlier ones are carried back with each share's price, and 8 to 23 companies per list before 2019 are estimated from their turnover (mostly ones that were gone by then).
+
+| Median of dates 1 to 28 | Nifty 500, new years | 650, new years | Nifty 500, ten years | 650, ten years |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹7,03,316 | ₹8,95,133 | ₹19,81,590 | ₹35,29,866 |
+| CAGR / worst fall / Sharpe | 32.4% / −43.8% / 1.13 | 39.8% / −47.8% / 1.29 | 26.2% / −43.8% / 0.87 | 33.9% / −47.8% / 1.07 |
+| Lowest to highest end | ₹5,09,334 to ₹7,73,786 | ₹7,73,208 to ₹11,46,355 | ₹14,33,448 to ₹24,14,543 | ₹26,58,447 to ₹45,23,709 |
+| The 21st, middle of 7 runs | ₹7,32,990 | ₹8,50,907 | ₹22,33,741 | ₹33,57,864 |
+| Without its 5 best stocks, the 21st | ₹4,91,700 | ₹5,79,111 | ₹12,45,370 | ₹23,17,821 |
+| 650 ahead: runs of 7 / draws of 90 / dates of 28 | - | 7 / 88 / 27 | - | 7 / 89 / 28 |
+| The same dates with 0.5% slippage for 650 | - | 27 | - | 28 |
+| Pass mark (six checks) | - | fails 1: worst fall | - | fails 1: worst fall (information) |
+
+| Year, median of dates | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Nifty 500 | 83.9% | −26.7% | 14.0% | 68.4% | 85.8% | 2.4% | 47.6% | 27.8% | −16.2% | 28.8% |
+| 650 | 97.3% | −23.1% | 2.5% | 86.7% | 131.7% | −17.3% | 85.8% | 39.8% | −18.8% | 48.6% |
+
+- **Verdict: undecided, so the live 650 stays.** It passes the five profit checks in the new years, but its worst fall is 4 points deeper and the limit was 2.
+- **Where the deeper fall comes from:** the small-company decline from January 2018 to February 2020 (−41.2% against −35.8%). In the corona crash alone 650 fell slightly less (−34.8% against −36.8%). Both were back at their old high in August or September 2020 on most dates.
+- **Since July 2021 it is the other way round:** −33.5% against −37.0%, shallower on 28 of 28 dates.
+- **The stand-in does not seem to flatter:** used from July 2021 on, it ends at 0.92 times the official list. The weaker method of the oldest lists, values carried back, was tried on October 2021 to March 2024 with only the March 2024 file: it shares 211 of 250 companies with NSE's lists (215 the normal way) and ends level with the official list (1.00 times; 37 of its companies had no prices and were left out). But 43% of the early purchases and 58% of the early profit come from it.
+- **The fresh data repeats the earlier test:** from July 2021 the medians are ₹5,72,451 and ₹7,83,424 (₹5,78,975 and ₹7,66,102 before).
+- **MidSmallcap 400 alone**, which needs no stand-in: ₹23,23,223 over ten years, but ₹6,83,289 in the new years, no better than the Nifty 500. So the lead in the new years rests on the rebuilt microcap list.
+
+Added after seeing the result, outside the script (information only), medians of the dates over ten years: with 15% always in cash (reset daily, no cost or interest) 650 ends at ₹23,82,287 with a worst fall of −42.0%, better than the Nifty 500 on both. Without CUPID 650 ends at ₹30,44,240 and without ADANIGREEN at ₹29,53,853 (Nifty 500: ₹19,45,955 and ₹16,20,760), without GNFC and VEDL, whose old prices are distorted, at ₹34,70,504 (₹19,53,226); ahead on 28 of 28 dates each time. Of all 3-year periods ending at a month end, 650 was ahead in 88%.
+
+The lead could still be luck: 5.7 points a year over ten years (monthly log returns, average of the 28 dates), t 1.70, and resampling blocks of six months gives about a 6% chance that there is no lead. New years alone: 5.8 points, t 1.28, 13%. Since July 2021: 5.6 points, t 1.15, 13%.
+
+**Limits:** the rules were chosen on later data, so the returns themselves are probably too high for both lists; the 28 dates overlap heavily; stocks that stopped trading are sold at their last close (3 per run for 650, none for the Nifty 500; GEOMETRIC, GSKCONS, HEXAWARE, POLARIS, PRICOL and UPERGANGES, all mergers, buyouts or restructurings and none of them an insolvency); today's tax rules for long-term gains are used for 2017 too. The Nifty 500 index ended at ₹6,84,086 (13.3% a year without dividends, worst fall −38.3%).
+
 ### Adding the Nifty 500 to the live 650 stocks (750 stocks), lists as they stood at the time
 
 `scripts/test_dated_650.py`, run 2026-12-24; the user's idea. The Nifty 500 already contains the MidSmallcap 400, so adding it to the 650 only adds the 100 largest companies. Same period, rules, costs and ₹1 crore trading limit as the section above. Fixed before running: the same six checks, but against the live 650, and with 0.5% slippage for both lists in the last check. All 1,400 earlier rows of the script came out identical.

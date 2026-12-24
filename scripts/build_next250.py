@@ -44,13 +44,13 @@ NEW_NAMES = {"TradDt": "day", "TckrSymb": "symbol", "SctySrs": "series", "OpnPri
 COLUMNS = ["day", "symbol", "isin", "series", "open", "high", "low", "close", "volume", "turnover"]
 
 
-def download() -> None:
-    RAW.mkdir(parents=True, exist_ok=True)
-    index = pd.to_datetime(pd.read_csv("../backtest-data/index-india/NIFTY500_INDEX.csv")["date"].astype(str).str[:10])
-    days = [d for d in index if FIRST_RAW <= f"{d:%Y-%m-%d}" <= f"{END:%Y-%m-%d}"]
+def download(folder: Path = RAW, first: str = FIRST_RAW, last: str = f"{END:%Y-%m-%d}", index_csv: str = "../backtest-data/index-india/NIFTY500_INDEX.csv") -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    index = pd.to_datetime(pd.read_csv(index_csv)["date"].astype(str).str[:10])
+    days = [d for d in index if first <= f"{d:%Y-%m-%d}" <= last]
 
     def one(day: pd.Timestamp) -> str | None:
-        path = RAW / f"{day:%Y-%m-%d}.csv.gz"
+        path = folder / f"{day:%Y-%m-%d}.csv.gz"
         if path.exists():
             return None
         old = day <= fd.OLD_FORMAT_ENDS
@@ -73,12 +73,12 @@ def download() -> None:
         failed = [f for f in pool.map(one, days) if f]
     if failed:
         sys.exit("Missing days, run again:\n" + "\n".join(failed))
-    print(f"{len(days)} daily files in {RAW}", flush=True)
+    print(f"{len(days)} daily files in {folder}", flush=True)
 
 
-def load(renames: Dict[str, List[Tuple[str, str]]]) -> pd.DataFrame:
+def load(renames: Dict[str, List[Tuple[str, str]]], folders: Tuple[Path, ...] = (RAW,)) -> pd.DataFrame:
     """All rows under each company's latest symbol, one row per company and day."""
-    raw = pd.concat(pd.read_csv(f, keep_default_na=False, na_values=[""]) for f in sorted(RAW.glob("*.csv.gz")))
+    raw = pd.concat(pd.read_csv(f, keep_default_na=False, na_values=[""]) for folder in folders for f in sorted(folder.glob("*.csv.gz")))
     renamed = raw["symbol"].isin(renames)
     pairs = raw.loc[renamed, ["symbol", "day"]]
     raw.loc[renamed, "symbol"] = [latest_name(s, d, renames) for s, d in pairs.itertuples(index=False)]
