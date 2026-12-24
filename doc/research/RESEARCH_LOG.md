@@ -3335,3 +3335,39 @@ Fixed before running: a separate verdict for each way, by the same six checks (1
 - **Price check:** against NSE's daily files 878 of 996 stocks have the same daily change (within 2 points) on every day, 107 differ on 1 to 3 days and 11 on 4 to 7; the 3 property trusts were not compared, and HINDWAREAP is itself built from NSE's files. The 650 with the lists as they were ends at ₹6,02,061 with the fresh prices and ₹6,09,698 with the old ones. The only false loss held was the STAR demerger, in both lists.
 - **Different from the ₹8.41 lakh above** because this test starts in December 2021 and not in July 2021.
 - **Limits:** five years, mostly good for smaller companies; the 28 dates overlap heavily; no dividends.
+
+### Not buying stocks that are hard to sell: trade-to-trade series, or often locked at the daily price limit
+
+`scripts/test_circuit_filter.py`, run 2026-12-24. The user saw flat candles in SIGMAADV, second on the dry-run list. They are days locked at the 5% price limit, not days without trading: on 2026-10-01 5,42,861 shares (about ₹58 crore) traded, all at ₹1,076.90. On the 24th it had 8 such days in the last 126 and was in the BE series (delivery only, no selling on the day of purchase).
+
+Live 650-stock rule, lists as they stood, ₹1 crore a day, July 2021 to 11 December 2026. A flagged stock is not bought and the next rank takes its place; holdings are kept. Series come from NSE's daily files, always of the last trade before the check. Fixed before running: the six checks against the live rule, 0.5% slippage for both in the last one, worst fall reported but not judged. The limit of 5 days was set after seeing SIGMAADV, and before any returns.
+
+| | Live | No BE/BZ | No locked (5+ days of 126) | Neither |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹8,40,569 | ₹6,91,565 | ₹7,70,630 | ₹6,17,010 |
+| CAGR / worst fall / Sharpe | 30.7% / −33.1% / 0.98 | 26.0% / −35.6% / 0.82 | 28.6% / −30.7% / 0.92 | 23.4% / −33.6% / 0.74 |
+| Ending value, dates 1 to 28, median | ₹7,66,102 | ₹6,86,405 | ₹7,63,630 | ₹6,52,899 |
+| CAGR / worst fall / Sharpe, dates 1 to 28, median | 28.4% / −34.0% / 0.89 | 25.8% / −34.7% / 0.81 | 28.3% / −32.9% / 0.91 | 24.7% / −33.6% / 0.78 |
+| Without its 5 best stocks | ₹5,62,003 | ₹4,35,971 | ₹5,12,865 | ₹4,30,555 |
+| 20% of the stocks missing, median of 90 draws | ₹7,18,673 | ₹6,57,599 | ₹6,82,441 | ₹6,25,535 |
+| Ahead of live: runs of 7 / draws of 90 / dates of 28 | - | 0 / 15 / 4 | 0 / 20 / 13 | 0 / 5 / 4 |
+| Smaller worst fall, dates of 28 | - | 11 | 20 | 17 |
+| Pass mark (six checks) | - | fails all 6 | fails all 6 | fails all 6 |
+
+Purchases of the live rule over all 28 dates, price change before costs (the dates overlap, so these are not independent):
+
+| Bought while | Purchases | Stocks | Winners | Median | Mean | Mean without the best stock | Worst 5% |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| In BE or BZ | 850 | 45 | 54% | 3.5% | 31.8% | 19.1% | −33% |
+| 5+ one-price days | 334 | 20 | 43% | −2.3% | 27.3% | 20.1% | −43% |
+| None of these | 4,611 | 278 | 49% | 0.1% | 20.6% | 18.3% | −34% |
+
+- **Verdict: rejected; keep the live rule.** Leaving out BE stocks clearly costs profit and does not reduce the worst fall. Leaving out locked stocks costs nothing over all dates but gains nothing either.
+- **BE stocks did as well as the others,** also without the best one (CGPOWER).
+- **Locked stocks had fewer winners and a worse bad end** (−43% against −34%), but that is 20 stocks, and BCG alone made 18 of the 33 purchases that lost 35% or more. The filter makes the worst fall about 1 point smaller and helped in 2022 (26 of 28 dates), but cost profit in 2021 (behind on all 28).
+- **Getting stuck was very rare:** the backtest could not make 32 sales on the check day, of roughly 5,000 in 28 runs. 29 of them were at the upper limit, where a sale is normally possible; only 2 were at the lower limit (VEEDOL, August 2021, sold 10% and 15% lower a month later). One had no candle (TVSHLTD). This counts days locked from open to close; the stricter runs below also cover opens at the limit.
+- **Other settings:** 1, 3 and 10 days end at ₹6,73,463, ₹7,73,779 and ₹7,60,625, ahead on 6, 13 and 9 dates. Selling flagged holdings too: ₹6,91,349, ahead on 6.
+- **Stricter trading changes nothing** (no purchase at an open at the upper limit, no sale at an open at the lower limit): live ₹7,70,067, no BE ₹6,70,472 (ahead on 2 dates), no locked ₹7,61,956 (13).
+- **SIGMAADV itself** was bought on all 28 dates, between October and December 2026, and is still held in each: too recent to say anything.
+- **Checks:** 159 runs of the live rule equal `reports/dated_650.csv`; every ranked member had a known series before each check; in the no-BE run on the 21st, no BE stock was bought and BE holdings were kept.
+- **Limits:** few cases, most from 2021 (about 9 of the top 20 were in BE at a check then, 1 to 3 since), so recent years say little: in 2025 and 2026 no BE is ahead on 15 of 28 dates each. A prevented sale waits a month here; by hand it can be tried again the next day. Purchases are about ₹10,000 to ₹40,000, so filling larger orders is not tested.
