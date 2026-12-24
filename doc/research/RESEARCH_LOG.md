@@ -3265,3 +3265,73 @@ The Microcap 250 was launched in May 2021, so there is no older list and the 202
 - **The trading limit does not change it:** 750 ends at ₹6,67,479 without a limit and ₹6,81,115 with ₹5 crore, against ₹7,75,604 and ₹7,89,597 for 650.
 - **Different from the follow-up on today's lists**, where 750 was ahead of 650 with a ₹1 crore limit (₹47,55,206 against ₹43,66,206): those lists use hindsight and cover 2020 to 2026, so this test counts for more.
 - **Limits:** five and a half years, mostly good for small companies, and the 28 dates overlap heavily. With stocks missing the gap is small.
+
+### The live 650 plus the 250 most traded companies below them (900 stocks), lists rebuilt every month
+
+`scripts/test_dated_900.py`, run 2026-12-24; from the user's question about the Nifty 1000. That index is the Nifty 500, the Microcap 250 and 250 smaller companies. Its 100 largest companies were rejected in the section above, so only the 250 are new. Same period, rules, costs and ₹1 crore trading limit. Fixed before running: the same six checks against the live 650, with 0.5% slippage for 900 against 0.1% for 650 in the last one.
+
+NSE launched the Nifty 1000 on 12 November 2026 and has no older list. `scripts/build_next250.py` uses a stand-in: on the 1st of each month, the 250 companies outside the 750 with the highest median turnover over the 126 trading days before, traded on 90% of those days and not in the BZ series. 1,086 companies were in it at some time; 548 had no prices yet (521 from Zerodha, 27 built from NSE's daily files). In December 2026 it shares 157 of 250 companies with NSE's own list, so this is a test of heavily traded smaller companies, not of the exact Nifty 1000.
+
+| | 650 (live) | 900 |
+| :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹8,40,569 | ₹10,88,882 |
+| CAGR / worst fall / Sharpe | 30.7% / −33.1% / 0.98 | 37.1% / −37.5% / 1.16 |
+| Ending value, dates 1 to 28, median | ₹7,66,102 | ₹10,60,680 |
+| CAGR / worst fall / Sharpe, dates 1 to 28, median | 28.4% / −34.0% / 0.89 | 36.4% / −37.9% / 1.13 |
+| 2022 / 2023 / 2024, dates 1 to 28, median | −12.2% / 83.3% / 38.0% | −16.8% / 81.9% / 60.0% |
+| 2025 / 2026, dates 1 to 28, median | −16.5% / 47.1% | −19.1% / 71.9% |
+| Without its 5 best stocks | ₹5,62,003 | ₹5,56,270 |
+| 20% of the stocks missing, median of 90 draws | ₹7,33,538 | ₹10,82,349 |
+| Middle of 100 random portfolios / beaten | ₹3,70,930 / 100 | ₹3,66,434 / 100 |
+| Ahead of 650: runs / draws of 90 / dates of 28 | - | 7 / 87 / 27 |
+| Pass mark (six checks) | - | fails 1: without its 5 best stocks |
+
+Follow-up, added while the first run was going (information only), medians over dates 1 to 28:
+
+| | Ending value | Worst fall | Dates ahead of 28 | Draws ahead of 90 | 2025-2026 (dates ahead) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 650 | ₹7,66,102 | −34.0% | - | - | 24% |
+| 900 | ₹10,60,680 | −37.9% | 27 | 87 | 39% (25) |
+| 900, the 250 changed twice a year as NSE does | ₹9,79,863 | −36.5% | 27 | 71 | 36% (24) |
+| 650 without CUPID | ₹6,80,026 | −34.0% | - | - | 12% |
+| 900 without CUPID | ₹7,28,158 | −40.1% | 19 | 73 | −7% (0) |
+| 900 twice a year, without CUPID | ₹7,49,029 | −37.0% | 18 | 47 | −1% (3) |
+
+- **Verdict: not better under the pass mark; keep the 650.** It fails narrowly, on one check: without the 5 best stocks the two are about level (900 is ahead in 3 of the 7 runs).
+- **One stock explains most of the lead.** CUPID, bought in August or September 2025 when it was in neither index, made about ₹3.7 lakh of the ₹6.3 lakh the extra companies earned on the 21st. The rise is real (Zerodha's prices match NSE's), but without it the lead shrinks from ₹2.9 lakh to ₹0.5 lakh, and in 2025-2026 900 is behind on all 28 dates.
+- **Not worthless:** up to 2024 900 is ahead on 25 of 28 dates even without CUPID, and costs do not explain it away (ahead on 25 dates with the higher slippage).
+- **Rougher:** the worst fall is deeper on 26 of 28 dates, and 2022 was worse on 24 and 2025 on 20.
+- **The trading limit:** at ₹5 crore a day 900 ends at ₹9,25,314 against ₹7,89,597, ahead on 23 dates.
+- **Checks:** 125 runs of the 650 equal `reports/dated_650.csv`. Runs with missing stocks and random picks draw from more companies, so they differ. Every new Zerodha file was compared with NSE's daily files. Over all 28 dates, and in the runs behind the failed check, no extra stock was held through an opening gap above 20%; the STAR demerger of 2024-12-06 costs both lists about the same.
+- **Limits:** the stand-in list; five and a half years, mostly good for small companies; the 28 dates overlap heavily.
+
+### All 1,000 stocks of the Nifty 1000 against the live 650, five years
+
+`scripts/test_nifty1000.py`, report `scripts/nifty1000_report.py` (`reports/nifty1000_vs_live.html`, and `reports/nifty1000_stocks.csv` with one row for each stock), run 2026-12-24. Asked for by the user as a fresh test: NSE's official list, all prices downloaded again, no stock left out for an earlier result. Version X, 20 stocks, sell below rank 100, checked on the 21st, ₹2,00,000 from 2021-12-23, after charges, tax and 0.1% slippage, bought only above ₹1 crore a day, as live.
+
+- **Official lists:** NSE's Nifty 1000 of 2026-12-24 and the live app's 647 stocks of that day, all the way back, to 2026-12-23. This uses hindsight.
+- **As it was:** the members on each check day, to 2026-12-11. The 250 smallest are the stand-in described in the section above. The fresh prices again, and older folders only for companies that have left the list.
+
+Fixed before running: a separate verdict for each way, by the same six checks (1000 pays 0.5% slippage against 0.1% in the last one).
+
+| | Official: 650 | Official: 1000 | As it was: 650 | As it was: 1000 |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹12,72,479 | ₹9,28,204 | ₹6,02,048 | ₹6,33,659 |
+| CAGR (252 days) / worst fall / Sharpe | 45.6% / −34.4% / 1.39 | 36.6% / −37.1% / 1.14 | 25.3% / −31.8% / 0.80 | 26.6% / −35.7% / 0.82 |
+| Ending value, dates 1 to 28, median | ₹11,60,752 | ₹9,25,222 | ₹5,80,911 | ₹6,26,609 |
+| 2022 / 2023 / 2024, dates 1 to 28 | −8.5% / 101.1% / 82.6% | −11.9% / 81.6% / 92.8% | −10.3% / 82.0% / 42.6% | −19.7% / 71.0% / 58.3% |
+| 2025 / 2026, dates 1 to 28 | −8.3% / 82.9% | −13.5% / 73.5% | −15.8% / 47.9% | −18.3% / 70.1% |
+| Without its 5 best stocks | ₹6,01,917 | ₹4,92,621 | ₹4,03,517 | ₹3,36,159 |
+| Without its best stock, dates 1 to 28 | ₹8,79,224 | ₹7,08,509 | ₹5,17,659 | ₹4,31,719 |
+| No trading limit, dates 1 to 28 | ₹12,68,512 | ₹13,61,107 | ₹5,91,875 | ₹6,11,702 |
+| 1000 ahead: runs / draws of 90 / dates of 28 | - | 0 / 3 / 3 | - | 7 / 67 / 19 |
+| Pass mark (six checks) | - | fails all 6 | - | fails 5 |
+
+- **Verdict: not better either way; keep the 650.**
+- **Official lists:** on the 21st the 353 stocks outside the live list were 58 of 181 purchases and made 6% of the profit, in places better 650 stocks would have had.
+- **As it was, 1000 ends slightly higher** (ahead on 19 dates), but CUPID made 48% of its profit on the 21st. Without each run's best stock it is ahead on 2 of 28 dates. Its worst fall is deeper on 26 dates and 2022 was worse on 27.
+- **Without the ₹1 crore rule** 1000 is ahead on 22 of 28 dates with the official lists. In the four dates examined about a third of that profit came from stocks trading under ₹1 crore a day when bought (SIGMAADV, NPST at about ₹7 lakh), which today's list only holds because they grew. With the lists as they were it is ahead on 17 dates.
+- **Nothing skipped:** all 1,000 stocks have prices; 966 were ranked at least once, 711 reached the top 100 at some check and 163 were bought. The other 34 were listed under 12 months before the last check. At the first check, in January 2022, only 748 of the 1,000 were listed.
+- **Price check:** against NSE's daily files 878 of 996 stocks have the same daily change (within 2 points) on every day, 107 differ on 1 to 3 days and 11 on 4 to 7; the 3 property trusts were not compared, and HINDWAREAP is itself built from NSE's files. The 650 with the lists as they were ends at ₹6,02,061 with the fresh prices and ₹6,09,698 with the old ones. The only false loss held was the STAR demerger, in both lists.
+- **Different from the ₹8.41 lakh above** because this test starts in December 2021 and not in July 2021.
+- **Limits:** five years, mostly good for smaller companies; the 28 dates overlap heavily; no dividends.

@@ -61,7 +61,6 @@ def members(spells: pd.DataFrame, day: pd.Timestamp) -> set:
 
 
 def init(start: str = mm.START) -> None:
-    global GAPPED, EVER_GAPPED
     mm.init(start=start)
     days = mm.CLOSES.index
     for name, files in FILES.items():
@@ -72,18 +71,24 @@ def init(start: str = mm.START) -> None:
     for folder in FOLDERS:
         dfs.update(loader.load_universe_data(STOCKS + folder, symbols=names))
     assert len(dfs) > 750, "prices are missing, see the top of this file"
+    use_prices(dfs)
+    assert mm.CLOSES.index.equals(days), "the added prices have other trading days"
+
+
+def use_prices(dfs: Dict[str, pd.DataFrame]) -> None:
+    """Make these stocks the ones every run sees, from mm.START to mm.END."""
+    global GAPPED, EVER_GAPPED
     dfs = {s: d[d["dt"] <= mm.END].set_index("dt", drop=False) for s, d in sorted(dfs.items())}
     dfs = {s: d for s, d in dfs.items() if len(d)}
     mm.DFS = {s: d.reset_index(drop=True) for s, d in dfs.items()}
     closes, opens = (pd.DataFrame({s: d[c] for s, d in dfs.items()}).sort_index() for c in ("close", "open"))
     gap = pd.DataFrame({s: (d["open"] / d["close"].shift(1) - 1).abs() > MAX_GAP for s, d in dfs.items()}).reindex(closes.index).eq(True)
     EVER_GAPPED = set(gap.columns[gap.any()])
-    GAPPED = gap.astype(float).rolling("365D", closed="left").max().gt(0).loc[days]
+    GAPPED = gap.astype(float).rolling("365D", closed="left").max().gt(0).loc[mm.START:]
     for s, d in dfs.items():  # stopped trading: can still be sold at the last close
         opens.loc[opens.index > d.index[-1], s] = d["close"].iloc[-1]
     mm.CLOSES, mm.OPENS = closes.loc[mm.START:].copy(), opens.loc[mm.START:]
     mm.CLOSES.iloc[0] = closes.ffill().loc[mm.START:].iloc[0]
-    assert mm.CLOSES.index.equals(days), "the added prices have other trading days"
 
 
 @lru_cache(maxsize=None)
