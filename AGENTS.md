@@ -35,8 +35,10 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Live strategy on other stock lists | `venv/bin/python scripts/test_universe.py`, the same with `--follow-up`, then `scripts/universe_html.py` (writes `reports/universe.html`) | No |
 | Live strategy on the index lists as they stood at the time | `venv/bin/python scripts/test_dated_lists.py` (needs `scripts/fetch_former_members.py` and `scripts/fetch_delisted.py` once) | No (the downloads: Kite, NSE) |
 | 650 stocks (MidSmallcap 400 + Microcap 250) on the lists as they stood, from July 2021 | `venv/bin/python scripts/test_dated_650.py` (~2 min; needs `scripts/build_microcap_lists.py FOLDER`, then `fetch_former_members.py --microcap` and `fetch_delisted.py --microcap` once) | No (the downloads: Kite, NSE) |
-| Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
-| Live strategy with money added every month | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (all the data: `--start 2018-06-01`) (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; realised and unrealised P&L, margin invested and cash by month; same data as above) | No |
+| Report of the current live strategy (650 stocks, lists as they stood, from July 2021) | `venv/bin/python scripts/live_650_report.py` (~6 s; writes `reports/live_650_2021_present.html`; run `scripts/test_dated_650.py` first) | No |
+| Older report from January 2019, on today's Nifty 500 list | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
+| Current live strategy (650 stocks) with money added every month, from July 2021 | `venv/bin/python scripts/sip_report.py --live-650 [--monthly 5000] [--start 2024-01-01]` (~25 s; writes `reports/live_650_sip.html`) | No |
+| The same on today's Nifty 500 list (older) | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (all the data: `--start 2018-06-01`) (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; realised and unrealised P&L, margin invested and cash by month; same data as above) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
@@ -82,13 +84,14 @@ scripts/test_dated_650.py # The same for MidSmallcap 400 + Microcap 250 with a t
 scripts/build_microcap_lists.py # Rebuilds the Microcap 250 members since June 2021 from NSE's notices, into ../backtest-data/index-members-nse/
 scripts/fetch_former_members.py, fetch_delisted.py # Prices of former Nifty 500 members from Zerodha, and of delisted ones from NSE's daily files, into ../backtest-data/stocks-nse/daily-former-nifty500/ (--microcap: daily-former-microcap250/)
 scripts/fetch_microcap.py # Microcap 250 and Smallcap 500 prices that daily/ lacks, into ../backtest-data/stocks-nse/daily-beyond-nifty500/
-scripts/live_strategy_report.py # Live strategy vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
+scripts/live_650_report.py # Current live strategy (650 stocks) in detail against the Nifty 500 list it replaced; reuses test_dated_650.py
+scripts/live_strategy_report.py # Rules of 2026-12-23 on today's Nifty 500 list vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
 scripts/sip_report.py     # Live strategy with a monthly SIP against nothing added; unit_value() takes the additions out of returns and falls
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/fetch_etf.py      # Daily candles of an ETF (default GOLDBEES) into ../backtest-data/etf-nse/daily/
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_live_strategy_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py, test_dated_lists.py
+tests/                    # Real pytest suite: test_live_strategy_report.py, test_live_650_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py, test_dated_lists.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/niftymidsmallcap400.csv, niftymicrocap250.csv # Starting copy of the LIVE stock lists; the scan refreshes them from NSE before each monthly list and then uses data/cache/lists/
@@ -194,6 +197,7 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
 | Monthly SIP / capital infusion, breakout strategy (`test_capital_infusion.py`) | Supported via `manage_portfolio.py add-funds`. The recorded "halves DD" is not reliable: the fall was measured on a curve that includes the deposits, which hide losses |
+| Current live strategy (650 stocks, lists as they stood) with ₹5,000 added every month from July 2021 (`sip_report.py --live-650`) | Works; nothing to change in the rules — ₹5.30L put in became ₹15.68L vs ₹8.41L from ₹2L alone (₹11.71L with the additions kept as cash; the SIP is above that on 28 of 28 dates). Return per year with additions taken out is the same (27.8% vs 27.9% over dates 1–28), and so is the worst fall (−34.3% vs −34.0%) |
 | Live strategy with ₹5,000 added every month, all the data from June 2018 (`sip_report.py --start 2018-06-01`) | Works; nothing to change in the rules — ₹7.10L put in became ₹91.32L vs ₹44.70L from ₹2L alone (₹49.80L with the additions kept as cash). Return per year with additions taken out about the same (42.4% vs 42.1% over dates 1–28); worst fall about 3 points smaller, but hardly over the last 5 years (−33.6% vs −33.7%). Fresh start on 2024-01-01: ₹3.75L became ₹7.96L vs ₹5.29L, and the return per year was lower than live's on 26 of 28 dates (median 37.5% vs 42.1%) |
 
 ---

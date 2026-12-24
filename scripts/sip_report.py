@@ -3,10 +3,12 @@ scripts/sip_report.py
 =====================
 The live strategy (version X on the 21st) with a fixed amount added every month, against the same strategy without additions.
 
-  venv/bin/python scripts/sip_report.py [--monthly 5000]    # writes reports/live_strategy_sip.html
+  venv/bin/python scripts/sip_report.py --live-650          # the rules live since 2026-12-24, from July 2021, writes reports/live_650_sip.html
+  venv/bin/python scripts/sip_report.py [--monthly 5000]    # on today's Nifty 500 list, writes reports/live_strategy_sip.html
   venv/bin/python scripts/sip_report.py --start 2018-06-01  # all the data: the ranking needs 12 months of prices, which begin in June 2017
   venv/bin/python scripts/sip_report.py --start 2024-01-01  # fresh start on that day, writes reports/live_strategy_sip_from_2024-01-01.html
 
+--live-650 chooses from MidSmallcap 400 + Microcap 250 as those lists stood, with the trading limit (scripts/test_dated_650.py).
 The money arrives before the open of the first trading day of each month, from the month after the start. As in the live
 strategy, it waits for the next check on the 21st and only buys new stocks: holdings are never topped up.
 Ending values cannot be compared directly, because the SIP puts in more money. So returns, Sharpe and falls are worked out
@@ -32,6 +34,7 @@ import pandas as pd
 from tabulate import tabulate
 
 from scripts import live_strategy_report as rep
+from scripts import test_dated_650 as d650
 from scripts import test_monthly_momentum as mm
 from scripts.monthly_momentum_html import AQUA, BLUE, CSS, LIGHT, ORANGE, TABLE_JS, heatmap, long_date, monthly_returns, pct, signed, table
 from scripts.test_capital_infusion import compute_xirr
@@ -44,6 +47,7 @@ FIRST = "2018-06-01"  # earliest start: 12 months after the first prices
 STARTS = {"2026 so far": "2026-01-01", "Last 12 months": "2025-12-12", "Last 2 years": "2024-12-12", "Last 5 years": "2021-12-12",
           "Since January 2019": rep.START}
 DATES = range(1, 29)
+LIVE_650 = False  # set by init()
 
 
 def month_starts(calendar: pd.DatetimeIndex, amount: float) -> Dict[pd.Timestamp, float]:
@@ -109,12 +113,22 @@ def daily_account(run: dict, deposits: Dict[pd.Timestamp, float], capital: float
     return d
 
 
-def init(start: str) -> list:
+def init(start: str, live_650: bool = False) -> list:
+    global LIVE_650
+    LIVE_650 = live_650
     rep.START = start  # the index lines of the live strategy report begin here too
+    if live_650:
+        d650.init()
+        return []
     return rep.init(mm.END, start, True)
 
 
 def simulate(start: str, date: int, dp: float, amount: float, seed: int = 0) -> Tuple[dict, Dict[pd.Timestamp, float]]:
+    if LIVE_650:
+        deposits = month_starts(mm.CLOSES.loc[start:].index, amount)
+        run = partial(d650.simulate, "650", date, d650.LIMIT, dp, start=start, deposits=deposits)
+        r = run()
+        return (run(plan=r["plan"], seed=seed) if seed else r), deposits
     opens, closes = mm.OPENS.loc[start:], mm.CLOSES.ffill().loc[start:]
     ranked = mm.ORDERS[rep.LIVE] if date == mm.CFG.momentum.rebalance_day else rep.orders_on(date, rank_per_volatility)
     deposits = month_starts(closes.index, amount)
@@ -147,26 +161,31 @@ JS = rep.CHART_JS + """
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--monthly", type=float, default=5000.0, help="amount added every month (default 5000)")
-    parser.add_argument("--start", default=rep.START, help="fresh start with the capital in cash on this day, YYYY-MM-DD, 2018-06-01 or later")
+    parser.add_argument("--start", help=f"fresh start with the capital in cash on this day, YYYY-MM-DD, {FIRST} or later ({d650.START} with --live-650)")
+    parser.add_argument("--live-650", action="store_true", help="MidSmallcap 400 + Microcap 250 as the lists stood, instead of today's Nifty 500")
     options = parser.parse_args()
-    monthly, start_day = options.monthly, options.start
-    if not pd.Timestamp(FIRST) <= pd.Timestamp(start_day) < pd.Timestamp(mm.END) - pd.DateOffset(months=2):
-        parser.error(f"--start must be from {FIRST} to two months before {mm.END}")
+    live_650, first = options.live_650, d650.START if options.live_650 else FIRST
+    full = d650.START if live_650 else rep.START  # the report's usual start
+    monthly, start_day = options.monthly, options.start or full
+    if not pd.Timestamp(first) <= pd.Timestamp(start_day) < pd.Timestamp(mm.END) - pd.DateOffset(months=2):
+        parser.error(f"--start must be from {first} to two months before {mm.END}")
     start_day = f"{pd.Timestamp(start_day):%Y-%m-%d}"
-    starts = STARTS if start_day == rep.START else {f"Since {long_date(start_day)}": start_day}
-    if start_day < rep.START:
-        starts = STARTS | starts
-    out = OUT if start_day == rep.START else OUT.with_name(f"{OUT.stem}_from_{start_day}.html")
+    usual = {**{k: v for k, v in STARTS.items() if v != rep.START}, f"Since {long_date(full)}": full} if live_650 else STARTS
+    starts = usual if start_day == full else {f"Since {long_date(start_day)}": start_day}
+    if start_day < full:
+        starts = usual | starts
+    base = OUT.with_name("live_650_sip.html") if live_650 else OUT
+    out = base if start_day == full else base.with_name(f"{base.stem}_from_{start_day}.html")
     if not monthly > 0:
         parser.error("--monthly must be above 0")
 
-    load_from = min(start_day, rep.START)
-    left_out = init(load_from)
+    load_from = min(start_day, full)
+    left_out = init(load_from, live_650)
     capital, live_day = mm.CFG.capital.total_capital, mm.CFG.momentum.rebalance_day
     jobs = [(start, live_day, dp, a, 0) for start in starts.values() for dp in mm.DP for a in (0.0, monthly)]
     jobs += [(start_day, date, float(np.median(mm.DP)), a, 0) for date in DATES if date != live_day for a in (0.0, monthly)]
     jobs += [(start_day, live_day, float(mm.DP[i % len(mm.DP)]), monthly, i) for i in range(1, mm.SEEDS + 1)]
-    with get_context("spawn").Pool(8, initializer=init, initargs=(load_from,)) as pool:
+    with get_context("spawn").Pool(8, initializer=init, initargs=(load_from, live_650)) as pool:
         df = pd.DataFrame(pool.map(job, jobs, chunksize=2))
     df, rand = df[df["seed"] == 0], df[df["seed"] > 0]
 
@@ -287,11 +306,21 @@ def main() -> None:
     best, worst = rep.stock_rows(sip_run)
     falls_table = rep.fall_table(units["SIP"], nifty50)
     beaten = int((rand["end"] < ends[True].median()).sum())
-    ranked = len(mm.ORDERS[rep.LIVE][checks[0]])
+    if live_650:
+        universe = f"MidSmallcap 400 + Microcap 250, at least ₹{d650.LIMIT} crore traded a day"
+        hindsight = ("The stock lists are used as they stood on each check day. There is no Microcap 250 list before mid-2021, so the 2020 crash is not in this test. "
+                     "The rules were chosen after seeing most of this period.")
+        tested = f"First check: {long_date(checks[0])}. A stock is not bought in the 12 months after an opening gap above 20%, as in the live app."
+    else:
+        universe = "today's Nifty 500 list"
+        hindsight = ("The test uses today's Nifty 500 list for every past year, which makes both results look better than reality. The rules were also chosen after seeing "
+                     "most of this period.")
+        tested = (f"{len(mm.DFS)} stocks are tested; {len(mm.ORDERS[rep.LIVE][checks[0]])} had a full year of prices at the first check on {long_date(checks[0])}. "
+                  f"Left out because of an opening gap above 20%, mostly demergers or bad data: {escape(', '.join(left_out))}.")
     luck = f"100 random portfolios with the same money, which buy and sell as often, ended between {rs(rand['end'].min())} and {rs(rand['end'].max())} (middle {rs(rand['end'].median())}). The SIP beat {beaten} of 100."
     html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live strategy with {rs(monthly)} added every month</title><style>{CSS}</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></head><body><main>
-<header><h1>Live strategy with {rs(monthly)} added every month</h1><p>Monthly momentum, version {rep.LIVE}, checked on the {live_day}st. Same rules in both; only the added money differs.</p>
+<header><h1>Live strategy with {rs(monthly)} added every month</h1><p>Monthly momentum, version {rep.LIVE}, checked on the {live_day}st, on {universe}. Same rules in both; only the added money differs.</p>
 <p class="note">Backtest, {since} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage per side.
 * = additions taken out, so new money does not count as profit.</p>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
@@ -300,7 +329,7 @@ def main() -> None:
 <li>The SIP ends higher mainly because more money went in. Compare it with the live result plus the same money kept as cash: {rs(live["end"] + added)}.</li>
 <li>{open_note}</li>
 <li>The two yearly returns answer different questions. XIRR depends on when your money went in. Use the row with additions taken out to compare the strategies.</li>
-<li>The test uses today's Nifty 500 list for every past year, which makes both results look better than reality. The rules were also chosen after seeing most of this period.</li>
+<li>{hindsight}</li>
 <li>{luck}</li></ul></section>
 <section><h3>SIP against the live strategy</h3>{table(["", *columns], rows)}
 <p class="note">Middle of 7 runs with slightly different DP charges. Range of ending values: SIP {ranges[True]}; live {ranges[False]}. The index columns have no costs, tax or dividends.</p></section>
@@ -332,7 +361,7 @@ The SIP ended above live plus additions as cash on {beats_cash} of {len(by_date)
 <li>{rs(monthly)} arrives before the open of the first trading day of each month, from {long_date(min(deposits))} to {long_date(max(deposits))}.</li>
 <li>It waits as cash until the next check on the {live_day}st. It makes new purchases bigger; stocks already held are not topped up.</li>
 <li>Tax is paid from the portfolio each April in both versions. Tax on unsold gains is not included.</li>
-<li>{len(mm.DFS)} stocks are tested; {ranked} had a full year of prices at the first check on {long_date(checks[0])}. Left out because of an opening gap above 20%, mostly demergers or bad data: {escape(", ".join(left_out))}.</li></ul></section>
+<li>{tested}</li></ul></section>
 </main><script>const DATA = {json.dumps(data)};{JS}{TABLE_JS}</script></body></html>"""
     out.parent.mkdir(exist_ok=True)
     out.write_text(html, encoding="utf-8")
@@ -346,7 +375,7 @@ The SIP ended above live plus additions as cash on {beats_cash} of {len(by_date)
     show([[re.sub("<.*?>", "", c) for c in r] for r in month_rows], [h.replace("&amp;", "&") for h in month_head])
     show(date_rows, ["Days 1 to 28", "SIP", "Live", "SIP better"])
     print(f"\n{len(deposits)} additions, {rs(added)}, became {rs(gain)} ({pct(extra)} a year). Live + additions as cash {rs(live['end'] + added)}; SIP above it on {beats_cash} days."
-          f"\nRange of 7 runs: SIP {ranges[True]}; live {ranges[False]}\n{used}\n{open_note}\n{luck}\nFirst check {checks[0].date()}, {ranked} stocks ranked\nWrote {out}")
+          f"\nRange of 7 runs: SIP {ranges[True]}; live {ranges[False]}\n{used}\n{open_note}\n{luck}\n{tested}\nWrote {out}")
 
 
 if __name__ == "__main__":

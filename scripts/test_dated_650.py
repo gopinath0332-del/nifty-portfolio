@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Tuple
@@ -61,21 +62,25 @@ def init() -> None:
     dated.init(START)
 
 
+def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(), start: str = START, **more) -> dict:
+    """One run on a list as it stood, leaving out the stocks in `gone`, with a fresh start on `start`. Needs init()."""
+    opens, turnover = uni.tradable()
+    small = {d: set(turnover.columns[~(turnover.loc[d] >= limit)]) for d in dated.ranking(date)} if limit else {}
+    orders, blocked = dated.orders_and_blocked(name, date, gone, too_small=small)
+    orders = {d: o for d, o in orders.items() if d >= pd.Timestamp(start)}
+    return mm.simulate(opens.loc[start:], mm.CLOSES.ffill().loc[start:], orders, mm.CFG.capital.total_capital, mm.costs(True, dp), mm.CFG.tax, slots=20,
+                       sell_below=mm.SELL_BELOW["X"], far=blocked, **more)
+
+
 def job(a: Tuple[str, int, str, int, float, float, int]) -> dict:
     """One run. kind: main, without (that run's 5 best stocks), thinned (20% of the stocks missing) or random."""
     kind, date, name, limit, slip, dp, draw = a
     mm.SLIPPAGE_PCT = slip
-    opens, turnover = uni.tradable()
-    small = {d: set(turnover.columns[~(turnover.loc[d] >= limit)]) for d in dated.ranking(date)} if limit else {}
     gone = set()
     if kind == "thinned":
         stocks = sorted(mm.DFS)
         gone = set(np.random.default_rng([date, draw]).choice(stocks, int(len(stocks) * ex.MISSING), replace=False))
-
-    def run(gone: set, **more) -> dict:
-        orders, blocked = dated.orders_and_blocked(name, date, gone, too_small=small)
-        return mm.simulate(opens, mm.CLOSES, orders, mm.CFG.capital.total_capital, mm.costs(True, dp), mm.CFG.tax, slots=20,
-                           sell_below=mm.SELL_BELOW["X"], far=blocked, **more)
+    run = partial(simulate, name, date, limit, dp)
 
     r = run(gone)
     if kind == "without":
