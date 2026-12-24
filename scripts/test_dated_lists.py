@@ -96,11 +96,15 @@ def ranking(date: int) -> Dict[pd.Timestamp, List[str]]:
     return vr.orders_on(date, rank_per_volatility)
 
 
-def orders_and_blocked(name: str, date: int, gone: set, old_gap_rule: bool = False, too_small: Dict[pd.Timestamp, set] = {}) -> Tuple[dict, dict]:
-    """The members' ranking with every other stock after it, so a holding that left is sold; and the stocks that may not be bought."""
+def orders_and_blocked(name: str, date: int, gone: set, old_gap_rule: bool = False, too_small: Dict[pd.Timestamp, set] = {},
+                       more_checks: Dict[pd.Timestamp, List[str]] = {}) -> Tuple[dict, dict]:
+    """The members' ranking with every other stock after it, so a holding that left is sold; and the stocks that may not be bought.
+
+    more_checks: rankings on days besides the monthly ones.
+    """
     today = name.endswith(" today")
     spells, orders, blocked = SPELLS[name.removesuffix(" today")], {}, {}
-    for day, order in ranking(date).items():
+    for day, order in {**ranking(date), **more_checks}.items():
         allowed = members(spells, pd.Timestamp(mm.END) if today else day) - gone - (EVER_GAPPED if old_gap_rule else set()) - too_small.get(day, set())
         ranked = [s for s in order if s in allowed]
         rest = sorted(set(mm.DFS) - set(ranked))

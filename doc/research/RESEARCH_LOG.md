@@ -3371,3 +3371,120 @@ Purchases of the live rule over all 28 dates, price change before costs (the dat
 - **SIGMAADV itself** was bought on all 28 dates, between October and December 2026, and is still held in each: too recent to say anything.
 - **Checks:** 159 runs of the live rule equal `reports/dated_650.csv`; every ranked member had a known series before each check; in the no-BE run on the 21st, no BE stock was bought and BE holdings were kept.
 - **Limits:** few cases, most from 2021 (about 9 of the top 20 were in BE at a check then, 1 to 3 since), so recent years say little: in 2025 and 2026 no BE is ahead on 15 of 28 dates each. A prevented sale waits a month here; by hand it can be tried again the next day. Purchases are about ₹10,000 to ₹40,000, so filling larger orders is not tested.
+
+### Leaving the market on a weekly Nifty 500 Supertrend (1, 2.5) sell signal, into cash or gold
+
+`scripts/test_regime_filter.py`, report `scripts/regime_filter_report.py`, run 2026-12-24. The user's idea: when the Nifty 500 closes a week below its weekly Supertrend (ATR 1, multiplier 2.5), sell every stock and buy nothing until a weekly close above it. Meanwhile hold cash, or GOLDBEES.
+
+Live 650-stock rule, lists as they stood, ₹1 crore a day, July 2021 to 11 December 2026. The signal is used at the first open after the week has closed. Stocks are bought back at once from a fresh ranking, not at the next monthly check. Gold pays charges and slippage but no STT, and its gains (all short term) are taxed at 30% plus cess. Fixed before running: the six checks against the live rule, 0.5% slippage for both in the last one, worst fall and Sharpe reported but not judged.
+
+| | Live | Cash | Gold |
+| :--- | :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹8,40,569 | ₹5,77,328 | ₹7,80,174 |
+| CAGR (252 days) / worst fall / Sharpe | 30.7% / −33.1% / 0.98 | 21.8% / −18.0% / 0.88 | 28.9% / −24.4% / 1.01 |
+| Ending value, dates 1 to 28, median | ₹7,66,102 | ₹5,72,923 | ₹7,73,519 |
+| CAGR / worst fall / Sharpe, dates 1 to 28, median | 28.4% / −34.0% / 0.89 | 21.7% / −18.0% / 0.88 | 28.7% / −24.9% / 1.00 |
+| 2022 / 2023 / 2024, dates 1 to 28 | −12.2% / 83.3% / 38.0% | −9.9% / 77.5% / 41.5% | −4.4% / 95.2% / 35.4% |
+| 2025 / 2026, dates 1 to 28 | −16.5% / 47.1% | −9.0% / 22.4% | 25.4% / 6.3% |
+| Without its 5 best stocks | ₹5,62,003 | ₹4,82,002 | ₹6,47,988 |
+| 20% of the stocks missing, median of 90 draws | ₹7,18,673 | ₹5,61,533 | ₹7,39,272 |
+| Ahead of live: runs of 7 / draws of 90 / dates of 28 | - | 0 / 0 / 1 | 0 / 50 / 16 |
+| The same with 0.5% slippage, dates of 28 | - | 0 | 9 |
+| Smaller worst fall / higher Sharpe, dates of 28 | - | 28 / 10 | 28 / 23 |
+| Pass mark (six checks) | - | fails all 6 | fails 5 |
+
+The six exits, change from the close before selling to the close before buying back, on the 21st:
+
+| Sold | Bought back | Live strategy | Nifty 500 | GOLDBEES price | Gold version, after costs and April tax |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2021-11-29 | 2022-07-25 | 2.1% | −2.5% | 4.6% | −0.2% |
+| 2022-12-26 | 2023-05-02 | 15.3% | 1.2% | 9.8% | 7.8% |
+| 2024-10-21 | 2025-04-21 | −23.1% | −7.5% | 22.0% | 15.3% |
+| 2025-08-04 | 2025-09-22 | 3.7% | 3.6% | 11.4% | 8.4% |
+| 2026-01-27 | 2026-04-20 | 9.4% | 0.7% | −2.1% | −9.1% |
+| 2026-09-15 | 2026-11-09 | 0.1% | 2.7% | −6.8% | −7.1% |
+
+- **Verdict: not better on profit; nothing adopted.** With gold the profit is about the same as live and the worst fall about 9 points smaller; with cash the worst fall is about half but a quarter of the ending value is lost.
+- **One exit decides it.** Only October 2024 to April 2025 avoided a large loss. In the other five the live strategy did not lose money. After costs and April tax the gold version did better in 2 of the 6. The filter was out of stocks 37% of the time.
+- **Depends on the setting,** dates 1 to 28 with gold: (1, 2) ₹5,12,707, (1, 3) ₹6,92,644, (10, 3) ₹5,93,204, ahead of live on 0, 4 and 1 dates. With cash none is ahead on any date, and the worst falls are −28% to −35%.
+- **Timing is not proven:** the same signal moved to 100 random other times ends at a median of ₹5,70,509 with gold; the real one beats 77 of them, and 90 on worst fall (cash: 82 and 93).
+- **Gold rose from ₹40.52 to ₹104.37** in the period and gave ₹1,52,051 of profit before tax on the 21st. The gold version's own worst fall came from gold: −24.4% from 29 January to 23 March 2026.
+- **More tax:** ₹17,031 live, ₹58,700 cash and ₹1,07,092 gold on the 21st.
+- **Other ways** (dates 1 to 28): buying back at the next monthly check ends at ₹5,97,367 (cash) and ₹7,69,212 (gold); gold traded at the close ₹7,80,224; gold taxed at 20% ₹7,79,601.
+- **With the 2020 crash,** Nifty 500 list as it stood, no trading limit, from January 2020, median of 28 dates: live ₹12,93,225 (worst fall −38.4%), cash ₹9,46,095 (−15.4%), gold ₹13,88,012 (−24.4%); gold ahead on 22 dates. 2021 was far worse with the filter (5.7% against 97.0%). Information only.
+- **Checks:** 159 runs of the live rule equal `reports/dated_650.csv`; on the 21st every stock was sold on the signal day, none was held at a check while out, and 20 were bought at each return. The signal is the same with index history from 2017 and without the weekend sessions.
+- **Limits:** six exits on the same days in every run, so the 28 dates and 90 draws are far from independent. Cash earns nothing. Gold is sold and stocks are bought at the same open, which needs the sale money to be usable at once.
+
+### A fixed share in gold against the weekly Supertrend filter, judged on the worst fall
+
+`scripts/test_gold_share.py`, report `scripts/gold_share_report.py`, run 2026-12-24, after the user said that reducing drawdowns matters (this ends the waiver of 2026-12-22). Live 650-stock rule with 20 to 50% in GOLDBEES, brought back to that share at the first check of each year by resizing every stock by the same factor, against the filter above. Full charges, slippage and tax: gold short term at 30% plus cess, long term (12 months since July 2024) at 12.5% without the ₹1.25 lakh exemption. "Sold" is the ending value less the tax due if everything were sold that day.
+
+Fixed before this run, but after a rough version without gold tax had shown the likely order: six checks on the worst fall (7 runs, 22 of 28 dates, 70 of 90 draws, both periods, 22 of 28 dates on the Nifty 500 list from 2020, and at least 95% of the other's "sold" value).
+
+| Dates 1 to 28, median | Live | Filter, cash | Filter, gold | 20% gold | 30% gold | 40% gold | 50% gold |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Worst fall | −34.0% | −18.0% | −24.9% | −26.8% | −22.9% | −19.4% | −18.8% |
+| Average fall / days over 20% down | −11.7% / 29% | −5.8% / 0% | −4.8% / 1% | −7.1% / 4% | −5.6% / 1% | −4.4% / 0% | −3.8% / 0% |
+| Ending value | ₹7,66,102 | ₹5,72,923 | ₹7,73,519 | ₹7,83,760 | ₹7,77,368 | ₹7,64,010 | ₹7,13,132 |
+| Sold | ₹7,25,103 | ₹5,68,185 | ₹7,67,113 | ₹7,33,436 | ₹7,27,357 | ₹7,16,842 | ₹6,65,356 |
+| Sharpe | 0.89 | 0.88 | 1.00 | 1.06 | 1.13 | 1.19 | 1.18 |
+| Smaller fall than the filter with gold: dates of 28 / draws of 90 | 0 / 0 | 28 / 90 | - | 4 / 27 | 27 / 84 | 28 / 90 | 28 / 90 |
+| Checks against the filter with gold | - | - | - | fails 5 | fails 3 | fails 2 | fails 1 |
+| Checks against live | - | fails 1 (value) | passes | passes | passes | passes | fails 1 (value) |
+| Nifty 500 list from January 2020: worst fall | −38.4% | −15.4% | −24.4% | −30.2% | −26.7% | −23.7% | −21.0% |
+| The same: sold | ₹12,54,216 | ₹9,31,891 | ₹13,67,624 | ₹11,35,455 | ₹10,91,335 | ₹10,36,790 | ₹9,57,646 |
+| Gold growing 8% a year: worst fall | −34.0% | −18.0% | −26.1% | −27.7% | −24.2% | −20.7% | −19.4% |
+| The same: sold | ₹7,25,103 | ₹5,68,185 | ₹6,39,645 | ₹6,82,076 | ₹6,36,216 | ₹5,91,966 | ₹5,33,128 |
+| Reset in July: worst fall / sold | - | - | - | −28.0% / ₹7,06,855 | −24.7% / ₹6,90,311 | −21.5% / ₹6,48,734 | −19.9% / ₹6,34,809 |
+| Never reset: worst fall / sold | - | - | - | −28.7% / ₹6,83,533 | −25.7% / ₹6,57,192 | −22.3% / ₹6,42,712 | −19.8% / ₹6,05,053 |
+
+- **Verdict: 20, 30 and 40% gold and the filter with gold are each better than live by this pass mark; no fixed share is better than the filter on all six checks.** Nothing adopted.
+- **40% gold falls less than the filter** in every run, date and draw since 2021, but keeps 93.4% of its value (95% needed), and its worst fall in 2021 to 2024 alone was larger (−19.3% against −16.7%).
+- **The 2020 crash favours the filter:** on that list 40% gold has a similar worst fall but three quarters of the filter's value.
+- **The filter rests on its setting,** median worst fall with gold over dates 1 to 28 of −27% to −34% for (1, 2), (1, 3) and (10, 3); a fixed 40% stays between −19% and −22% whenever it is reset.
+- **Gold grew about 19% a year.** At 8% all versions with gold end 6 to 26% below live; the smaller falls remain.
+- **The January reset was lucky:** in 2026 it sold gold on the 21st at ₹127.00, days before the peak. In July 40% keeps 89% of live's value, below the 95% mark.
+- **Corrects the rough check** of the same day, which made 30% look at least as good as the filter: with tax and the 2020 data it is not.
+- **Checks:** 477 runs of live and the filter equal `reports/regime_filter.csv`. **Limits:** as for the filter above.
+
+### The Supertrend filter with 100% gold, over all the data
+
+An earlier version of `scripts/half_gold_report.py`, run 2026-12-24. The user first chose the filter of the two tests above with 100% gold, and changed it to half gold the same day (next section): all money in GOLDBEES while the Nifty 500 is below its weekly Supertrend (1, 2.5), otherwise all in stocks. (A fixed 40% was built first by misunderstanding. Neither went live.) Same rules, costs and tax. Three separate tests of ₹2,00,000, each to 2026-12-11; they must not be joined, because the stock lists differ. On the 21st, the first column is the middle of 7 runs with slightly different DP charges; the other two are single runs.
+
+| | 650 as it stood, July 2021 | Nifty 500 as it stood, January 2020 | Today's Nifty 500, June 2018 |
+| :--- | :--- | :--- | :--- |
+| 21st, filter: ending value / a year / worst fall | ₹7,80,174 / 28.4% / −24.4% | ₹14,36,012 / 32.8% / −24.4% | ₹27,89,061 / 36.2% / −24.4% |
+| 21st, stocks only | ₹8,40,569 / 30.1% / −33.0% | ₹14,89,031 / 33.5% / −37.2% | ₹44,53,933 / 43.9% / −38.6% |
+| 21st, Nifty 500 index | ₹3,58,570 / 11.3% / −18.8% | ₹4,89,541 / 13.8% / −38.3% | ₹5,20,021 / 11.9% / −38.3% |
+| Dates 1 to 28, median, filter | ₹7,73,519 / 28.2% / −24.9% | ₹13,88,012 / 32.2% / −24.4% | ₹25,09,003 / 34.5% / −24.4% |
+| Dates 1 to 28, median, stocks only | ₹7,66,102 / 27.9% / −34.0% | ₹12,93,225 / 30.8% / −38.4% | ₹40,15,538 / 42.1% / −38.6% |
+| Smaller worst fall / higher value, dates of 28 | 28 / 16 | 28 / 22 | 28 / 0 |
+| Sold value against stocks only | 106% | 109% | 66% |
+
+- **Smaller falls everywhere, profit about the same.** The 2018 test uses today's list, so its stock profit, and with it the cost of being out, is far too high.
+- **2020:** worst fall in the year −10.8% against −36.0% for stocks only and −38.3% for the index. But 2021 on that list was +4.6% against +108.9%.
+- **The worst fall is now gold's:** 29 January to 23 March 2026 −24.4% against −10.2% for stocks only. Both stays of 2026 lost money.
+- **Every switch one trading day late** (a Friday holiday can do that live), dates 1 to 28: ₹8,21,004, worst fall −24.4%, so it did no harm. The gain is chance.
+- **The live code written then was checked against the backtest** day by day over several exits and returns, with a monthly check while out and the whole scan with a fake Zerodha; it has since been removed. The 450 days of index candles used live give the same state as the full history on 411 of 411 days checked.
+- **Not in the app:** the April tax.
+- GOLDBEES has no price on 2018-11-07 and 2019-05-07; the day before is used. No gold trade falls on them.
+
+### The filter with 50% gold and 50% cash
+
+`scripts/half_gold_report.py`, report `reports/half_gold.html`, run 2026-12-24. The user's change: after a sell signal only half of the money buys GOLDBEES, the other half stays cash and earns nothing. The two are not rebalanced during a stay; a stock sold late also goes half into gold. Everything else as in the section above.
+
+| Median of dates 1 to 28: ending value / a year / worst fall | 50% gold, 50% cash | 100% gold | Stocks only |
+| :--- | :--- | :--- | :--- |
+| 650 as it stood, July 2021 | ₹6,69,756 / 24.8% / −18.2% | ₹7,73,519 / 28.2% / −24.9% | ₹7,66,102 / 27.9% / −34.0% |
+| Nifty 500 as it stood, January 2020 | ₹11,76,610 / 29.1% / −15.8% | ₹13,88,012 / 32.2% / −24.4% | ₹12,93,225 / 30.8% / −38.4% |
+| Today's Nifty 500, June 2018 (hindsight) | ₹20,61,752 / 31.5% / −16.5% | ₹25,09,003 / 34.5% / −24.4% | ₹40,15,538 / 42.1% / −38.6% |
+
+- **Smaller worst fall than stocks only on 28 of 28 dates in all three tests; higher ending value on 3, 7 and 0.** After tax it keeps 92%, 92% and 55% of the stocks-only value. The 95% mark used for the gold shares above is missed.
+- **On the 21st, from July 2021:** ₹6,72,489 (24.9% a year, −18.0%, Sharpe 0.99) against ₹7,80,174 with 100% gold and ₹8,40,569 with stocks only. Tax ₹79,655 against ₹16,991 for stocks only.
+- **It still rests on the setting:** (1, 2) ₹4,69,138 / −27.7%, (1, 3) ₹6,17,510 / −33.3%, (10, 3) ₹5,65,809 / −32.4%.
+- **Other checks,** same dates: every switch one day late ₹7,26,076 / −16.4%; 0.5% slippage ₹6,09,254 / −19.9%; gold growing 8% a year ₹6,11,715 / −19.1%; 20% of the stocks missing ₹6,55,436 / −19.6% (90 draws).
+- **What carries it,** a one-off check on 14 of the 28 dates: the full filter ends at ₹6,75,036. Without the October 2024 to April 2025 exit it ends at ₹5,27,654; without any one of the other five it ends higher (₹6,93,575 to ₹7,68,850). Stocks only: ₹7,65,269.
+- **Timing not proven:** on the 21st it beats 79 of 100 copies with the signal moved to random times (median ₹5,04,886); 11 of the 100 beat stocks only.
+- **The signal did pick weaker periods:** on the 21st the live stocks grew 1.5% a year during sell signals and 50.3% during buy signals; the Nifty 500 −1.2% and 19.6%; gold about 19% in both.
+- **Years,** median of 28 dates, filter against stocks only: 2021 15.4% / 39.6%, 2022 −7.2% / −12.2%, 2023 86.1% / 83.3%, 2024 37.6% / 38.0%, 2025 8.1% / −16.5%, 2026 14.1% / 47.1%. Sharpe 0.99 / 0.89.
+- **Verdict: rejected.** The user removed the filter on 2026-12-24 and the live strategy stays in stocks all the time. It was never committed or deployed from this session. The live code written for it (exit list, buy-back list, gold without a slot) was removed; only the research scripts remain.

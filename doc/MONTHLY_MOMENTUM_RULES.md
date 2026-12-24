@@ -80,6 +80,7 @@ At that day's open, sell all shares of every holding ranked **101 or worse**, or
 Unless noted, these tests were run on version A (sell below rank 50), not repeated for versions L and X. "The live rule" below means version L, which was live when they were run.
 
 - No stop-loss, profit target or market filter. A filter that stops buying when the Nifty 500 is below its 200-day average was tested and rejected: same worst fall, much lower ending value
+- No Supertrend market filter and no gold. Selling everything while the Nifty 500 is below its weekly Supertrend (1, 2.5), and waiting half in gold and half in cash, was tested on the live rules and dropped by the user on 2026-12-24. From July 2021: ₹6,69,756 against ₹7,66,102, worst fall −18.2% against −34.0%. One exit of six made the difference; without it ₹5.28 lakh
 - No limit per sector. At most 5 stocks per sector was tested and rejected: same worst fall, no extra profit
 - No 52-week high rule. Buying only within 10% of the 52-week high was tested and rejected: about the same profit, worst fall about 1 point smaller
 - Not fewer or more than 20 stocks. Sizes from 5 to 50 were tested. 10 stocks made more (47.7% a year against 44.7%), but only because of a few big winners, and its worst fall reached −50%. More than about 24 made less

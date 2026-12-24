@@ -67,11 +67,14 @@ def init() -> None:
     dated.init(START)
 
 
-def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(), start: str = START, **more) -> dict:
-    """One run on a list as it stood, leaving out the stocks in `gone`, with a fresh start on `start`. Needs init()."""
+def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(), start: str = START, more_checks: dict = {}, **more) -> dict:
+    """One run on a list as it stood, leaving out the stocks in `gone`, with a fresh start on `start`. Needs init().
+
+    more_checks: rankings on days besides the monthly ones.
+    """
     opens, turnover = uni.tradable()
-    small = {d: set(turnover.columns[~(turnover.loc[d] >= limit)]) for d in dated.ranking(date)} if limit else {}
-    orders, blocked = dated.orders_and_blocked(name, date, gone, too_small=small)
+    small = {d: set(turnover.columns[~(turnover.loc[d] >= limit)]) for d in (*dated.ranking(date), *more_checks)} if limit else {}
+    orders, blocked = dated.orders_and_blocked(name, date, gone, too_small=small, more_checks=more_checks)
     orders = {d: o for d, o in orders.items() if d >= pd.Timestamp(start)}
     return mm.simulate(opens.loc[start:], mm.CLOSES.ffill().loc[start:], orders, mm.CFG.capital.total_capital, mm.costs(True, dp), mm.CFG.tax, slots=20,
                        sell_below=mm.SELL_BELOW["X"], far=blocked, **more)

@@ -124,7 +124,7 @@ from src.charges import buy_cost_multiplier, delivery_charges
 from src.config import load_config
 from src.formatting import rs
 from src.momentum import rank_per_volatility, rank_stocks, share_count, to_sell
-from src.tax import CapitalGainsTaxBook, fy_of, is_long_term
+from src.tax import CapitalGainsTaxBook, fy_of, gold_etf_tax, is_long_term
 
 START, END = "2020-01-01", "2026-12-11"  # all shared data; the first year of candles is ranking history
 YEARS = (pd.Timestamp(END) - pd.Timestamp(START)).days / 365.25
@@ -232,13 +232,20 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
              slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"], weights: Optional[List[float]] = None,
              no_buy: frozenset = frozenset(), cash_kept: float = 0.0, max_per_sector: Optional[int] = None,
              far: Optional[Dict[pd.Timestamp, set]] = None, weak: Optional[pd.DataFrame] = None, weak_daily: bool = False,
-             deposits: Optional[Dict[pd.Timestamp, float]] = None):
+             deposits: Optional[Dict[pd.Timestamp, float]] = None, park: Optional[pd.DataFrame] = None, park_charges=None, park_tax: float = 0.0,
+             park_share: Optional[float] = None, park_resets: frozenset = frozenset(), park_part: float = 1.0):
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh.
 
     Stops before each refresh: yields the current holdings and is sent the stocks it may not buy (not used with `weights`).
     weak: True where the previous close was below the stock's average (day x stock). Such stocks are sold and not bought at a
     refresh, and with `weak_daily` also sold on any other day; that cash waits for the next refresh. Not used with `plan`.
     deposits: money added before the open of a day. The returned curve includes it, so `metrics` would count it as profit.
+    park: a gold ETF that holds all the cash on the days where `on` is True (columns on, fill, close; same days as `closes`). It is bought
+    after that day's sales and sold before the next purchases, at `fill`, with `park_charges`. Gains are taxed by `gold_etf_tax`
+    with the slab rate `park_tax` %. Units are sold to pay tax. It is not in `held` or `closed`.
+    park_part: buy it with this part of the money only, when a stay begins and when a late stock sale adds money. The rest stays cash.
+    park_share: hold this share of the portfolio in `park` all the time instead (`on` is not used). It is set on `park_resets`, which are
+    refreshes, by resizing every stock by the same factor; in between, stocks and gold do not exchange money, except for the tax.
     """
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
@@ -247,9 +254,52 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     cash, held, trades, closed, curve = capital, {}, [], [], []
     out = {"charges": 0.0, "tax": 0.0, "turnover": 0.0, "plan": {}, "buys": 0, "small_buys": 0, "past_top": 0, "off_plan": 0,
            "too_dear": 0, "cash_short": 0, "held": 0.0, "holdings": {}, "trims": 0, "top_ups": 0, "resize_cost": 0.0,
-           "top_weight": 0.0, "sector_skips": 0, "far_skips": 0, "weak_sales": 0}
+           "top_weight": 0.0, "sector_skips": 0, "far_skips": 0, "weak_sales": 0, "stock_trades": []}
     assert weak is None or (plan is None and not weights and weak.index.equals(dates) and weak.columns.equals(closes.columns))
     is_weak = None if weak is None else weak.to_numpy()
+    assert park is None or park.index.equals(dates)
+    lots, out["park"], out["park_trades"] = [], [], []  # lots: [units, cost, day bought]
+    in_park = lambda: sum(lot[0] for lot in lots)
+
+    def trade_park(qty: int) -> None:
+        """Buy (positive) or sell units of the fund."""
+        nonlocal cash
+        value = abs(qty) * park["fill"].iloc[i]
+        fee = delivery_charges(value, "buy" if qty > 0 else "sell", park_charges).total
+        gain, left = None if qty > 0 else 0.0, -qty
+        cash += (-value if qty > 0 else value) - fee
+        if qty > 0:
+            lots.append([qty, value + fee, day])
+        while left > 0:  # oldest units first
+            n, cost, bought = lots[0]
+            part = min(left, n)
+            profit = (value - fee) * part / -qty - cost * part / n
+            kind, rate = gold_etf_tax(bought, day, park_tax)
+            book.record(day, kind, profit, rate)
+            gain, left = gain + profit, left - part
+            lots[0] = [n - part, cost * (1 - part / n), bought]
+            if part == n:
+                lots.pop(0)
+        out["charges"] += fee
+        out["turnover"] += value
+        out["park_trades"].append({"day": day, "qty": qty, "price": park["fill"].iloc[i], "fee": fee, "gain": gain})
+
+    def reset_park() -> None:
+        """Bring the fund back to its share. Uses the refresh's `can_trade`."""
+        fill, pot = park["fill"].iloc[i], portfolio_value()
+        total = pot + in_park() * fill
+        goal = int(total * park_share // fill)
+        factor = (total - goal * fill) / pot
+        if goal < in_park():
+            trade_park(goal - in_park())
+        for s in [s for s in can_trade if s in held]:
+            n = int(held[s]["qty"] * abs(factor - 1))
+            if factor < 1 and n:
+                sell(s, n)
+            elif factor > 1 and (n := min(n, share_count(np.inf, cash, price[s], mult))):
+                buy(s, n)
+        if (n := min(goal - in_park(), share_count(np.inf, cash, fill, buy_cost_multiplier(park_charges)))) > 0:
+            trade_park(n)
 
     def taxable(lots: List[dict], value: float, fee, day: pd.Timestamp) -> List[Tuple[pd.Timestamp, str, float]]:
         """One gain per purchase. STT is not deductible."""
@@ -268,13 +318,15 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
         while left:  # oldest shares first
             lot = p["lots"][0]
             part = min(left, lot["qty"]) / lot["qty"]
-            taken = {**lot, "qty": min(left, lot["qty"]), "cost": lot["cost"] * part, "deductible": lot["deductible"] * part}
+            taken = {**lot, "qty": min(left, lot["qty"]), "cost": lot["cost"] * part, "deductible": lot["deductible"] * part, "fee": lot["fee"] * part}
             gone.append(taken)
             left -= taken["qty"]
-            for k in ("qty", "cost", "deductible"):
+            for k in ("qty", "cost", "deductible", "fee"):
                 lot[k] -= taken[k]
             if not lot["qty"]:
                 p["lots"].pop(0)
+        out["stock_trades"].append({"day": day, "symbol": s, "qty": -qty, "price": price[s], "fee": fee.total,
+                                    "gain": value - fee.total - sum(lot["cost"] + lot["fee"] for lot in gone)})
         for event in taxable(gone, value, fee, day):
             book.record(*event)
         p["qty"] -= qty
@@ -306,7 +358,8 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
             out["past_top"] += plan is None and order.index(s) >= slots
         p = held.setdefault(s, {"lots": [], "qty": 0, "bought": 0, "paid": 0.0, "got": 0.0, "fee": 0.0, "day": day,
                                 "rank": order.index(s) + 1})
-        p["lots"].append({"qty": qty, "cost": cost, "deductible": fee.total - fee.stt, "day": day})
+        p["lots"].append({"qty": qty, "cost": cost, "deductible": fee.total - fee.stt, "fee": fee.total, "day": day})
+        out["stock_trades"].append({"day": day, "symbol": s, "qty": qty, "price": price[s], "fee": fee.total, "gain": None})
         p["qty"] += qty
         p["bought"] += qty
         p["paid"] += cost
@@ -322,6 +375,11 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
             due = book.settle_fy(fy_of(dates[i - 1])).tax
             cash -= due
             out["tax"] += due
+
+        if lots and park_share is None and not park["on"].iloc[i]:
+            trade_park(-in_park())
+        elif lots and cash < 0:
+            trade_park(-min(in_park(), int(np.ceil((park_charges.dp_charge_per_sell - cash) / park["fill"].iloc[i] / (2 - buy_cost_multiplier(park_charges))))))
 
         if day in orders:
             taken = yield held
@@ -360,6 +418,8 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
                     buys = []
                 for s in sells:
                     sell(s, held[s]["qty"])
+                if day in park_resets:
+                    reset_park()
                 total = portfolio_value()
                 target, kept = total * (1 - cash_kept) / slots, total * cash_kept
                 for s in buys:
@@ -389,7 +449,15 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
                 out["weak_sales"] += 1
                 sell(s, held[s]["qty"])
 
-        curve.append((cash + sum(p["qty"] * cl[i, col[s]] for s, p in held.items()), cash))
+        if park is not None:
+            sold_today = bool(out["stock_trades"]) and out["stock_trades"][-1]["day"] == day
+            if (park_share is None and park["on"].iloc[i] and (park_part == 1 or not lots or sold_today)
+                    and (qty := share_count(park_part * (cash + in_park() * park["fill"].iloc[i]) - in_park() * park["fill"].iloc[i], cash,
+                                            park["fill"].iloc[i], buy_cost_multiplier(park_charges)))):
+                trade_park(qty)
+            out["park"].append((in_park() * park["close"].iloc[i], sum(lot[1] for lot in lots)))
+        in_fund = out["park"][-1][0] if out["park"] else 0.0
+        curve.append((cash + in_fund + sum(p["qty"] * cl[i, col[s]] for s, p in held.items()), cash))
 
     last = dates[-1]
     still_held, unsold = [], []
@@ -399,6 +467,10 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
                            "qty": p["qty"], "cost": cost, "value": value, "fees": p["fee"],
                            "pnl": p["got"] + value - p["paid"] - p["fee"]})
         unsold += taxable(p["lots"], value, delivery_charges(value, "sell", charges), last)
+    for n, cost, bought in lots:
+        value = n * park["close"].iloc[-1]
+        kind, rate = gold_etf_tax(bought, last, park_tax)
+        unsold.append((last, kind, value - delivery_charges(value, "sell", park_charges).total - cost, rate))
     if_sold = book.preview_fy(fy_of(last), unsold).tax
     due = book.settle_fy(fy_of(last)).tax
     curve[-1] = (curve[-1][0] - due, curve[-1][1] - due)

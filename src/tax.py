@@ -51,6 +51,18 @@ def regime_for(dt: pd.Timestamp, cfg: TaxConfig) -> Tuple[int, Dict]:
     return chosen
 
 
+def gold_etf_tax(bought: pd.Timestamp, sold: pd.Timestamp, slab_pct: float) -> Tuple[str, float]:
+    """(kind, rate %) of a gain on a gold ETF, by the rules in force on the sale date.
+
+    Before 2024-07-23 long term meant over 36 months, at 20% (its indexation is left out, so the tax is a little too high).
+    Units bought from April 2023 and sold before April 2025 always paid the slab rate. Otherwise 12.5% after 12 months.
+    """
+    if sold < pd.Timestamp("2025-04-01") and bought >= pd.Timestamp("2023-04-01"):
+        return "ST", slab_pct
+    old = sold < pd.Timestamp("2024-07-23")
+    return ("LT", 20.0 if old else 12.5) if is_long_term(bought, sold, 36 if old else 12) else ("ST", slab_pct)
+
+
 @dataclass
 class FyTaxResult:
     fy: int
@@ -80,25 +92,28 @@ class _Loss:
 @dataclass
 class CapitalGainsTaxBook:
     cfg: TaxConfig
-    events: List[Tuple[pd.Timestamp, str, float]] = field(default_factory=list)
+    events: List[tuple] = field(default_factory=list)  # (sale day, kind, gain) or (sale day, kind, gain, own rate %)
     carried: List[_Loss] = field(default_factory=list)
     results: List[FyTaxResult] = field(default_factory=list)
 
-    def record(self, sale_dt: pd.Timestamp, kind: str, gain: float) -> None:
+    def record(self, sale_dt: pd.Timestamp, kind: str, gain: float, rate: Optional[float] = None) -> None:
+        """rate: tax rate in % when it is not the one of shares, as on a gold ETF. Such a long-term gain has no yearly exemption."""
         if kind not in ("ST", "LT"):
             raise ValueError(f"kind must be 'ST' or 'LT', got {kind!r}")
-        self.events.append((pd.Timestamp(sale_dt), kind, float(gain)))
+        self.events.append((pd.Timestamp(sale_dt), kind, float(gain), rate))
 
     def _buckets(self, fy: int):
         """Positive gains per (kind, rate) and gross losses per kind for one FY."""
         gains: Dict[Tuple[str, float], float] = {}
         losses = {"ST": 0.0, "LT": 0.0}
-        for dt, kind, g in self.events:
+        for dt, kind, g, *own in self.events:
             if fy_of(dt) != fy:
                 continue
             if g >= 0:
                 _, reg = regime_for(dt, self.cfg)
-                rate = reg["stcg_pct"] if kind == "ST" else reg["ltcg_pct"]
+                rate = own[0] if own and own[0] is not None else reg["stcg_pct"] if kind == "ST" else reg["ltcg_pct"]
+                if own and own[0] is not None and kind == "LT":
+                    kind = "LT, no exemption"
                 gains[(kind, rate)] = gains.get((kind, rate), 0.0) + g
             else:
                 losses[kind] += -g
@@ -107,7 +122,7 @@ class CapitalGainsTaxBook:
     @staticmethod
     def _absorb(gains: Dict[Tuple[str, float], float], kinds: Tuple[str, ...], amount: float) -> float:
         """Offset `amount` of loss against gains of `kinds`, highest rate first. Returns unabsorbed loss."""
-        for key in sorted((k for k in gains if k[0] in kinds), key=lambda k: -k[1]):
+        for key in sorted((k for k in gains if k[0] in kinds), key=lambda k: (-k[1], k[0] == "LT")):  # exempt gains last
             if amount <= 0:
                 break
             used = min(gains[key], amount)
@@ -121,20 +136,21 @@ class CapitalGainsTaxBook:
         res = FyTaxResult(
             fy=fy,
             st_gains=sum(v for (k, _), v in gains.items() if k == "ST"),
-            lt_gains=sum(v for (k, _), v in gains.items() if k == "LT"),
+            lt_gains=sum(v for (k, _), v in gains.items() if k != "ST"),
             st_losses=losses["ST"],
             lt_losses=losses["LT"],
         )
 
         # 1. Current-year set-off
-        lt_left = self._absorb(gains, ("LT",), losses["LT"])
-        st_left = self._absorb(gains, ("ST", "LT"), losses["ST"])
+        every_lt = ("LT", "LT, no exemption")
+        lt_left = self._absorb(gains, every_lt, losses["LT"])
+        st_left = self._absorb(gains, ("ST", *every_lt), losses["ST"])
 
         # 2. Brought-forward losses (oldest first), dropping expired ones
         valid = [l for l in self.carried if fy - l.origin_fy <= self.cfg.loss_carry_forward_years]
         for loss in sorted(valid, key=lambda l: l.origin_fy):
             before = loss.amount
-            loss.amount = self._absorb(gains, ("ST", "LT") if loss.kind == "ST" else ("LT",), loss.amount)
+            loss.amount = self._absorb(gains, ("ST", *every_lt) if loss.kind == "ST" else every_lt, loss.amount)
             res.bf_losses_used += before - loss.amount
         self.carried = [l for l in valid if l.amount > 0.005]
 
@@ -147,7 +163,7 @@ class CapitalGainsTaxBook:
 
         # 4. Tax
         res.taxable_st = sum(v for (k, _), v in gains.items() if k == "ST")
-        res.taxable_lt = sum(v for (k, _), v in gains.items() if k == "LT")
+        res.taxable_lt = sum(v for (k, _), v in gains.items() if k != "ST")
         base_tax = sum(v * rate / 100.0 for (_, rate), v in gains.items())
         res.tax = base_tax * (1 + self.cfg.surcharge_pct / 100.0) * (1 + self.cfg.cess_pct / 100.0)
 
