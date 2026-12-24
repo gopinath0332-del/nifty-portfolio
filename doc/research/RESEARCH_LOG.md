@@ -681,6 +681,8 @@ A comprehensive multi-horizon study was conducted across the Nifty 500 universe 
 
 ### 🔬 CAPITAL INFUSION & SIP COMPOUNDING RESEARCH (REAL-LIFE CAPITAL ADDITIONS)
 
+> **Correction (2026-12-24):** Max DD below was measured on the portfolio value including the deposits. New money hides losses, so the smaller falls of the SIP rows, and finding 1, are not reliable. See the last entry of this log for a test that takes the deposits out.
+
 A rigorous multi-horizon backtest was conducted (`scripts/test_capital_infusion.py`) across the Nifty 500 universe simulating real-life capital additions over time. The engine dynamically scales position sizing ($\text{Risk Budget} = \text{Total Equity} \times 1.25\%$, $\text{Max Position} = \text{Total Equity} \times 15\%$) as cash is infused.
 
 Tested Models (Starting Capital: ₹1,00,000):
@@ -3031,3 +3033,68 @@ Script: `scripts/test_exit_rank.py`. The user asked for this comparison. The liv
 
 - **Verdict: not confirmed; the 21st with rank 100 stays.** Against the live rule it is about a coin toss, and the middle draw ends only 1% higher.
 - **Most of the ₹7 lakh lead on the full stock list was luck** of which stocks each version held.
+
+---
+
+### 🔬 LIVE STRATEGY WITH ₹5,000 ADDED EVERY MONTH (run 2026-12-24)
+
+Script: `scripts/sip_report.py`, report: `reports/live_strategy_sip.html`. The user asked for this comparison. Both sides follow the live strategy (version X, 20 stocks, checked on the 21st, sell below rank 100) from 2019-01-01 to 2026-12-11, starting with ₹2,00,000, after charges, tax and 0.1% slippage. The SIP side gets ₹5,000 before the open of the first trading day of each month, 95 times from February 2019. The money waits for the next check and only makes new purchases bigger; holdings are never topped up, as in the live strategy. The live side equals `scripts/live_strategy_report.py`.
+
+Returns, Sharpe and falls marked * have the additions taken out (daily return = value / (previous value + addition)).
+
+| Middle of 7 runs | SIP | Live, nothing added | Same SIP in Nifty 50 | Same SIP in Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Money put in | ₹6,75,000 | ₹2,00,000 | ₹6,75,000 | ₹6,75,000 |
+| Ending value | ₹91,36,033 | ₹48,99,101 | ₹12,12,483 | ₹13,27,753 |
+| Range of 7 runs | ₹84,54,117 to ₹97,02,455 | ₹45,81,013 to ₹53,76,074 | - | - |
+| Profit | ₹84,61,033 | ₹46,99,101 | ₹5,37,483 | ₹6,52,753 |
+| XIRR | 51.5% | 49.6% | 11.3% | 13.0% |
+| Return per year* | 50.6% | 49.6% | 11.5% | 13.0% |
+| Max drawdown* | −34.3% | −38.4% | −38.4% | −38.3% |
+| Sharpe* | 1.65 | 1.58 | 0.37 | 0.44 |
+| Average cash | 3.2% | 1.5% | - | - |
+| Charges / tax | ₹51,678 / ₹4,21,578 | ₹29,629 / ₹2,11,613 | - | - |
+
+| Fresh start | Put in, SIP | End, SIP | End, live | Live + additions as cash | Return, SIP* | Return, live | Worst fall, SIP* | Worst fall, live | Runs with the higher return: SIP* |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026 so far | ₹2,55,000 | ₹3,61,202 | ₹3,04,298 | ₹3,59,298 | 45.7% | 52.1% | −11.9% | −12.4% | 0 of 7 |
+| Last 12 months | ₹2,60,000 | ₹3,57,473 | ₹2,91,704 | ₹3,51,704 | 40.6% | 45.9% | −10.6% | −11.3% | 0 of 7 |
+| Last 2 years | ₹3,20,000 | ₹5,55,467 | ₹2,98,670 | ₹4,18,670 | 74.5% | 49.3% | −28.6% | −29.6% | 7 of 7 |
+| Last 5 years | ₹5,00,000 | ₹20,18,308 | ₹11,64,185 | ₹14,64,185 | 472.8% | 482.1% | −33.6% | −33.7% | 1 of 7 |
+| Since January 2019 | ₹6,75,000 | ₹91,36,033 | ₹48,99,101 | ₹53,74,101 | 2,484.0% | 2,349.6% | −34.3% | −38.4% | 5 of 7 |
+
+| Checked on days 1 to 28, since January 2019, medians | SIP | Live | SIP better |
+| :--- | :--- | :--- | :--- |
+| Ending value | ₹76,16,411 | ₹41,82,731 | - |
+| Return per year* | 46.8% | 46.6% | 19 of 28 |
+| Max drawdown* | −35.5% | −38.8% | 28 of 28 |
+| Sharpe* | 1.54 | 1.50 | 24 of 28 |
+
+- **Verdict: adding money works, and no rule has to change.** The ₹4,75,000 added became ₹42,36,932. The SIP ended above live plus the additions kept as cash on all 28 dates.
+- **It does not make the strategy itself better.** With the additions taken out, the return per year is about the same.
+- **The smaller worst fall is not general.** It is about 3 to 4 points from 2019, but 0.1 to 1 point from the four later starts.
+- **Limits:** today's stock list flatters both sides, the rules were chosen after seeing most of this period, and the 28 dates overlap heavily. Tax on unsold gains is not included. No random portfolios were run.
+
+**Follow-up: fresh start on 2024-01-01, and is the added money used?** (`scripts/sip_report.py --start 2024-01-01`, report `reports/live_strategy_sip_from_2024-01-01.html`, run 2026-12-24.) Same rules, 35 additions. Both reports now show margin invested, cash and cumulative P&L month by month.
+
+| Middle of 7 runs, 2024-01-01 to 2026-12-11 | SIP | Live, nothing added | Same SIP in Nifty 50 |
+| :--- | :--- | :--- | :--- |
+| Money put in | ₹3,75,000 | ₹2,00,000 | ₹3,75,000 |
+| Ending value | ₹7,95,512 | ₹5,29,012 | ₹4,27,362 |
+| Profit | ₹4,20,512 | ₹3,29,012 | ₹52,362 |
+| XIRR | 37.3% | 39.2% | 5.9% |
+| Return per year* | 34.8% | 39.1% | 6.2% |
+| Max drawdown* | −34.0% | −35.1% | −15.8% |
+| Sharpe* | 1.08 | 1.20 | 0.05 |
+| Average cash | 5.0% | 3.6% | - |
+
+| End of | Put in | Margin invested | Value of stocks | Cash | Account value | Cumulative P&L |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2024 | ₹2,55,000 | ₹2,46,072 | ₹3,57,978 | ₹73 | ₹3,58,051 | +₹1,03,051 |
+| 2025 | ₹3,15,000 | ₹3,25,863 | ₹4,18,529 | ₹6,436 | ₹4,24,965 | +₹1,09,965 |
+| 2026 (to 11 Dec) | ₹3,75,000 | ₹3,58,225 | ₹7,90,504 | ₹5,008 | ₹7,95,512 | +₹4,20,512 |
+
+- **The money is used, often with a delay.** In 19 of 35 checks less than ₹5,000 was left afterwards; the most left was ₹28,105 (August 2025). Four checks bought nothing.
+- **The SIP earned a lower rate here:** behind live on 26 of 28 dates (median 37.5% vs 42.1% a year*). It still ended above live plus the additions as cash on all 28.
+- **The profit is not secured.** Closed trades made −₹10,983 and open ones +₹4,31,495. CUPID alone is 32% of the account and ₹2,36,264 of the profit. Selling everything would add about ₹39,446 of tax.
+- **The 7 runs hardly differ here** (SIP by ₹75, live by ₹674), so they say little about luck. The 28 dates are the better guide.

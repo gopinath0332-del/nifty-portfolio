@@ -87,7 +87,29 @@ def deepest_falls(value: pd.Series, count: int = 6) -> list:
     return sorted(out, key=lambda x: x[3])[:count]
 
 
-JS = """
+def trade_rows(run: dict) -> tuple:
+    """Table rows of the closed trades and of the holdings on the last day."""
+    end = run["curve"]["equity"].iloc[-1]
+    trades = [[f"<strong>{escape(t['symbol'])}</strong>", f"{t['bought']:%Y-%m-%d}", f"{t['sold']:%Y-%m-%d}", cell(t["buy_price"], rs(t["buy_price"], 2)),
+               cell(t["sell_price"], rs(t["sell_price"], 2)), cell(t["qty"], inr(t["qty"])), cell(t["cost"], rs(t["cost"])),
+               cell(t["pnl"], signed(t["pnl"], rs(t["pnl"], sign=True))),
+               cell(t["pnl"] / t["cost"], signed(t["pnl"], pct(t["pnl"] / t["cost"] * 100))), cell(t["days"], str(t["days"]))]
+              for t in sorted(run["closed"], key=lambda t: t["bought"])]
+    held = [[f"<strong>{escape(h['symbol'])}</strong>", f"{h['bought']:%Y-%m-%d}", cell(h["buy_price"], rs(h["buy_price"], 2)),
+             cell(h["last_price"], rs(h["last_price"], 2)), cell(h["value"], rs(h["value"])),
+             cell(h["value"] / h["cost"], signed(h["value"] - h["cost"], pct((h["value"] / h["cost"] - 1) * 100))), f"{h['value'] / end:.1%}"]
+            for h in sorted(run["still_held"], key=lambda h: -h["value"])]
+    return trades, held
+
+
+def trade_sections(trades: list, held: list) -> str:
+    return f"""<section><h3>Holdings on {long_date(mm.END)}</h3>{table(["Stock", "Bought", "Buy price", "Last price", "Value", "Gain", "Weight"], held, "sortable long")}</section>
+<section><h3>All {inr(len(trades))} closed trades</h3><p class="note">Click a heading to sort. Invested is shares × buy price, before charges. Profit is after charges and slippage, before tax.</p>
+<input class="filter" type="search" placeholder="Filter by stock" aria-label="Filter trades by stock">
+{table(["Stock", "Bought", "Sold", "Buy price", "Sell price", "Shares", "Invested", "Profit", "Return", "Days"], trades, "sortable long trades")}</section>"""
+
+
+CHART_JS = """
 const rupee = v => (v < 0 ? '-₹' : '₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
 const percent = v => v.toFixed(1) + '%';
 if (window.Chart) {
@@ -98,6 +120,8 @@ if (window.Chart) {
     options: {interaction: {mode: 'index', intersect: false}, scales: {
         x: {grid: {display: false}, ticks: {maxTicksLimit: 10, maxRotation: 0}}, y: {ticks: {callback: v => fmt(v)}, ...y}},
       plugins: {legend: {labels: {color: '#e2e8f0', usePointStyle: true}}, tooltip: {callbacks: {label: c => `${c.dataset.label}: ${fmt(c.raw)}`}}}}});
+"""
+JS = CHART_JS + """
   draw('value', 'line', DATA.days, DATA.value, rupee, {type: 'logarithmic',
     afterBuildTicks: a => { a.ticks = [1, 2, 5, 10, 20, 50, 100].map(l => ({value: l * 1e5})).filter(t => t.value >= a.min && t.value <= a.max); }});
   draw('corona', 'line', DATA.coronaDays, DATA.corona, v => v.toFixed(0));
@@ -163,15 +187,7 @@ def main() -> None:
     everything = everything.sort_values(ascending=False)
     best = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.head(10).items()]
     worst = [[escape(k), signed(v, rs(v, sign=True)), f"{v / everything.sum():.1%}"] for k, v in everything.tail(10)[::-1].items()]
-    trades = [[f"<strong>{escape(t['symbol'])}</strong>", f"{t['bought']:%Y-%m-%d}", f"{t['sold']:%Y-%m-%d}", cell(t["buy_price"], rs(t["buy_price"], 2)),
-               cell(t["sell_price"], rs(t["sell_price"], 2)), cell(t["qty"], inr(t["qty"])), cell(t["cost"], rs(t["cost"])),
-               cell(t["pnl"], signed(t["pnl"], rs(t["pnl"], sign=True))),
-               cell(t["pnl"] / t["cost"], signed(t["pnl"], pct(t["pnl"] / t["cost"] * 100))), cell(t["days"], str(t["days"]))]
-              for t in sorted(run["closed"], key=lambda t: t["bought"])]
-    held = [[f"<strong>{escape(h['symbol'])}</strong>", f"{h['bought']:%Y-%m-%d}", cell(h["buy_price"], rs(h["buy_price"], 2)),
-             cell(h["last_price"], rs(h["last_price"], 2)), cell(h["value"], rs(h["value"])),
-             cell(h["value"] / h["cost"], signed(h["value"] - h["cost"], pct((h["value"] / h["cost"] - 1) * 100))), f"{h['value'] / value.iloc[-1]:.1%}"]
-            for h in sorted(run["still_held"], key=lambda h: -h["value"])]
+    trades, held = trade_rows(run)
 
     r2 = lambda c: [round(float(v), 2) for v in c]  # noqa: E731
     look = {"Live strategy": {"color": BLUE}, "Nifty 50": {"color": AQUA}, "Nifty 500": {"color": LIGHT, "dash": True}}
@@ -222,10 +238,7 @@ Sharpe only for periods over about six months. The strategy held cash until its 
 portfolios buy and sell as often as the strategy.</p>{table(["", "Strategy, middle run", "Range of 7", "Random picks, middle", "Range of 100"], cost_rows)}</section>
 <div class="pair"><section><h3>Best 10 stocks</h3><p class="note">After charges and slippage, before tax.</p>{table(["Stock", "Profit", "Share of total"], best)}</section>
 <section><h3>Worst 10 stocks</h3><p class="note">After charges and slippage, before tax.</p>{table(["Stock", "Profit", "Share of total"], worst)}</section></div>
-<section><h3>Holdings on {long_date(mm.END)}</h3>{table(["Stock", "Bought", "Buy price", "Last price", "Value", "Gain", "Weight"], held, "sortable long")}</section>
-<section><h3>All {inr(len(trades))} closed trades</h3><p class="note">Click a heading to sort. Invested is shares × buy price, before charges. Profit is after charges and slippage, before tax.</p>
-<input class="filter" type="search" placeholder="Filter by stock" aria-label="Filter trades by stock">
-{table(["Stock", "Bought", "Sold", "Buy price", "Sell price", "Shares", "Invested", "Profit", "Return", "Days"], trades, "sortable long trades")}</section>
+{trade_sections(trades, held)}
 <section><h3>How the numbers are worked out</h3><ul class="note">
 <li><strong>Annualized return:</strong> the steady yearly growth that gives the same total, over calendar time.</li>
 <li><strong>Sharpe ratio:</strong> return above {RISK_FREE:.1%} a year for each unit of volatility, from daily returns. Higher is better.</li>

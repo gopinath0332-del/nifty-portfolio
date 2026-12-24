@@ -33,6 +33,7 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C\|L]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
 | How many stocks to hold | `venv/bin/python scripts/test_portfolio_size.py`, `scripts/test_size_and_cutoff.py`, the same with `--follow-up`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`) | No |
 | Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
+| Live strategy with money added every month | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; margin invested, cash and cumulative P&L by month; same data as above) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
@@ -73,11 +74,12 @@ scripts/test_supertrend_exit.py # Version L that also sells below its Supertrend
 scripts/test_volatility_rank.py # Version L against R and X (the live ranking); --date 21 = the live schedule; reuses test_ema_exit.py
 scripts/test_exit_rank.py # Live strategy (version X, the 21st) selling below rank 50, 75 or 100 (research); reuses test_volatility_rank.py
 scripts/live_strategy_report.py # Live strategy vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
+scripts/sip_report.py     # Live strategy with a monthly SIP against nothing added; unit_value() takes the additions out of returns and falls
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
 scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
 scripts/fetch_etf.py      # Daily candles of an ETF (default GOLDBEES) into ../backtest-data/etf-nse/daily/
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_live_strategy_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py
+tests/                    # Real pytest suite: test_live_strategy_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
@@ -176,7 +178,8 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
 | 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
 | Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
-| Monthly SIP / capital infusion | Supported via `manage_portfolio.py add-funds`; halves DD |
+| Monthly SIP / capital infusion, breakout strategy (`test_capital_infusion.py`) | Supported via `manage_portfolio.py add-funds`. The recorded "halves DD" is not reliable: the fall was measured on a curve that includes the deposits, which hide losses |
+| Live strategy with ₹5,000 added every month, from January 2019 (`sip_report.py`) | Works; nothing to change in the rules — ₹6.75L put in became ₹91.36L vs ₹48.99L from ₹2L alone (₹53.74L with the additions kept as cash). Return per year with additions taken out about the same (46.8% vs 46.6% over dates 1–28); worst fall about 3 points smaller, but hardly over the last 5 years (−33.6% vs −33.7%). Fresh start on 2024-01-01: ₹3.75L became ₹7.96L vs ₹5.29L, and the return per year was lower than live's on 26 of 28 dates (median 37.5% vs 42.1%) |
 
 ---
 

@@ -231,12 +231,14 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
              charges, tax_cfg, plan: Optional[Dict[pd.Timestamp, Tuple[int, int]]] = None, seed: int = 0,
              slots: int = SLOTS["A"], sell_below: int = SELL_BELOW["A"], weights: Optional[List[float]] = None,
              no_buy: frozenset = frozenset(), cash_kept: float = 0.0, max_per_sector: Optional[int] = None,
-             far: Optional[Dict[pd.Timestamp, set]] = None, weak: Optional[pd.DataFrame] = None, weak_daily: bool = False):
+             far: Optional[Dict[pd.Timestamp, set]] = None, weak: Optional[pd.DataFrame] = None, weak_daily: bool = False,
+             deposits: Optional[Dict[pd.Timestamp, float]] = None):
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh.
 
     Stops before each refresh: yields the current holdings and is sent the stocks it may not buy (not used with `weights`).
     weak: True where the previous close was below the stock's average (day x stock). Such stocks are sold and not bought at a
     refresh, and with `weak_daily` also sold on any other day; that cash waits for the next refresh. Not used with `plan`.
+    deposits: money added before the open of a day. The returned curve includes it, so `metrics` would count it as profit.
     """
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
@@ -313,7 +315,9 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     def portfolio_value() -> float:
         return cash + sum(p["qty"] * (price[s] if price[s] > 0 else cl[i - 1, col[s]]) for s, p in held.items())
 
+    assert not deposits or set(deposits) <= set(dates), "a deposit on a day without prices would be lost"
     for i, day in enumerate(dates):
+        cash += (deposits or {}).get(day, 0.0)
         if i and fy_of(day) > fy_of(dates[i - 1]):
             due = book.settle_fy(fy_of(dates[i - 1])).tax
             cash -= due
