@@ -23,3 +23,9 @@ def test_high_slippage_is_compared_with_the_live_list_at_normal_slippage():
     assert all(uni.checks(results(120, 110), uni.IDEA).values())
     assert list(uni.checks(results(120, 90), uni.IDEA).values()) == [True] * 5 + [False]
     assert not any(uni.checks(results(90, 80), uni.IDEA).values())
+
+
+def test_checks_can_use_another_live_list_and_slippage():
+    df = results(110, 90).replace({"name": {uni.LIVE: "other"}})
+    assert not all(uni.checks(df, uni.IDEA, "other").values())  # 90 against 100
+    assert all(uni.checks(df, uni.IDEA, "other", uni.HIGH_SLIPPAGE).values())  # 90 against 1

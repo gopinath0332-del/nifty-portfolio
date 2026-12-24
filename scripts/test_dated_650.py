@@ -18,6 +18,10 @@ Fixed before running. The question is whether 650 with a limit of Rs 1 crore a d
 a limit. It is only if it passes the six checks of scripts/test_universe.py ("2020-2024" is July 2021 to 2024 here). MidSmallcap 400
 and Smallcap 500 (here Smallcap 250 + Microcap 250, close to NSE's index of that name) with the same limit are judged the same way,
 for information. Limits of 0 and Rs 5 crore, and today's lists, are shown for dates 1 to 28 only.
+
+Added later on 2026-12-24, after 650 went live, and fixed before running: 750, the 650 and the Nifty 500 together. The Nifty 500 already
+holds the MidSmallcap 400, so this only adds the 100 largest companies. It is judged against the live 650, both with the Rs 1 crore
+limit, by the same six checks, but with 0.5% slippage for both in the last one, as large companies do not cost more to trade.
 """
 
 from __future__ import annotations
@@ -44,8 +48,8 @@ from src.formatting import rs
 
 START, LIMIT, LIMITS = "2021-06-30", 1, (0, 1, 5)  # the first checks are in July 2021; Rs crore a day
 MID, SMALL, MICRO = "NIFTYMIDCAP150", "NIFTYSMALLCAP250", "NIFTYMICROCAP250"
-FILES = {"Nifty 500": ("NIFTY500",), "650": (MID, SMALL, MICRO), "MidSmallcap 400": (MID, SMALL), "Smallcap 500": (SMALL, MICRO),
-         "Microcap 250": (MICRO,)}
+FILES = {"Nifty 500": ("NIFTY500",), "650": (MID, SMALL, MICRO), "750": (MID, SMALL, MICRO, "NIFTY500"), "MidSmallcap 400": (MID, SMALL),
+         "Smallcap 500": (SMALL, MICRO), "Microcap 250": (MICRO,)}
 CSV = Path("reports/dated_650.csv")
 
 
@@ -54,7 +58,8 @@ def label(name: str, limit: int) -> str:
 
 
 JUDGED = tuple(label(n, LIMIT) for n in ("650", "MidSmallcap 400", "Smallcap 500"))
-NAMES = (uni.LIVE, *JUDGED)
+NOW, WITH_LARGE = label("650", LIMIT), label("750", LIMIT)  # live since 2026-12-24, and the same with the 100 largest
+NAMES = (uni.LIVE, *JUDGED, WITH_LARGE)
 
 
 def init() -> None:
@@ -89,17 +94,19 @@ def job(a: Tuple[str, int, str, int, float, float, int]) -> dict:
         r = run(gone, plan=r["plan"], seed=draw)
     trades = pd.DataFrame(r["closed"] + r["still_held"])
     micro = [s in dated.members(dated.SPELLS["Microcap 250"], d) for s, d in zip(trades["symbol"], trades["bought"])]
+    large = [s not in dated.members(dated.SPELLS["650"], d) for s, d in zip(trades["symbol"], trades["bought"])]
     return {**ex.row(kind, date, label(name, limit), r, dp, draw), "slip": slip, "bought": len(trades), "micro": np.mean(micro) * 100,
-            "micro_pnl": trades.loc[micro, "pnl"].sum(), "pnl": trades["pnl"].sum(), "best": trades.groupby("symbol")["pnl"].sum().max()}
+            "micro_pnl": trades.loc[micro, "pnl"].sum(), "large": np.mean(large) * 100, "large_pnl": trades.loc[large, "pnl"].sum(),
+            "pnl": trades["pnl"].sum(), "best": trades.groupby("symbol")["pnl"].sum().max()}
 
 
 def report(df: pd.DataFrame) -> None:
     base = df[df["slip"] == 0.1]
     part = {k: g[g["day"] == uni.DATE] for k, g in base.groupby("kind")}
     dates = base[(base["kind"] == "main") & (base["dp"] == ex.DP)]
-    fields = ["end", "cagr", "dd", "sharpe", "t", "win", "per_year", "held", "cash", "bought", "micro", "micro_pnl", "pnl", "best",
+    fields = ["end", "cagr", "dd", "sharpe", "t", "win", "per_year", "held", "cash", "bought", "micro", "micro_pnl", "large", "large_pnl", "pnl", "best",
               *map(str, range(2021, 2027)), *ex.PERIODS]
-    show = lambda k, v: rs(v) if k in ("end", "micro_pnl", "pnl", "best") else f"{v:.2f}"
+    show = lambda k, v: rs(v) if k in ("end", "micro_pnl", "large_pnl", "pnl", "best") else f"{v:.2f}"
     table = lambda rows, first, names: print(tabulate(rows, headers=[first, *names], tablefmt="github", disable_numparse=True))
     for title, g in ((f"{START} to {mm.END}, day {uni.DATE}, median of 7 runs", part["main"]), ("Dates 1 to 28, median", dates),
                      (f"20% of the stocks missing, {vr.DRAWS} draws", part["thinned"]), (f"Random picks, {mm.SEEDS} portfolios", part["random"])):
@@ -122,10 +129,10 @@ def report(df: pd.DataFrame) -> None:
         print(f"{n}: {rs(real[n])} beats {(luck < real[n]).sum()} of {mm.SEEDS} random portfolios, {real[n] / luck.median():.1f} times their middle")
     index = mm.index_row(mm.CFG.capital.total_capital)
     print(f"Nifty 500 index: {rs(index['end'])}, CAGR {index['cagr']:.1f}%, worst fall {index['dd']:.1f}%")
-    for n in JUDGED:
-        res = uni.checks(df, n)
-        better = {k: ex.ahead(dates.assign(end=dates[k]), n, uni.LIVE) for k in ("sharpe", "dd", *ex.PERIODS)}
-        print(f"\n{n} against {uni.LIVE}: {'BETTER' if all(res.values()) else 'NOT BETTER'} (dates ahead of 28: {better})")
+    for n, live, slip in (*((n, uni.LIVE, 0.1) for n in JUDGED), (WITH_LARGE, NOW, uni.HIGH_SLIPPAGE)):
+        res = uni.checks(df, n, live, slip)
+        better = {k: ex.ahead(dates.assign(end=dates[k]), n, live) for k in ("sharpe", "dd", *map(str, range(2021, 2027)), *ex.PERIODS)}
+        print(f"\n{n} against {live}: {'BETTER' if all(res.values()) else 'NOT BETTER'} (dates ahead of 28: {better})")
         for text, ok in res.items():
             print(f"  {'pass' if ok else 'FAIL'}: {text}")
 
@@ -142,7 +149,7 @@ def main() -> None:
             out.append(f"{y}: {len(big)} of {len(inside & set(rank[day]))} ranked ({len(inside)} members, no prices {len(inside - set(mm.DFS))})")
         print(f"{n}, above Rs {LIMIT} crore at the first check of " + ", ".join(out))
     dps, live = [float(dp) for dp in mm.DP], (uni.LIVE, 0)
-    judged = [live, *((n.split(",")[0], LIMIT) for n in JUDGED)]
+    judged = [live, *((n.split(",")[0], LIMIT) for n in NAMES[1:])]
     grid = [(n, f) for n in FILES for f in LIMITS]
     jobs = [("main", d, *x, 0.1, ex.DP, -1) for d in vr.DATES for x in (*grid, ("650 today", LIMIT), ("Nifty 500 today", 0))]
     jobs += [("main", d, *x, uni.HIGH_SLIPPAGE, ex.DP, -1) for d in vr.DATES for x in judged]

@@ -122,22 +122,22 @@ def job(a: Tuple[str, int, str, float, float, int]) -> dict:
             "micro": np.mean([s in LISTS["Microcap 250"] for s, _ in fills]) * 100}
 
 
-def checks(df: pd.DataFrame, name: str) -> Dict[str, bool]:
-    """The pass mark from the top of this file."""
+def checks(df: pd.DataFrame, name: str, live: str = LIVE, live_slippage: float = 0.1) -> Dict[str, bool]:
+    """The pass mark from the top of this file, against the list `live`, which pays `live_slippage` in the last check."""
     base = df[df["slip"] == 0.1]
     part = {k: g[g["day"] == DATE] for k, g in base.groupby("kind")}
     med, less = (part[k].groupby("name")[["end", *ex.PERIODS]].median() for k in ("main", "without"))
     dates = df[(df["kind"] == "main") & (df["dp"] == ex.DP)]
     dear = pd.concat([dates[(dates["name"] == name) & (dates["slip"] == HIGH_SLIPPAGE)],
-                      dates[(dates["name"] == LIVE) & (dates["slip"] == 0.1)]])
-    runs, draws = ex.ahead(part["main"], name, LIVE), ex.ahead(part["thinned"], name, LIVE)
-    days, dear_days = ex.ahead(dates[dates["slip"] == 0.1], name, LIVE), ex.ahead(dear, name, LIVE)
+                      dates[(dates["name"] == live) & (dates["slip"] == live_slippage)]])
+    runs, draws = ex.ahead(part["main"], name, live), ex.ahead(part["thinned"], name, live)
+    days, dear_days = ex.ahead(dates[dates["slip"] == 0.1], name, live), ex.ahead(dear, name, live)
     return {f"higher in 7 of 7 runs ({runs})": runs == 7,
-            "higher in 2020-2024 and also in 2025-2026": all(med.loc[name, p] > med.loc[LIVE, p] for p in ex.PERIODS),
-            "higher without its 5 best stocks": bool(less.loc[name, "end"] > less.loc[LIVE, "end"]),
+            "higher in 2020-2024 and also in 2025-2026": all(med.loc[name, p] > med.loc[live, p] for p in ex.PERIODS),
+            "higher without its 5 best stocks": bool(less.loc[name, "end"] > less.loc[live, "end"]),
             f"higher in at least {ex.DRAWS_NEEDED} of {vr.DRAWS} draws with missing stocks ({draws})": draws >= ex.DRAWS_NEEDED,
             f"higher on at least {vr.DATES_NEEDED} of {len(vr.DATES)} dates ({days})": days >= vr.DATES_NEEDED,
-            f"the same with {HIGH_SLIPPAGE}% slippage against the live list's 0.1% ({dear_days})": dear_days >= vr.DATES_NEEDED}
+            f"the same with {HIGH_SLIPPAGE}% slippage against the live list's {live_slippage}% ({dear_days})": dear_days >= vr.DATES_NEEDED}
 
 
 @lru_cache(maxsize=None)

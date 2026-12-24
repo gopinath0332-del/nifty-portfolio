@@ -3241,3 +3241,27 @@ The Microcap 250 was launched in May 2021, so there is no older list and the 202
 - **Limits:** five and a half years, mostly rising; the 28 dates overlap heavily; the Nifty 500, Midcap 150 and Smallcap 250 lists are from an unofficial source; the strategy's rules were chosen on today's Nifty 500. The Nifty 500 index ended at ₹3,58,570 (11.5% a year, worst fall −18.8%), so all these lists earned more but fell about twice as far.
 - **Detailed report:** `scripts/live_650_report.py` (writes `reports/live_650_2021_present.html`) takes the middle run on the 21st: ₹8,40,569, 30.1% a year over calendar time (30.7% above counts 252 trading days a year), 177 closed trades, 44.6% winners, profit factor 1.99. Realised profit is ₹2,92,469 and ₹3,65,091 was still unrealised on 2026-12-11. Microcap 250 members made 63% of the profit before tax, Midcap 150 members 4%. The 21st ranks 6th of 28 days.
 - **With ₹5,000 added every month:** `scripts/sip_report.py --live-650`, report `reports/live_650_sip.html`, run 2026-12-24. 66 additions, ₹5,30,000 put in, ended at ₹15,68,421 (range of 7 runs ₹15,45,424 to ₹15,81,898), against ₹8,40,569 with nothing added, ₹11,70,569 with the additions kept as cash, and ₹7,43,445 for the same money in the Nifty 50. XIRR 29.9%. With the additions taken out the SIP returned 29.6% a year against 30.1%, worst fall −33.7% against −33.0%; over dates 1 to 28 27.8% against 27.9%, ahead on 13. ₹6,39,998 of the ₹10,38,421 profit was unrealised at the end. It beat 100 of 100 random portfolios with the same money. Fresh starts on later days returned a little less than without additions in 7 of 7 runs each.
+
+### Adding the Nifty 500 to the live 650 stocks (750 stocks), lists as they stood at the time
+
+`scripts/test_dated_650.py`, run 2026-12-24; the user's idea. The Nifty 500 already contains the MidSmallcap 400, so adding it to the 650 only adds the 100 largest companies. Same period, rules, costs and ₹1 crore trading limit as the section above. Fixed before running: the same six checks, but against the live 650, and with 0.5% slippage for both lists in the last check. All 1,400 earlier rows of the script came out identical.
+
+| | 650 (live) | 750 |
+| :--- | :--- | :--- |
+| Ending value, the 21st, middle of 7 runs | ₹8,40,569 | ₹7,42,171 |
+| CAGR / worst fall / Sharpe | 30.7% / −33.1% / 0.98 | 27.7% / −32.5% / 0.88 |
+| Ending value, dates 1 to 28, median | ₹7,66,102 | ₹6,65,796 |
+| CAGR / worst fall / Sharpe, dates 1 to 28, median | 28.4% / −34.0% / 0.89 | 25.1% / −34.6% / 0.80 |
+| 2022 / 2023 / 2024, dates 1 to 28, median | −12.2% / 83.3% / 38.0% | −12.1% / 68.4% / 32.9% |
+| 2025 / 2026, dates 1 to 28, median | −16.5% / 47.1% | −15.9% / 43.5% |
+| Without its 5 best stocks | ₹5,62,003 | ₹4,63,892 |
+| 20% of the stocks missing, median of 90 draws | ₹7,18,673 | ₹7,02,977 |
+| Ahead of 650: runs / draws of 90 / dates of 28 | - | 0 / 32 / 1 |
+| Pass mark (six checks) | - | fails all 6 |
+
+- **Verdict: rejected; keep the 650.**
+- **Why:** about 8% of the purchases were large companies, and together they made about nothing (median −₹1,338 over the 28 dates, +₹1,847 on the 21st). They took places that smaller companies would have had.
+- **No protection either:** the worst fall is smaller on only 8 of 28 dates and the Sharpe higher on 1. In 2022 the two are level.
+- **The trading limit does not change it:** 750 ends at ₹6,67,479 without a limit and ₹6,81,115 with ₹5 crore, against ₹7,75,604 and ₹7,89,597 for 650.
+- **Different from the follow-up on today's lists**, where 750 was ahead of 650 with a ₹1 crore limit (₹47,55,206 against ₹43,66,206): those lists use hindsight and cover 2020 to 2026, so this test counts for more.
+- **Limits:** five and a half years, mostly good for small companies, and the 28 dates overlap heavily. With stocks missing the gap is small.
