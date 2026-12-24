@@ -86,6 +86,7 @@ def main() -> None:
         universe_mgr = UniverseManager(config, kite=kite)
         now = datetime.now()
         list_due = config.momentum.enabled and (args.rebalance or list_is_due(now.date(), config.momentum.rebalance_day))
+        list_warnings = universe_mgr.refresh_lists() if list_due else []
         stocks = universe_mgr.get_stocks_with_tokens(refresh_cache=list_due)  # new listings and changed series
         if not stocks:
             logger.error("No stocks mapped with tokens. Exiting.")
@@ -132,6 +133,7 @@ def main() -> None:
                 exchange_prices={s: px["last_price"] for s, px in sync_res["exchange_prices"].items()},
                 today=now.date(),
             )
+            plan.warnings = list_warnings
         else:
             logger.info("Momentum: no list is due today.")
 
@@ -189,6 +191,8 @@ def main() -> None:
 
         if plan:
             print(f"Trade on {plan.trade_date} after the open | Prices: {plan.price_date} | Stocks ranked: {plan.ranked}")
+            for w in plan.warnings:
+                print(f"⚠️ {w}")
             if plan.start_over:
                 print("First list: it also clears the breakout stocks.")
             for title, trades in (("🔴 SELL FIRST", plan.sells), ("🟢 THEN BUY", plan.buys)):

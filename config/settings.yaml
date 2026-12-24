@@ -47,7 +47,7 @@ momentum:
   slots: 20 # Stocks held; each new one gets portfolio value / 20
   sell_below_rank: 100 # Sell a holding ranked 101 or worse; never buy one either. Was 50 (version A) until 2026-12-22
   rebalance_day: 21 # Day of the month to trade, 1 to 28; the next trading day if the market is closed. Was the last Monday until 2026-12-23
-  universe_csvs: # MidSmallcap 400 + Microcap 250 since 2026-12-24 (was the Nifty 500). Refresh with scripts/update_lists.py before each list
+  universe_csvs: # MidSmallcap 400 + Microcap 250 since 2026-12-24 (was the Nifty 500). Refreshed from NSE before each monthly list, into data/cache/lists/; these files are the starting copy
     - "data/niftymidsmallcap400.csv"
     - "data/niftymicrocap250.csv"
   min_turnover_crore: 1.0 # Median traded value of the last 126 days, in ₹ crore a day. Below it a stock is not bought, and a holding is sold

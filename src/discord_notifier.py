@@ -241,7 +241,7 @@ class DiscordNotifier:
             total = sum(t.quantity * t.price for t in plan.buys)
             self.send_embed(f"🟢 MOMENTUM: THEN BUY {len(plan.buys)} [{when}]",
                             f"{intro}{early}\n" + receipt("BUY ORDERS", plan.buys, _buy_total_footer(total)), COLOR_BUY)
-        notes = []
+        notes = [f"⚠️ **{w}**" for w in plan.warnings]
         if not plan.sells and not plan.buys:
             notes.append("Nothing to sell or buy this month.")
         if plan.kept:

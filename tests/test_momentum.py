@@ -143,7 +143,7 @@ def test_live_lists_are_the_650_stocks_and_map_delivery_only_names(tmp_path):
     with patch.object(manager, "get_instrument_tokens", return_value={symbols[0]: 1, f"{symbols[1]}-BE": 2}):
         assert [(s.symbol, s.instrument_token) for s in manager.get_stocks_with_tokens()] == [(symbols[0], 1), (symbols[1], 2)]
     cfg.momentum.enabled = False
-    assert [p.name for p in UniverseManager(cfg).csv_paths] == ["nifty500.csv"]
+    assert UniverseManager(cfg).csvs == ["data/nifty500.csv"]
 
 
 def test_failed_ticker_refresh_keeps_the_saved_ones(tmp_path):
@@ -155,12 +155,44 @@ def test_failed_ticker_refresh_keeps_the_saved_ones(tmp_path):
     assert UniverseManager(cfg, kite=Mock(instruments=Mock(side_effect=OSError("down")))).get_instrument_tokens(refresh_cache=True) == {"AAA": 7}
 
 
-def test_bad_list_download_is_refused():
-    from scripts import update_lists
-    good = pd.DataFrame({c: [f"{c}{i}" for i in range(250)] for c in update_lists.COLUMNS})
-    assert not update_lists.problem(good, 250)
-    assert update_lists.problem(good.iloc[:100], 250) and update_lists.problem(good.rename(columns={"Symbol": "x"}), 250)
-    assert update_lists.problem(pd.concat([good.iloc[:249], good.iloc[:1]]), 250)
+def nse_list(first=0, size=250):
+    from src.universe import LIST_COLUMNS
+    return pd.DataFrame({c: [f"{c[:2]}{i}" for i in range(first, first + size)] for c in LIST_COLUMNS})
+
+
+@pytest.fixture
+def lists(tmp_path):
+    """A manager with one 250-stock list, and a function that sets what NSE's two sites answer."""
+    from unittest.mock import Mock
+    from src import universe
+    nse_list().to_csv(tmp_path / "niftymicrocap250.csv", index=False)
+    cfg = AppConfig(momentum=MomentumConfig(enabled=True, universe_csvs=[str(tmp_path / "niftymicrocap250.csv")]))
+    cfg.files.cache_dir = str(tmp_path / "cache")
+    manager = universe.UniverseManager(cfg)
+
+    def refresh(*answers):
+        sent = [a if isinstance(a, Exception) else Mock(content=a if isinstance(a, bytes) else a.to_csv(index=False).encode()) for a in answers]
+        with patch.object(universe.requests, "get", side_effect=sent) as get:
+            return manager.refresh_lists(), get.call_count
+    return manager, refresh
+
+
+def test_lists_are_refreshed_and_the_second_site_is_a_backup(lists):
+    from src.universe import requests
+    manager, refresh = lists
+    assert refresh(nse_list(60)) == ([], 1)  # 60 replaced
+    assert {s.symbol for s in manager.load_symbols()} == set(nse_list(60)["Symbol"])
+    assert refresh(requests.ConnectionError(), nse_list(120)) == ([], 2)
+    assert {s.symbol for s in manager.load_symbols()} == set(nse_list(120)["Symbol"])
+
+
+@pytest.mark.parametrize("bad", [b"", b"<html>moved</html>", b"\xff\xfe\x00", nse_list(size=100), nse_list(200), nse_list().rename(columns={"Symbol": "x"}),
+                                 pd.concat([nse_list(size=249), nse_list(size=1)])])
+def test_a_bad_list_is_refused_and_reported(lists, bad):
+    manager, refresh = lists
+    warnings, tries = refresh(bad, bad)
+    assert tries == 2 and len(warnings) == 1 and "could not be refreshed" in warnings[0]
+    assert {s.symbol for s in manager.load_symbols()} == set(nse_list()["Symbol"])
 
 
 def test_late_list_is_for_the_next_session():
@@ -218,6 +250,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
     trade = momentum.RebalanceTrade("LONGSYMBOLNAME", 12345, 1_23_456.7, 50)
     plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, {s: 1_000 for s in names(20)} | {trade.symbol: 7}, ["X"], True,
                               [trade] * 80, 1_23_456.0, names(20))
+    plan.warnings = ["list X is old"]
     notifier = DiscordNotifier("https://example.invalid")
     with patch.object(notifier, "send_embed") as send:
         notifier.notify_rebalance(plan)
@@ -228,6 +261,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
         assert all(len(line) == RECEIPT_WIDTH for line in text.splitlines() if line[:1] in "┌│├└")
     assert "(keep 7)" in send.call_args_list[0].args[1] and "(keep" not in send.call_args_list[1].args[1]
     notes = send.call_args_list[2].args[1]
+    assert notes.startswith("⚠️ **list X is old**")
     assert "about ₹1,23,456 per stock" in notes and "#50 `LONGSYMBOLNAME` ₹1,23,457" in notes and "in 12 months:** S01, S02" in notes
     assert "SELL" in send.call_args_list[0].args[0]
 

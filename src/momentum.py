@@ -54,6 +54,7 @@ class Rebalance:
     amount: float = 0.0  # portfolio value / slots, before charges
     gapped: List[str] = field(default_factory=list)  # left out of the ranking for a large opening gap
     thin: List[str] = field(default_factory=list)  # would have been in the top ranks, but trade too little
+    warnings: List[str] = field(default_factory=list)  # stock lists that could not be refreshed
 
 
 def rebalance_date(month: date, day: int) -> date:

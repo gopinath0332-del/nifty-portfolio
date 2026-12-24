@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.config import BASE_DIR, AppConfig
+from src.universe import list_path
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ class PortfolioManager:
         mapping: Dict[str, str] = {}
         try:
             import csv
-            for universe_path in (BASE_DIR / f for f in (self.config.files.universe_csv, *self.config.momentum.universe_csvs)):
+            for universe_path in (list_path(self.config, f) for f in (self.config.files.universe_csv, *self.config.momentum.universe_csvs)):
                 if not universe_path.exists():
                     continue
                 with open(universe_path, "r", encoding="utf-8") as f:

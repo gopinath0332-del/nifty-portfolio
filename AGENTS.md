@@ -38,7 +38,6 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | Live strategy report from January 2019 | `venv/bin/python scripts/live_strategy_report.py` (writes `reports/live_strategy_2019_present.html`; needs `scripts/extend_daily_history.py` once for 2017–2018 prices) | No (the download: Kite) |
 | Live strategy with money added every month | `venv/bin/python scripts/sip_report.py [--monthly 5000] [--start 2024-01-01]` (all the data: `--start 2018-06-01`) (~15 s; writes `reports/live_strategy_sip.html`, or `..._from_<start>.html`; realised and unrealised P&L, margin invested and cash by month; same data as above) | No |
 | Daily scan (dry) | `venv/bin/python scripts/run_daily_scan.py --limit 10 --no-discord` | Yes (Kite) |
-| Refresh the live stock lists from NSE | `venv/bin/python scripts/update_lists.py` (before each monthly list; the user then commits the two CSVs so the Pi gets them) | Yes (NSE) |
 | Monthly momentum list now (dry) | `venv/bin/python scripts/run_daily_scan.py --rebalance --no-discord` (updates `data/portfolio_state.json` from Zerodha, like every scan) | Yes (Kite) |
 | Portfolio CLI | `venv/bin/python scripts/manage_portfolio.py list \| sync \| history \| add-funds <amt>` | Yes (Kite) |
 | Populate candle cache | `venv/bin/python scripts/fetch_5yr_data.py --start 2019-01-01` (~8 min, chunked <2000-day requests) | Yes (Kite) |
@@ -58,7 +57,7 @@ src/charges.py            # Zerodha equity delivery (CNC) charges: delivery_char
 src/formatting.py         # inr()/rs(): Indian lakh/crore number formatting for reports
 src/tax.py                # Capital-gains tax: CapitalGainsTaxBook (STCG/LTCG, set-off, carry-forward, exemption)
 src/kite_client.py        # get_kite_client(): Kite auth shared with nifty-strike-engine
-src/universe.py           # Stock lists (momentum.universe_csvs, or files.universe_csv for the breakout strategy) + instrument token mapping
+src/universe.py           # Stock lists (momentum.universe_csvs, or files.universe_csv for the breakout strategy), refresh_lists() from NSE into data/cache/lists/, + instrument token mapping
 src/market_data.py        # MarketDataFetcher: rate-limited (3 req/s) candles + CSV cache
 src/indicators.py         # compute_indicators(), evaluate_breakout_and_exit() (vectorised), exit_reason() (exit rules shared by live scan + backtest)
 src/momentum.py           # LIVE monthly momentum: ranking and sizing (shared with the backtest), candle checks, sell/buy list. Never places orders
@@ -67,7 +66,6 @@ src/portfolio.py          # PortfolioManager: state JSON, risk sizing, sector ca
 src/discord_notifier.py   # 27-char mobile "receipt" Discord messages
 src/logger.py             # Rotating file logs (logs/), errors.log, sys.excepthook → Discord
 scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 16:05 IST)
-scripts/update_lists.py   # Refreshes the two live stock lists from NSE, refusing files that look wrong
 scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/add-funds)
 scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
 scripts/generate_html_report.py # Chart.js HTML report
@@ -93,7 +91,7 @@ scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benc
 tests/                    # Real pytest suite: test_live_strategy_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py, test_dated_lists.py
 reports/                  # Generated backtest reports (git-ignored)
 data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
-data/niftymidsmallcap400.csv, niftymicrocap250.csv # LIVE stock lists of the monthly momentum strategy, from niftyindices.com
+data/niftymidsmallcap400.csv, niftymicrocap250.csv # Starting copy of the LIVE stock lists; the scan refreshes them from NSE before each monthly list and then uses data/cache/lists/
 data/niftysmallcap500.csv # List of 2026-12-24, research only (git-ignored)
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
@@ -105,7 +103,7 @@ doc/IMPROVEMENTS.md       # Backlog of research ideas
 pine/stock-donchain.pine  # Original TradingView script (historical; strategy has since evolved)
 ```
 
-Live flow (`momentum.enabled: true`): sync with Zerodha → on the two weekdays before `momentum.rebalance_day` (the 21st; the Monday after if a weekend) (or with `--rebalance`) fetch 450 days of candles, build the sell/buy list, post it → portfolio summary every day. The first list covers a holiday on the second day, when the shared Kite auto-login does not run. The momentum candles have their own cache, `data/cache/momentum_candles/`: the breakout scan's 365-day files are too short and are never extended backwards. Holdings bought before `momentum.start_date` are cleared by the first list.
+Live flow (`momentum.enabled: true`): sync with Zerodha → on the two weekdays before `momentum.rebalance_day` (the 21st; the Monday after if a weekend) (or with `--rebalance`) refresh the two stock lists from NSE (a failed or odd download keeps the last good copy and warns in the message), fetch 450 days of candles, build the sell/buy list, post it → portfolio summary every day. The first list covers a holiday on the second day, when the shared Kite auto-login does not run. The momentum candles have their own cache, `data/cache/momentum_candles/`: the breakout scan's 365-day files are too short and are never extended backwards. Holdings bought before `momentum.start_date` are cleared by the first list.
 
 Execution flow of a breakout scan (`StrategyEngine.run_daily_scan`, momentum off): (1) evaluate exits on open positions → (2) Nifty 500 ≥ 50 EMA regime gate → (3) scan universe for entries → (4) rank by `breakout% × RVOL`, enforce slots/sector caps, size sequentially against projected cash.
 
