@@ -48,3 +48,13 @@ def test_verdict_needs_all_conditions():
     assert ten.verdict(bad, 25, 80, 28, 1.0).startswith("UNDECIDED")
     assert ten.verdict(bad, 6, 20, 28, 1.0) == "THE NIFTY 500 IS BETTER"
     assert ten.verdict(bad, 6, 21, 28, 1.0).startswith("UNDECIDED")
+
+
+def test_newer_days_are_added_on_the_old_price_level():
+    candles = lambda days, prices: pd.DataFrame({"date": days, **{k: prices for k in ("open", "high", "low", "close")}, "volume": 100.0})
+    old = candles(["2026-12-09", "2026-12-10", "2026-12-11"], [100.0, 110.0, 120.0])
+    new = candles(["2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14"], [50.0, 55.0, 60.0, 66.0])  # 1:1 bonus since
+    add = data.newer_days(old, new)
+    assert add[["date", "close", "volume"]].values.tolist() == [["2026-12-14", 132.0, 50.0]]
+    with pytest.raises(ValueError):
+        data.newer_days(old, new.assign(close=[50.0, 70.0, 60.0, 66.0]))

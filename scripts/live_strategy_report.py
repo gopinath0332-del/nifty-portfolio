@@ -69,7 +69,8 @@ def with_base(series: pd.Series, base: float) -> pd.Series:
 
 def nifty(calendar: pd.DatetimeIndex, capital: float) -> pd.Series:
     """Nifty 50 bought at the first open and held: no dividends, costs or tax."""
-    d = pd.read_csv(NIFTY_CSV, parse_dates=["date"]).query("index == 'NIFTY'").set_index("date").sort_index()
+    d = pd.read_csv(NIFTY_CSV, parse_dates=["date"])
+    d = (d[d["index"] == "NIFTY"] if "index" in d else d).set_index("date").sort_index()
     days = d["close"].reindex(calendar)
     assert days.isna().sum() <= 3, f"Nifty 50 prices missing on {days.index[days.isna()].tolist()}"
     return with_base(days.ffill() / d["open"].loc[START:].iloc[0] * capital, capital)

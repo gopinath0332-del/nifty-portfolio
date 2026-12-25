@@ -6,7 +6,8 @@ Data for scripts/test_10yr.py: lists as they stood and prices from October 2015 
   venv/bin/python scripts/build_10yr_data.py raw       # NSE's daily files, splits and bonuses, market values, index (Zerodha)
   venv/bin/python scripts/build_10yr_data.py lists     # the stand-in for the Microcap 250
   venv/bin/python scripts/build_10yr_data.py prices    # one fresh download of every company in any list (Zerodha, about 30 minutes)
-Each step can be restarted. Nothing that exists in ../backtest-data/ is changed.
+  venv/bin/python scripts/build_10yr_data.py update    # adds the days since then to those prices and the index (Zerodha and NSE, about 8 minutes)
+Each step can be restarted. Nothing that exists in ../backtest-data/ is changed; `update` only adds newer days at the end of the files.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -38,9 +39,12 @@ from scripts.fetch_microcap import END
 from src.config import load_config
 from src.kite_client import get_kite_client
 
+INDEX_DIR = Path("../backtest-data/index-india")
+INDEX = INDEX_DIR / "NIFTY500_INDEX_from_2015.csv"
 START, RAW_ENDS = datetime(2015, 10, 1), "2020-05-31"  # nse-daily-all/ goes on from there
 OLD_RAW, OUT = fd.STOCKS / "nse-daily-all-2015-2020", fd.STOCKS / "daily-10yr"
-INDEX = Path("../backtest-data/index-india/NIFTY500_INDEX_from_2015.csv")
+NEW_RAW = fd.STOCKS / "nse-daily-all-from-2026-12-12"  # apart from nse-daily-all/, which older scripts read whole
+NIFTY50, NIFTY50_TOKEN = INDEX_DIR / "NIFTY50_INDEX_from_2015.csv", 256265
 ACTIONS = fd.STOCKS / "events" / "corporate_actions_2015-2019.csv"
 VALUES = fd.STOCKS / "market-value-nse"
 VALUE_FILES = {"2019-01-31": "MarketCap_31012019_1", "2019-12-31": "MCAP31122019_0", "2020-03-31": "MCAP_31032020_2", "2020-12-31": "MCAP31122020_1",
@@ -269,5 +273,80 @@ def prices() -> None:
         sys.exit("Some failed, run again")
 
 
+def newer_days(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """The days of `new` after the end of `old`, on the price level of `old`. Both need common days with the same daily changes.
+
+    Zerodha divides all earlier prices after a split or bonus. The old file is kept as it is, so the new days are multiplied instead.
+    """
+    a, b = old.set_index("date")["close"], new.set_index("date")["close"]
+    ratio = (a / b).dropna()
+    if len(ratio) < 3 or ratio.max() / ratio.min() > 1.01:
+        raise ValueError(f"{len(ratio)} common days, price ratio {ratio.min():.3f} to {ratio.max():.3f}")
+    factor = ratio.iloc[-1] if abs(ratio.iloc[-1] - 1) > 0.01 else 1.0
+    add = new[new["date"] > old["date"].iloc[-1]].copy()
+    if factor != 1:
+        add[["open", "high", "low", "close"]] = (add[["open", "high", "low", "close"]] * factor).round(2)
+        add["volume"] = (add["volume"] / factor).round()
+    return add
+
+
+def update() -> None:
+    kite, today = kite_session(), f"{datetime.now():%Y-%m-%d}"
+    slow, since = Slow(kite), datetime(2026, 12, 1)
+
+    def candles(token: int, start: datetime) -> pd.DataFrame:
+        """Finished days only."""
+        d = to_df(fetch_chunked(slow, token, start, datetime.now()))
+        d["date"] = d["date"].astype(str).str[:10]
+        return d[d["date"] < today]
+
+    if not NIFTY50.exists():
+        save(candles(NIFTY50_TOKEN, START), NIFTY50)
+    for path, token in ((INDEX, load_config().market_regime.index_token), (NIFTY50, NIFTY50_TOKEN)):
+        old = pd.read_csv(path)
+        add = newer_days(old.assign(date=old["date"].str[:10]), candles(token, since))
+        if len(add):
+            save(pd.concat([old, add.assign(date=add["date"] + old["date"].iloc[-1][10:])]), path)
+    last = pd.read_csv(INDEX)["date"].iloc[-1][:10]
+    nxt.download(NEW_RAW, f"{END + timedelta(days=1):%Y-%m-%d}", last, str(INDEX))
+    renames: Dict[str, List[Tuple[str, str]]] = {}
+    for old, new, day in pd.read_csv(io.BytesIO(get(RENAMES)))[["old_symbol", "new_symbol", "effective_date"]].itertuples(index=False):
+        renames.setdefault(old, []).append((day, new))
+    of = {s: d.rename(columns={"day": "date"}) for s, d in nxt.load(renames, (nxt.RAW, NEW_RAW)).query("day >= '2026-12-01'").groupby("symbol")}
+    notes, count = [], [0]
+
+    def one(path: Path) -> None:
+        symbol, token = path.stem.rsplit("_", 1)
+        old = pd.read_csv(path)
+        if not "2026-12-01" <= old["date"].iloc[-1] < last:
+            return
+        nse = of[symbol][["date", "open", "high", "low", "close", "volume"]] if symbol in of else pd.DataFrame(columns=["date"])
+        if not (nse["date"] > old["date"].iloc[-1]).any():
+            return notes.append(f"{symbol}: no trades on NSE after {old['date'].iloc[-1]}")
+        try:
+            add = newer_days(old, nse if token == "NSE" else candles(int(token), since))
+        except Exception as e:  # mostly a new Zerodha id after a change of series
+            notes.append(f"{symbol}: {e}; NSE's prices used if they fit")
+            try:
+                add = newer_days(old, nse)
+            except ValueError:
+                return notes.append(f"{symbol}: LEFT AS IT IS")
+        if token != "NSE":  # daily changes against NSE's own file
+            joined = pd.concat([old, add]).set_index("date")["close"].pct_change(), nse.set_index("date")["close"].pct_change()
+            off = (joined[0] - joined[1]).abs().loc[add["date"].min():]
+            if (off > 0.01).any() or not set(nse["date"]) <= set(old["date"]) | set(add["date"]):
+                notes.append(f"{symbol}: differs from NSE: {off[off > 0.01].round(3).to_dict()}, days missing: {sorted(set(nse['date']) - set(old['date']) - set(add['date']))}")
+        save(pd.concat([old, add]), path)
+        count[0] += 1
+
+    files = sorted(OUT.glob("*.csv"))
+    with ThreadPoolExecutor(6) as pool:
+        for n, _ in enumerate(pool.map(one, files), 1):
+            if n % 200 == 0:
+                print(f"{n}/{len(files)}", flush=True)
+    print("\n".join(sorted(notes)))
+    print(f"{count[0]} files now go to {last}")
+
+
 if __name__ == "__main__":
-    {"raw": raw, "lists": lists, "prices": prices}[sys.argv[1]]()
+    {"raw": raw, "lists": lists, "prices": prices, "update": update}[sys.argv[1]]()

@@ -3549,3 +3549,65 @@ The Nifty 500 index, without costs or dividends: ₹6,84,086, 13.3% a year, wors
 - **0.5% slippage:** ₹4,10,322 as written.
 - **Limits:** before July 2021 the 650 list uses the rebuilt Microcap 250, and the worst fall lies in that time; the Nifty 500 list needs no such stand-in and also ends below the index. Stocks that stopped trading are sold at their last close, which flatters a rule that buys falling stocks.
 - **Verdict: rejected.** Related: the older weekly CCI study above (buy when CCI crosses above −100, today's list) was also far behind.
+
+### The live strategy over ten years, to 24 December 2026
+
+`scripts/live_650_report.py --from-2016`, report `reports/live_650_2016_present.html`, run 2026-12-25. Not a new test: the rules of today (version X on the 21st, 20 stocks, sell below rank 100, 650 stocks with ₹1 crore a day), the data and list of the ten-year section above, with nine more trading days, so that the check of 21 December 2026 is in. 12 December 2016 to 24 December 2026, ₹2,00,000, after charges, tax and 0.1% slippage.
+
+| Middle run, the 21st | Live 650 | Nifty 500 list, same rules | Nifty 50 | Nifty 500 index |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹33,36,671 | ₹22,62,638 | ₹6,14,299 | ₹6,68,183 |
+| A year | 32.4% | 27.4% | 11.8% | 12.8% |
+| Worst fall | −47.8% | −43.1% | −38.4% | −38.3% |
+| Sharpe | 1.06 | 0.92 | 0.39 | 0.45 |
+
+- **Dates 1 to 28:** median ₹35,12,385 (33.1% a year, −47.8%), from ₹26,59,137 to ₹44,93,510; the 21st ranks 13. 0.5% slippage: ₹30,86,555. 20% of the stocks missing: ₹31,21,562. Without its 5 best stocks: ₹24,02,970. 100 random portfolios: median ₹6,19,586, best ₹11,46,446.
+- **Falls:** January 2018 to March 2020 −47.8%, regained in September 2020 (977 days); December 2024 to April 2025 −35.8%, regained in August 2026 (609 days); January to June 2022 −31.5% (525 days).
+- **Held for 1, 3 and 5 years** (month ends): a loss in 30%, 0% and 0% of the periods; the worst were −39.2%, +4.2% and +19.3% a year.
+- **312 closed trades,** 49.4% winners, profit factor 2.37, 220 days on average. Charges ₹37,862, slippage ₹29,764, tax ₹2,02,790, and ₹2,09,875 more if everything were sold on the last day.
+- **Microcaps made 60% of the profit** and Midcap 150 stocks 1% (71 of 332 purchases).
+- **Data:** the new days were checked against NSE's own files. Run only to 11 December, both lists still give the earlier results to the rupee. **Limits:** those of the ten-year section above.
+
+### The live strategy over ten years with ₹5,000 added every month
+
+`scripts/sip_report.py --from-2016`, report `reports/live_650_sip_from_2016.html`, run 2026-12-25. The run of the section above, with ₹5,000 added on the first trading day of each month from January 2017 to December 2026 (120 additions, ₹6,00,000). The money waits for the next check and only buys new stocks.
+
+| Middle run, the 21st | SIP | Nothing added | Same SIP in Nifty 50 | Same SIP in Nifty 500 |
+| :--- | :--- | :--- | :--- | :--- |
+| Money put in | ₹8,00,000 | ₹2,00,000 | ₹8,00,000 | ₹8,00,000 |
+| Ending value | ₹66,66,405 | ₹33,36,671 | ₹16,45,446 | ₹17,87,747 |
+| Return per year on the money put in (XIRR) | 32.4% | 32.4% | 11.1% | 12.4% |
+| Return per year, additions taken out | 32.2% | 32.4% | 11.8% | 12.8% |
+| Worst fall, additions taken out | −45.5% | −47.8% | −38.4% | −38.3% |
+
+- **The ₹6,00,000 added became ₹33,29,734.** Kept as cash beside the strategy, the total would be ₹39,36,671; the SIP is above that on 28 of 28 dates.
+- **The rules do not get better or worse:** dates 1 to 28 give 33.1% a year for both; the SIP's worst fall is −46.2% against −47.8%, smaller on 26 dates.
+- **Range:** 7 runs ₹64,96,048 to ₹77,03,782; median of dates 1 to 28 ₹71,00,107; beats 100 of 100 random portfolios with the same money (best ₹30,37,969).
+- **At the end** ₹28,28,490 of the profit is not realised; selling everything would cost about ₹4,32,294 more tax. Tax paid ₹4,32,180, charges ₹69,839, slippage ₹58,530.
+- **Limits:** those of the two ten-year sections above.
+
+### Risking 2% of the portfolio on each purchase instead of equal amounts
+
+`scripts/test_risk_sizing.py`, run 2026-12-26; the user's idea. Live rules (version X, 650 stocks, sell below rank 100), 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage. The pass mark was fixed before running. Risk needs a stop-loss and the live strategy has none, so this was chosen here, not by the user: stop = purchase price less 2 × ATR (20 days), never moved; a close below it is sold at the next open, and the cash waits for the next monthly check. Size = 2% of the portfolio / distance to the stop, highest rank first, no borrowing, and no purchase when the cash left covers less than half of it. The median ATR of the top 20 is 4.2%, so the stop is about 8% away and a purchase about 24% of the portfolio.
+
+| Median of dates 1 to 28 | Ending value | A year | Worst fall | Sharpe | Stocks | Dates above live | Dates with a smaller fall |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Live: 1/20 each, no stop | ₹35,29,866 | 33.9% | −47.8% | 1.07 | 20 | | |
+| **2% risk** | ₹25,60,526 | 29.6% | −58.0% | 0.84 | 4 | 4 | 0 |
+| 2% sizes, never sold at the stop | ₹25,26,171 | 29.4% | −55.6% | 0.79 | 4 | 10 | 0 |
+| 4 stocks at 1/4 each, no stop | ₹44,10,244 | 36.9% | −57.9% | 0.95 | 4 | 21 | 0 |
+| 1/20 each with the stop | ₹27,97,434 | 30.7% | −47.5% | 1.04 | 20 | 1 | 16 |
+| 2% risk, stop 3 ATR away | ₹28,05,686 | 30.8% | −55.2% | 0.93 | 6 | 4 | 0 |
+| 2% risk, at most 15% a stock | ₹29,28,082 | 31.4% | −56.1% | 0.95 | 6 | 8 | 0 |
+| 0.5% risk | ₹25,42,696 | 29.5% | −46.3% | 1.02 | 15 | 1 | 19 |
+| 0.5% sizes, never sold at the stop | ₹33,16,416 | 33.0% | −46.6% | 1.07 | 15 | 11 | 19 |
+
+- **Passes one of six checks.** 7 of 7 runs on the 21st (₹45,48,912 against ₹33,57,864), but ahead on only 4 of 28 dates, the same with 0.5% slippage, in 17 of 90 draws with missing stocks (median ₹21,76,571 against ₹31,15,429), behind without its 5 best stocks (₹17,82,345 against ₹23,17,821), and a worst fall 10 points deeper.
+- **The 21st was lucky:** third best of the 28 dates, which run from ₹10,59,447 to ₹50,76,686 (live: ₹26,58,447 to ₹45,23,709).
+- **What causes what.** The deeper fall comes with holding only 4 stocks: 4 equal ones fell just as far. The lower profit points to the risk-based sizes: with about 4 stocks and no stop, equal sizes ended higher on 22 of 28 dates (₹44,10,244 against ₹25,26,171).
+- **The stop does not help.** Added to the live sizes it lowers the ending value on 27 of 28 dates and makes the median worst fall less than half a point smaller; with 0.5% sizes it is ahead on 1 dates. With 2% sizes it is about neutral, ahead on 12. With 2% risk about two thirds of the purchases end at the stop, and only 29% of the trades win (live: 51%).
+- **It does not hold the loss at 2%.** The middle stopped trade lost 2.3% of the portfolio (1,978 trades of all dates, which overlap); 6% lost more than 4%. The worst, SHILPI in 2017, lost 23%: 43% of the money was in it, its stop was 4.5% away, and it was locked at the lower limit for days.
+- **It puts the most money in the calmest stocks:** one purchase took up to 70% of the portfolio.
+- **4 stocks at 1/4 each** ended higher on 21 dates, but that is a different idea: worst fall −57.9% (down to −65.3%), dates from ₹18,49,004 to ₹1,06,76,748, CUPID most often the best stock.
+- **Limits:** a demerger can look like a fall and set off the stop (STAR, December 2024). Prices are checked at the close, not during the day. Those of the ten-year section above also apply.
+- **Verdict: rejected.** Nothing changes live.

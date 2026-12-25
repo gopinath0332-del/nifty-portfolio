@@ -4,11 +4,13 @@ scripts/sip_report.py
 The live strategy (version X on the 21st) with a fixed amount added every month, against the same strategy without additions.
 
   venv/bin/python scripts/sip_report.py --live-650          # the rules live since 2026-12-24, from July 2021, writes reports/live_650_sip.html
+  venv/bin/python scripts/sip_report.py --from-2016         # the same rules over ten years, ~1 min, writes reports/live_650_sip_from_2016.html
   venv/bin/python scripts/sip_report.py [--monthly 5000]    # on today's Nifty 500 list, writes reports/live_strategy_sip.html
   venv/bin/python scripts/sip_report.py --start 2018-06-01  # all the data: the ranking needs 12 months of prices, which begin in June 2017
   venv/bin/python scripts/sip_report.py --start 2024-01-01  # fresh start on that day, writes reports/live_strategy_sip_from_2024-01-01.html
 
 --live-650 chooses from MidSmallcap 400 + Microcap 250 as those lists stood, with the trading limit (scripts/test_dated_650.py).
+--from-2016 uses the prices and lists of `scripts/live_650_report.py --from-2016`, to the last day in them.
 The money arrives before the open of the first trading day of each month, from the month after the start. As in the live
 strategy, it waits for the next check on the 21st and only buys new stocks: holdings are never topped up.
 Ending values cannot be compared directly, because the SIP puts in more money. So returns, Sharpe and falls are worked out
@@ -34,6 +36,7 @@ import pandas as pd
 from tabulate import tabulate
 
 from scripts import live_strategy_report as rep
+from scripts import test_10yr as ten
 from scripts import test_dated_650 as d650
 from scripts import test_monthly_momentum as mm
 from scripts.monthly_momentum_html import AQUA, BLUE, CSS, LIGHT, ORANGE, TABLE_JS, heatmap, long_date, monthly_returns, pct, signed, table
@@ -113,10 +116,15 @@ def daily_account(run: dict, deposits: Dict[pd.Timestamp, float], capital: float
     return d
 
 
-def init(start: str, live_650: bool = False) -> list:
+def init(start: str, live_650: bool = False, from_2016: bool = False) -> list:
     global LIVE_650
     LIVE_650 = live_650
     rep.START = start  # the index lines of the live strategy report begin here too
+    if from_2016:
+        from scripts.live_650_report import NIFTY50, init_10yr  # that module imports this one
+        rep.NIFTY_CSV = NIFTY50
+        init_10yr()
+        return []
     if live_650:
         d650.init()
         return []
@@ -163,29 +171,35 @@ def main() -> None:
     parser.add_argument("--monthly", type=float, default=5000.0, help="amount added every month (default 5000)")
     parser.add_argument("--start", help=f"fresh start with the capital in cash on this day, YYYY-MM-DD, {FIRST} or later ({d650.START} with --live-650)")
     parser.add_argument("--live-650", action="store_true", help="MidSmallcap 400 + Microcap 250 as the lists stood, instead of today's Nifty 500")
+    parser.add_argument("--from-2016", action="store_true", help=f"as --live-650, but from {ten.START} to the newest day")
     options = parser.parse_args()
-    live_650, first = options.live_650, d650.START if options.live_650 else FIRST
-    full = d650.START if live_650 else rep.START  # the report's usual start
+    from_2016, live_650 = options.from_2016, options.live_650 or options.from_2016
+    first = ten.START if from_2016 else d650.START if live_650 else FIRST
+    full = first if live_650 else rep.START  # the report's usual start
     monthly, start_day = options.monthly, options.start or full
     if not pd.Timestamp(first) <= pd.Timestamp(start_day) < pd.Timestamp(mm.END) - pd.DateOffset(months=2):
         parser.error(f"--start must be from {first} to two months before {mm.END}")
     start_day = f"{pd.Timestamp(start_day):%Y-%m-%d}"
-    usual = {**{k: v for k, v in STARTS.items() if v != rep.START}, f"Since {long_date(full)}": full} if live_650 else STARTS
+    recent = {k: v for k, v in STARTS.items() if v != rep.START}
+    if from_2016:
+        from scripts.live_650_report import spans
+        recent = spans(pd.read_csv(ten.INDEX)["date"].iloc[-1][:10])
+    usual = {**recent, f"Since {long_date(full)}": full} if live_650 else STARTS
     starts = usual if start_day == full else {f"Since {long_date(start_day)}": start_day}
     if start_day < full:
         starts = usual | starts
-    base = OUT.with_name("live_650_sip.html") if live_650 else OUT
+    base = OUT.with_name(f"live_650_sip{'_from_2016' if from_2016 else ''}.html") if live_650 else OUT
     out = base if start_day == full else base.with_name(f"{base.stem}_from_{start_day}.html")
     if not monthly > 0:
         parser.error("--monthly must be above 0")
 
     load_from = min(start_day, full)
-    left_out = init(load_from, live_650)
+    left_out = init(load_from, live_650, from_2016)
     capital, live_day = mm.CFG.capital.total_capital, mm.CFG.momentum.rebalance_day
     jobs = [(start, live_day, dp, a, 0) for start in starts.values() for dp in mm.DP for a in (0.0, monthly)]
     jobs += [(start_day, date, float(np.median(mm.DP)), a, 0) for date in DATES if date != live_day for a in (0.0, monthly)]
     jobs += [(start_day, live_day, float(mm.DP[i % len(mm.DP)]), monthly, i) for i in range(1, mm.SEEDS + 1)]
-    with get_context("spawn").Pool(8, initializer=init, initargs=(load_from, live_650)) as pool:
+    with get_context("spawn").Pool(8, initializer=init, initargs=(load_from, live_650, from_2016)) as pool:
         df = pd.DataFrame(pool.map(job, jobs, chunksize=2))
     df, rand = df[df["seed"] == 0], df[df["seed"] > 0]
 
@@ -238,7 +252,7 @@ def main() -> None:
     units = {"SIP": unit_value(b, deposits, capital), "Live, nothing added": unit_value(a, {}, capital), "Nifty 50": nifty50}
     yearly = {k: year_returns(v) for k, v in units.items()}
     year_name = {y: str(y) for y in b.index.year.unique()}
-    year_name[b.index[-1].year] += " (to 11 Dec)"
+    year_name[b.index[-1].year] += f" (to {b.index[-1]:%-d %b})"
     if b.index[0].month > 1:
         year_name[b.index[0].year] += f" (from {b.index[0]:%b})"
     last = lambda s: s.groupby(s.index.year).last()  # noqa: E731
@@ -308,7 +322,9 @@ def main() -> None:
     beaten = int((rand["end"] < ends[True].median()).sum())
     if live_650:
         universe = f"MidSmallcap 400 + Microcap 250, at least ₹{d650.LIMIT} crore traded a day"
-        hindsight = ("The stock lists are used as they stood on each check day. There is no Microcap 250 list before mid-2021, so the 2020 crash is not in this test. "
+        hindsight = ("The stock lists are used as they stood on each check day. "
+                     + ("NSE had no Microcap 250 before mid-2021, so until June 2021 a rebuilt list is used. " if from_2016 else
+                        "There is no Microcap 250 list before mid-2021, so the 2020 crash is not in this test. ") +
                      "The rules were chosen after seeing most of this period.")
         tested = f"First check: {long_date(checks[0])}. A stock is not bought in the 12 months after an opening gap above 20%, as in the live app."
     else:

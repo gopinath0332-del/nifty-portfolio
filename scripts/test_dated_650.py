@@ -67,7 +67,8 @@ def init() -> None:
     dated.init(START)
 
 
-def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(), start: str = START, more_checks: dict = {}, **more) -> dict:
+def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(), start: str = START, more_checks: dict = {},
+             slots: int = 20, **more) -> dict:
     """One run on a list as it stood, leaving out the stocks in `gone`, with a fresh start on `start`. Needs init().
 
     more_checks: rankings on days besides the monthly ones.
@@ -76,7 +77,7 @@ def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(
     small = {d: set(turnover.columns[~(turnover.loc[d] >= limit)]) for d in (*dated.ranking(date), *more_checks)} if limit else {}
     orders, blocked = dated.orders_and_blocked(name, date, gone, too_small=small, more_checks=more_checks)
     orders = {d: o for d, o in orders.items() if d >= pd.Timestamp(start)}
-    return mm.simulate(opens.loc[start:], mm.CLOSES.ffill().loc[start:], orders, mm.CFG.capital.total_capital, mm.costs(True, dp), mm.CFG.tax, slots=20,
+    return mm.simulate(opens.loc[start:], mm.CLOSES.ffill().loc[start:], orders, mm.CFG.capital.total_capital, mm.costs(True, dp), mm.CFG.tax, slots=slots,
                        sell_below=mm.SELL_BELOW["X"], far=blocked, **more)
 
 
@@ -88,7 +89,7 @@ def job(a: Tuple[str, int, str, int, float, float, int]) -> dict:
     if kind == "thinned":
         stocks = sorted(mm.DFS)
         gone = set(np.random.default_rng([date, draw]).choice(stocks, int(len(stocks) * ex.MISSING), replace=False))
-    run = partial(simulate, name, date, limit, dp)
+    run = partial(simulate, name, date, limit, dp, start=mm.START)
 
     r = run(gone)
     if kind == "without":

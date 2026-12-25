@@ -62,9 +62,10 @@ def init(end: str) -> None:
     mm.YEARS = (pd.Timestamp(end) - pd.Timestamp(START)).days / 365.25
     mm.CFG = load_config(env_path=Path("no-such.env"))  # never read .env
     read = lambda n: pd.read_csv(f"{dated.MEMBERS}{n}.csv").fillna({"end": "9999"})
-    mid_small, standin, micro = pd.concat([read(d650.MID), read(d650.SMALL)]), read("MICROCAP_STANDIN"), read(d650.MICRO)
+    mid_small, standin = pd.concat([read(d650.MID), read(d650.SMALL)]), read("MICROCAP_STANDIN")
+    micro = spliced(standin, read(d650.MICRO))
     dated.SPELLS.update({"Nifty 500": read("NIFTY500"), "MidSmallcap 400": mid_small, "650 stand-in": pd.concat([mid_small, standin]),
-                         "650": pd.concat([mid_small, spliced(standin, micro)])})
+                         "650": pd.concat([mid_small, micro]), "Microcap 250": micro})
     dated.SPELLS["Nifty 500, 1 crore"] = dated.SPELLS["Nifty 500"]
     names = sorted({s for d in dated.SPELLS.values() for s in d.loc[d["end"] > START, "current_symbol"]})
     dfs = mm.make_prod_bt(mm.CFG, START, mm.CFG.charges).load_universe_data(PRICES, symbols=names)

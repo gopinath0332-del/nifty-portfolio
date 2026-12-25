@@ -6,16 +6,23 @@ from MidSmallcap 400 + Microcap 250 with at least Rs 1 crore traded a day. The l
 
   venv/bin/python scripts/test_dated_650.py     # first, ~2 min: writes reports/dated_650.csv, used for the reliability checks
   venv/bin/python scripts/live_650_report.py    # writes reports/live_650_2021_present.html
+  venv/bin/python scripts/live_650_report.py --from-2016    # ten years, ~2 min: writes reports/live_650_2016_present.html and .csv
 
 The headline is the run whose ending value is the median of 7 runs with slightly different DP charges. It is shown beside the live list
 before 2026-12-24 (Nifty 500, no trading limit) under the same rules, the Nifty 50 and the Nifty 500 index.
+
+--from-2016 uses the prices and lists of scripts/test_10yr.py, brought up to date by `scripts/build_10yr_data.py update`, to the last day
+in them. It starts on 12 December 2016 because the prices leave out companies that left the lists before that month. Before July 2021
+the Microcap 250 is the rebuilt list of that script.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from html import escape
+from multiprocessing import get_context
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -25,20 +32,55 @@ import pandas as pd
 from tabulate import tabulate
 
 from scripts import live_strategy_report as rep
+from scripts import test_10yr as ten
 from scripts import test_dated_650 as d650
 from scripts import test_dated_lists as dated
 from scripts import test_ema_exit as ex
 from scripts import test_monthly_momentum as mm
 from scripts import test_universe as uni
+from scripts import test_volatility_rank as vr
+from scripts.build_10yr_data import NIFTY50
 from scripts.monthly_momentum_html import AQUA, BLUE, CSS, LIGHT, ORANGE, TABLE_JS, heatmap, long_date, monthly_returns, pct, signed, table
 from scripts.sip_report import daily_account, year_returns
 from src.formatting import inr, rs
 
-OUT = Path("reports/live_650_2021_present.html")
+OUT, OUT_10 = Path("reports/live_650_2021_present.html"), Path("reports/live_650_2016_present.html")
 NOW, OLD = d650.label("650", d650.LIMIT), uni.LIVE  # names in reports/dated_650.csv
 LISTS = {"MidSmallcap 400 + Microcap 250 (live)": ("650", d650.LIMIT, NOW), "Nifty 500 (live before)": (OLD, 0, OLD)}
 LIVE, BEFORE = LISTS
-SPANS = {"2026 so far": "2026-01-01", "Last 12 months": "2025-12-12", "Last 2 years": "2024-12-12", "Last 5 years": "2021-12-12"}
+PHASES = [("Rising market", ten.START, "2018-01-14"), ("Small-company decline", "2018-01-15", "2020-02-19"), ("Corona crash", "2020-02-20", "2020-03-23"),
+          ("Recovery", "2020-03-24", "2020-12-31"), ("2021 to 2024", "2021-01-01", "2024-12-31"), ("Since 2025", "2025-01-01", None)]  # --from-2016
+
+
+def init_10yr() -> None:
+    ten.init(pd.read_csv(ten.INDEX)["date"].iloc[-1][:10])
+
+
+def run_10yr() -> pd.DataFrame:
+    """The reliability runs of scripts/test_dated_650.py for the two lists, over the ten years."""
+    dps, both = [float(dp) for dp in mm.DP], [(u, limit) for u, limit, _ in LISTS.values()]
+    jobs = [("main", d, *x, slip, ex.DP, -1) for d in vr.DATES for slip in (0.1, uni.HIGH_SLIPPAGE) for x in both]
+    jobs += [("main", uni.DATE, *x, 0.1, dp, -1) for dp in dps if dp != ex.DP for x in both]
+    jobs += [("without", uni.DATE, *x, 0.1, dp, -1) for dp in dps for x in both]
+    jobs += [("thinned", uni.DATE, *x, 0.1, ex.DP, i) for i in range(vr.DRAWS) for x in both]
+    jobs += [("random", uni.DATE, *x, 0.1, dps[i % 7], i) for i in range(mm.SEEDS) for x in both]
+    with get_context("spawn").Pool(8, initializer=init_10yr) as pool:
+        df = pd.DataFrame(pool.map(d650.job, jobs, chunksize=6))
+    df.to_csv(OUT_10.with_suffix(".csv"), index=False)
+    return df
+
+
+def spans(end: str) -> dict:
+    """Periods that end on `end`, title -> first day."""
+    after = pd.Timestamp(end) + pd.Timedelta(days=1)
+    return {f"{end[:4]} so far": f"{end[:4]}-01-01", "Last 12 months": f"{after - pd.DateOffset(years=1):%Y-%m-%d}",
+            **{f"Last {n} years": f"{after - pd.DateOffset(years=n):%Y-%m-%d}" for n in (2, 3, 5)}}
+
+
+def held_for(value: pd.Series, years: int) -> pd.Series:
+    """Return per year in % of every period of that many years that begins at a month end."""
+    month = value.groupby(value.index.to_period("M")).last()
+    return ((month / month.shift(12 * years)) ** (1 / years) - 1).dropna() * 100
 
 
 def trade_stats(pnl: pd.Series) -> dict:
@@ -58,14 +100,14 @@ def middle_run(csv: pd.DataFrame, universe: str, limit: int, name: str) -> tuple
     g = csv[(csv["kind"] == "main") & (csv["name"] == name) & (csv["day"] == uni.DATE) & (csv["slip"] == 0.1)].sort_values("end")
     assert len(g) == len(mm.DP)
     row = g.iloc[len(g) // 2]
-    run = d650.simulate(universe, uni.DATE, limit, row["dp"])
+    run = d650.simulate(universe, uni.DATE, limit, row["dp"], start=mm.START)
     assert np.isclose(run["curve"]["equity"].iloc[-1], row["end"]), "reports/dated_650.csv is out of date: rerun scripts/test_dated_650.py"
     return run, row
 
 
 JS = rep.CHART_JS + """
   draw('value', 'line', DATA.days, DATA.value, rupee, {type: 'logarithmic',
-    afterBuildTicks: a => { a.ticks = [1, 1.5, 2, 3, 4, 6, 8, 10, 15].map(l => ({value: l * 1e5})).filter(t => t.value >= a.min && t.value <= a.max); }});
+    afterBuildTicks: a => { a.ticks = [1, 1.5, 2, 3, 4, 6, 8, 10, 15, 20, 30, 40, 60, 100].map(l => ({value: l * 1e5})).filter(t => t.value >= a.min && t.value <= a.max); }});
   draw('fall', 'line', DATA.days, DATA.fall, percent);
   draw('years', 'bar', DATA.years, DATA.yearly, percent);
   draw('pnl', 'line', DATA.pnlDays, DATA.pnl, rupee);
@@ -73,14 +115,17 @@ JS = rep.CHART_JS + """
 """
 
 
-def main() -> None:
-    d650.init()
+def main(ten_years: bool = False) -> None:
+    (init_10yr if ten_years else d650.init)()  # fails here if prices are missing; a pool would restart its workers forever
     m = mm.CFG.momentum
     assert (m.slots, m.sell_below_rank, m.rebalance_day, m.min_turnover_crore) == (20, mm.SELL_BELOW["X"], uni.DATE, d650.LIMIT), \
         "config/settings.yaml no longer matches the tested rules"
     assert {Path(f).stem for f in m.universe_csvs} == {"niftymidsmallcap400", "niftymicrocap250"}, "the live stock lists have changed"
-    rep.START = d650.START  # rep.with_base and rep.nifty begin here
-    capital, csv = mm.CFG.capital.total_capital, pd.read_csv(d650.CSV)
+    rep.START = mm.START  # rep.with_base and rep.nifty begin here
+    if ten_years:
+        rep.NIFTY_CSV = NIFTY50
+    capital, csv = mm.CFG.capital.total_capital, run_10yr() if ten_years else pd.read_csv(d650.CSV)
+    out = OUT_10 if ten_years else OUT
     runs, rows = {}, {}
     for title, (universe, limit, name) in LISTS.items():
         runs[title], rows[title] = middle_run(csv, universe, limit, name)
@@ -114,14 +159,14 @@ def main() -> None:
         ("Average cash", "cash", percent))]
 
     span_rows = []
-    for title, start in SPANS.items():
+    for title, start in spans(mm.END).items():
         x = {k: rep.stats(rep.period(c, start, None), rep.period(market, start, None)) for k, c in curves.items()}
         span_rows.append([title, *[pct(v["total"]) for v in x.values()], pct(x[LIVE]["cagr"]), *[pct(x[k]["fall"]) for k in LISTS], ratio(x[LIVE]["sharpe"])])
     span_head = ["Period", *curves, "Live, per year", "Worst fall, live", "Worst fall, before", "Sharpe, live"]
 
     yearly = {k: year_returns(c) for k, c in curves.items()}
     years = list(yearly[LIVE].index)
-    name_of = {y: str(y) for y in years} | {years[0]: f"{years[0]} (from July)", years[-1]: f"{years[-1]} (to {long_date(mm.END)[:-5]})"}
+    name_of = {y: str(y) for y in years} | {years[0]: f"{years[0]} (from {min(run['holdings']):%B})", years[-1]: f"{years[-1]} (to {long_date(mm.END)[:-5]})"}
     year_rows = []
     for y in years:
         t = trade_stats(closed[LIVE].loc[closed[LIVE]["sold"].dt.year == y, "pnl"])
@@ -148,7 +193,7 @@ def main() -> None:
                ", ".join(escape(x) for x in everything.loc[everything["bought"] == day, "symbol"]) or "-"] for day in run["holdings"]]
 
     parts = {"Midcap 150": d650.MID, "Smallcap 250": d650.SMALL, "Microcap 250": d650.MICRO}
-    spells = {k: pd.read_csv(f"{dated.MEMBERS}{f}.csv").fillna({"end": "9999"}) for k, f in parts.items()}
+    spells = {k: pd.read_csv(f"{dated.MEMBERS}{f}.csv").fillna({"end": "9999"}) for k, f in parts.items()} | {"Microcap 250": dated.SPELLS["Microcap 250"]}
     everything["part"] = [next(k for k, v in spells.items() if x in dated.members(v, day)) for x, day in zip(everything["symbol"], everything["bought"])]
     total = everything["pnl"].sum()
     part_rows = [[k, inr(len(g)), percent((g["pnl"] > 0).mean() * 100), signed(g["pnl"].sum(), rs(g["pnl"].sum(), sign=True)), f"{g['pnl'].sum() / total:.0%}"]
@@ -179,6 +224,18 @@ def main() -> None:
     date_mid = {k: ends[(k, NOW)].median() for k in ("end", "cagr", "dd")}
     place = int((ends[("end", NOW)] > ends.loc[uni.DATE, ("end", NOW)]).sum()) + 1
 
+    phase_rows, hold_rows = [], []
+    for title, start, end in PHASES if ten_years else ():
+        x = [rep.stats(rep.period(c, start, end), rep.period(market, start, end)) for c in curves.values()]
+        phase_rows.append([f"<strong>{title}</strong>", f"{long_date(start)} to {long_date(end or mm.END)}", *[signed(v["total"], pct(v["total"])) for v in x], *[pct(v["fall"]) for v in x]])
+    for n in (1, 3, 5) if ten_years else ():
+        for k in (LIVE, "Nifty 500 index"):
+            h = held_for(curves[k], n)
+            hold_rows.append([f"<strong>{n} year{'s' if n > 1 else ''}</strong>", k, inr(len(h)), *[signed(v, pct(v)) for v in (h.min(), h.median(), h.max())], f"{(h < 0).mean():.0%}"])
+    phase_head = ["Period", "Dates", *curves, *[f"Worst fall: {k}" for k in curves]]
+    hold_head = ["Held for", "", "Periods", "Worst, per year", "Middle, per year", "Best, per year", "Ended with a loss"]
+    more = f"""<section><h3>Market phases</h3><p class="note">The phases were chosen looking back at the market. Returns are for the whole phase.</p>{table(phase_head, phase_rows)}</section>
+<section><h3>If you had held it for 1, 3 or 5 years</h3><p class="note">Every period inside this run that begins and ends at a month end. The periods overlap.</p>{table(hold_head, hold_rows)}</section>""" if ten_years else ""
     fall_rows = rep.fall_table(value, market)
     best, worst = rep.stock_rows(run)
     all_trades, held = rep.trade_rows(run)
@@ -197,26 +254,30 @@ def main() -> None:
              ("Middle of 28 check days", rs(date_mid["end"]), f"{pct(date_mid['cagr'])} a year; the 21st ranks {place} of 28")]
     tile_html = "".join(f'<div class="tile"><div class="label">{a}</div><div class="value">{b}</div><div class="sub">{c}</div></div>' for a, b, c in tiles)
     top = everything.groupby("symbol")["pnl"].sum().nlargest(5)
+    warnings = ["The stock lists are used as they stood on each check day, so later winners are not known in advance."]
+    warnings += ["NSE had no Microcap 250 before mid-2021. Until June 2021 a rebuilt list is used: the 250 largest companies outside the Nifty 500 among the most traded ones. That part is less certain.",
+                 "The rules were chosen after seeing 2020 to 2026, so the real return is probably lower than shown."] if ten_years else [
+                 "There is no Microcap 250 list before mid-2021. The 2020 crash is not in this test, and a fall like that could be deeper than the worst fall shown.",
+                 "The lead over the Nifty 500 list could be luck (research log: t about 1). The rules were also chosen after seeing most of this period."]
+    warnings += [f"The 21st ranks {place} of the 28 possible check days. The middle day ended at {rs(date_mid['end'])}, {pct(date_mid['cagr'])} a year.",
+                 f"The 5 best stocks ({', '.join(escape(x) for x in top.index)}) made {top.sum() / total:.0%} of the profit before tax.",
+                 "Dividends are not counted, for the strategy or the indexes. The index columns also have no costs or tax."]
     first = min(run["holdings"])
     html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live strategy on 650 stocks</title><style>{CSS}</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></head><body><main>
 <header><h1>Live strategy on 650 stocks</h1><p>Holds the {m.slots} strongest stocks of MidSmallcap 400 + Microcap 250. Checked on day {m.rebalance_day} of each month (or the next trading day). A stock ranked below {m.sell_below_rank} is sold. Only stocks with at least ₹{m.min_turnover_crore:g} crore traded a day are bought.</p>
-<p class="note">Backtest, {long_date(d650.START)} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage a side. First check: {long_date(first)}. "Live before" is the Nifty 500 without a trading limit, same rules.</p>
+<p class="note">Backtest, {long_date(mm.START)} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage a side. First check: {long_date(first)}. "Live before" is the Nifty 500 without a trading limit, same rules.</p>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
 <div class="tiles">{tile_html}</div>
 <section class="warn"><h3>Read this first</h3><ul>
-<li>The stock lists are used as they stood on each check day, so later winners are not known in advance.</li>
-<li>There is no Microcap 250 list before mid-2021. The 2020 crash is not in this test, and a fall like that could be deeper than the worst fall shown.</li>
-<li>The 21st did better than most days: it ranks {place} of 28. The middle day ended at {rs(date_mid["end"])}, {pct(date_mid["cagr"])} a year. That is the safer number to expect from these rules.</li>
-<li>The lead over the Nifty 500 list could be luck (research log: t about 1). The rules were also chosen after seeing most of this period.</li>
-<li>The 5 best stocks ({", ".join(escape(x) for x in top.index)}) made {top.sum() / total:.0%} of the profit before tax.</li>
-<li>Dividends are not counted, for the strategy or the indexes. The index columns also have no costs or tax.</li></ul></section>
+{"".join(f"<li>{w}</li>" for w in warnings)}</ul></section>
 <section><h3>Summary</h3>{table(["", *curves], head)}</section>
 <section><h3>Portfolio value</h3><p class="note">Log scale: equal steps up mean equal percentage gains.</p><div class="chart tall"><canvas id="value"></canvas></div></section>
 <section><h3>Fall from the last peak</h3><div class="chart"><canvas id="fall"></canvas></div></section>
 <section><h3>Deepest falls</h3>{table(["Peak", "Lowest day", "Peak regained", "Time below peak", "Strategy", "Nifty 50, peak to same low day"], fall_rows)}</section>
 <section><h3>Year by year</h3><p class="note">Returns include stocks not sold yet. Realised P&amp;L is from stocks sold that year, after charges and slippage, before tax.</p><div class="chart"><canvas id="years"></canvas></div>{table(year_head, year_rows)}</section>
 <section><h3>Recent periods</h3><p class="note">Parts of the same run, not fresh starts. Returns are for the whole period except "per year".</p>{table(span_head, span_rows)}</section>
+{more}
 <section><h3>Return by month</h3><p class="note">Includes stocks not sold yet. April includes the tax bill for the previous year.</p>{heatmap(monthly_returns(run["curve"]["equity"], capital), dict(yearly[LIVE]))}</section>
 <section><h3>Trades and costs</h3>{table(["", *LISTS], trade_rows)}</section>
 <section><h3>How reliable is it?</h3><p class="note">Ending value: middle, then lowest to highest. The strategy's middle run on the 21st beat {beaten[NOW]} of 100 random portfolios that trade as often ({beaten[OLD]} of 100 on the Nifty 500).</p>
@@ -233,17 +294,19 @@ def main() -> None:
 <li>No trade is made on a day with one price all day (probably at the circuit limit). A stock that stopped trading is sold at its last close.</li>
 <li>Sharpe uses {rep.RISK_FREE:.1%} a year as the risk-free return. The risk rating is this report's own scale: the worse of volatility and worst fall.</li></ul></section>
 </main><script>const DATA = {json.dumps(data)};{JS}{TABLE_JS}</script></body></html>"""
-    OUT.write_text(html, encoding="utf-8")
+    out.write_text(html, encoding="utf-8")
 
     plain = lambda rows: [[pd.Series([c]).str.replace(r"<[^>]+>", "", regex=True)[0] for c in r] for r in rows]  # noqa: E731
     for title, headers, body in (("Summary", ["", *curves], head), ("Year by year", year_head, year_rows), ("Recent periods", span_head, span_rows),
-                                 ("Deepest falls", ["Peak", "Low", "Regained", "Days", "Strategy", "Nifty 50"], fall_rows), ("Trades and costs", ["", *LISTS], trade_rows),
+                                 ("Deepest falls", ["Peak", "Low", "Regained", "Days", "Strategy", "Nifty 50"], fall_rows), ("Trades and costs", ["", *LISTS], trade_rows), ("Phases", phase_head, phase_rows), ("Held for", hold_head, hold_rows),
                                  ("Reliability", ["Test", *LISTS, "Ahead"], sure_rows), ("By list", ["List", "Purchases", "Winners", "Profit", "Share"], part_rows),
                                  ("Best", ["Stock", "Profit", "Share"], best), ("Worst", ["Stock", "Profit", "Share"], worst)):
         print(f"\n{title}\n" + tabulate(plain(body), headers=headers, tablefmt="github", disable_numparse=True))
     print(f"\nThe 21st ranks {place} of 28 days, middle {rs(date_mid['end'])}, {pct(date_mid['cagr'])} a year, worst fall {pct(date_mid['dd'])}. "
-          f"Beat {beaten} of 100 random. 5 best stocks {top.sum() / total:.0%} of profit.\nWrote {OUT}")
+          f"Beat {beaten} of 100 random. 5 best stocks {top.sum() / total:.0%} of profit.\nWrote {out}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="See the top of this file.")
+    parser.add_argument("--from-2016", action="store_true", help="ten years instead of from July 2021")
+    main(parser.parse_args().from_2016)

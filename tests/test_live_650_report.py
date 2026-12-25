@@ -13,3 +13,12 @@ def test_trade_stats():
 
 def test_per_year_uses_calendar_time():
     assert rep.per_year(pd.Series([400.0]), 100.0, 730.5)[0] == pytest.approx(100)
+
+
+def test_spans_and_holding_periods():
+    assert rep.spans("2026-12-11") == {"2026 so far": "2026-01-01", "Last 12 months": "2025-12-12", "Last 2 years": "2024-12-12",
+                                       "Last 3 years": "2023-12-12", "Last 5 years": "2021-12-12"}
+    days = pd.date_range("2020-01-31", periods=26, freq="ME")
+    value = pd.Series([100.0] * 12 + [200.0] * 12 + [400.0, 50.0], index=days)
+    assert rep.held_for(value, 1).round(6).tolist() == [100.0] * 13 + [-75.0]
+    assert rep.held_for(value, 2).round(6).tolist() == [100.0, pytest.approx(-29.289322)]
