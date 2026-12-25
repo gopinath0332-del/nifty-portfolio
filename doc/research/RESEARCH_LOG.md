@@ -3523,3 +3523,29 @@ An earlier version of `scripts/half_gold_report.py`, run 2026-12-24. The user fi
 - **The signal did pick weaker periods:** on the 21st the live stocks grew 1.5% a year during sell signals and 50.3% during buy signals; the Nifty 500 −1.2% and 19.6%; gold about 19% in both.
 - **Years,** median of 28 dates, filter against stocks only: 2021 15.4% / 39.6%, 2022 −7.2% / −12.2%, 2023 86.1% / 83.3%, 2024 37.6% / 38.0%, 2025 8.1% / −16.5%, 2026 14.1% / 47.1%. Sharpe 0.99 / 0.89.
 - **Verdict: rejected.** The user removed the filter on 2026-12-24 and the live strategy stays in stocks all the time. It was never committed or deployed from this session. The live code written for it (exit list, buy-back list, gold without a slot) was removed; only the research scripts remain.
+
+### Buying when the weekly CCI (50) falls below −150
+
+`scripts/test_weekly_cci.py`, run 2026-12-25; the user's idea. Buy when a stock's weekly CCI (length 50) crosses below −150, sell when it crosses below −100, at the first open of the next week. It is already below −100 at the purchase, so it must first recover above −100. The usual form, selling once CCI crosses above −100, was run beside it for information. The pass mark was fixed before running. 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, 20 stocks at 1/20 each, after charges, tax and 0.1% slippage, ₹1 crore a day limit for 650. Chosen here, not by the user: the number of stocks, lowest CCI first when places are short, and no stock with an opening gap above 20% in the last 12 months.
+
+| Median of 7 runs | As written, 650 | Sell above −100, 650 | As written, Nifty 500 | Sell above −100, Nifty 500 | Live 650, 21st |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹4,61,791 | ₹89,095 | ₹6,16,063 | ₹1,24,207 | ₹33,57,864 |
+| A year | 8.9% | −7.9% | 12.1% | −4.7% | 33.2% |
+| Worst fall | −70.6% | −71.2% | −51.6% | −62.1% | −47.7% |
+| Sharpe | 0.21 | −0.82 | 0.37 | −0.67 | 1.07 |
+| Winning trades | 43% | 60% | 46% | 64% | 49% |
+| Trades a year / days held | 21 / 312 | 59 / 83 | 17 / 376 | 60 / 79 | 31 / 220 |
+| Cash | 4% | 39% | 2% | 41% | 1% |
+| 2017-2021 / 2022-2026 | 28% / 83% | −50% / −10% | 73% / 80% | −43% / 11% | 479% / 189% |
+
+The Nifty 500 index, without costs or dividends: ₹6,84,086, 13.3% a year, worst fall −38.3%.
+
+- **Fails all five checks:** 0 of 7 runs, 0 of 90 draws with missing stocks, ₹2,48,060 against ₹23,17,821 without the 5 best stocks, behind in both halves, and a worst fall of −70.6% against −47.8%.
+- **It buys falling stocks and holds them while they keep falling.** The worst fall runs from January 2018 to March 2020: 2018 −24.5%, 2019 −29.3%. There is no stop, and a stock that never recovers above −100 is never sold.
+- **Order of the signals** (650 list, 100 random orders): as written ₹1,85,362 to ₹8,54,037, median ₹3,92,873; 3 of 100 beat the index. Sell above −100: ₹66,632 to ₹1,21,188, none.
+- **Every signal as a trade of its own** (650, before costs): as written 2,735 trades, average +29.4% in 311 days, 14.1 points above the index, but the median is +0.6%, 4.7 points below it, and only 37% beat it. That lead comes from signals of 2020, 2022 and 2023 (+118, +23 and +39 points); in every other year the average was behind the index or within 1 point of it. Sell above −100: 2,850 trades, average +2.8% in 73 days, 0.3 points below the index.
+- **Why the portfolio does worse than its signals:** good signals come in bulk during crashes, when the places are already taken by stocks bought earlier in the fall. As written, the 187 that got a place made 15.8% on average and those without one 30.4%; sell above −100: 496 with a place, −2.1% and +3.9%. (The other purchases, 38 and 110, were repeat signals of a stock whose earlier signal had found no place. All purchases: 13.6% and −1.4%.) Signals of 2020 averaged +195% as written, those of 2017 and 2018 −4% and −8%.
+- **0.5% slippage:** ₹4,10,322 as written.
+- **Limits:** before July 2021 the 650 list uses the rebuilt Microcap 250, and the worst fall lies in that time; the Nifty 500 list needs no such stand-in and also ends below the index. Stocks that stopped trading are sold at their last close, which flatters a rule that buys falling stocks.
+- **Verdict: rejected.** Related: the older weekly CCI study above (buy when CCI crosses above −100, today's list) was also far behind.
