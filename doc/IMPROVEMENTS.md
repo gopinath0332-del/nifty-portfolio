@@ -27,6 +27,7 @@ Here are the highest-leverage quantitative and operational directions we can pur
 ### 3. 📈 Capital & Portfolio Sizing
 * **Pyramiding / Adding to Winners (Classic Turtle Rule):**
   * *Hypothesis:* Adding an extra unit (e.g., 0.5% risk) once a position is up $+1 \text{ ATR}$ or $+5\%$, maximizing gains in runaway secular winners.
+  * *Tested on the live momentum strategy, 2026-12-26 (`scripts/test_add_to_winners.py`):* rejected, 60 settings. Not tested on the breakout strategy.
 * **Market Breadth-Based Slot Scaling:**
   * *Hypothesis:* Scaling max concurrent slots between 5 and 10 based on market breadth (% of Nifty 500 stocks above 50 EMA) rather than a binary index on/off switch.
 

@@ -3611,3 +3611,36 @@ The Nifty 500 index, without costs or dividends: ₹6,84,086, 13.3% a year, wors
 - **4 stocks at 1/4 each** ended higher on 21 dates, but that is a different idea: worst fall −57.9% (down to −65.3%), dates from ₹18,49,004 to ₹1,06,76,748, CUPID most often the best stock.
 - **Limits:** a demerger can look like a fall and set off the stop (STAR, December 2024). Prices are checked at the close, not during the day. Those of the ten-year section above also apply.
 - **Verdict: rejected.** Nothing changes live.
+
+### Buying more of a stock after it has gone up
+
+`scripts/test_add_to_winners.py`, run 2026-12-26; the user's idea, with the amount and moment to be found by the test. Live rules (version X, 650 stocks, sell below rank 100), 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage. A stock gets more at the monthly check when its last close is far enough above its last purchase price. Live has only about 2% in cash, so two ways to pay for it were chosen here, not by the user: **full first** (a new stock gets 1/20 as now; money from sales goes to the winners before new stocks) and **half first** (a new stock gets 1/40, the rest waits in cash). 60 settings, all fixed before running, as was the pass mark: choose on 2017 to 2021, confirm on 2022 to 2026, then the usual six checks.
+
+Median of dates 1 to 28: ending value, worst fall, (dates of 28 above live). **Live: ₹35,29,866, −47.8%.**
+
+| Full first: size, times | +10% | +20% | +30% | +50% | +100% |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1/4 of a purchase, once | ₹34,99,419, −50.2% (16) | ₹36,18,677, −50.0% (17) | ₹35,87,747, −49.8% (16) | ₹35,46,066, −49.1% (20) | **₹34,57,063, −48.9% (15)** |
+| 1/4, up to 3 times | ₹34,03,295, −52.0% (14) | ₹32,61,427, −52.2% (10) | ₹35,33,191, −51.0% (13) | ₹34,23,581, −50.0% (15) | ₹33,72,241, −49.4% (12) |
+| 1/2, once | ₹33,57,473, −51.4% (17) | ₹37,40,066, −51.1% (15) | ₹36,17,001, −51.4% (20) | ₹36,07,713, −50.3% (19) | ₹34,04,189, −49.3% (13) |
+| 1/2, up to 3 times | ₹28,51,286, −55.2% (7) | ₹32,28,227, −54.3% (9) | ₹32,97,549, −53.0% (13) | ₹32,53,371, −52.1% (11) | ₹33,29,711, −49.6% (12) |
+| full, once | ₹32,94,247, −53.7% (16) | ₹34,39,736, −53.2% (17) | ₹33,63,874, −53.4% (16) | ₹33,29,794, −52.4% (10) | ₹34,23,966, −50.5% (9) |
+| full, up to 3 times | ₹27,02,507, −58.6% (5) | ₹27,51,057, −59.0% (0) | ₹27,09,643, −56.6% (2) | ₹30,86,092, −55.5% (9) | ₹28,99,427, −51.4% (5) |
+
+Half first ends below live at every one of its 30 settings (₹13,86,065 to ₹31,19,646, ahead on at most 5 dates), as the waiting cash earns nothing: 20% of the portfolio on average.
+
+- **No setting is reliably better:** the most dates ahead of live is 20 of 28 (22 needed). 8 of 60 settings beat live's median in 2017 to 2021, 27 in 2022 to 2026, 4 in both.
+- **The setting chosen on 2017 to 2021** (bold: 1/4 of a purchase, once, after +100%) passes 2 of 8 checks: ahead on 11 of 28 dates in 2022 to 2026, 15 over ten years, 3 of 7 runs on the 21st, 57 of 90 draws with missing stocks, ₹22,29,525 against ₹23,17,821 without its 5 best stocks, 16 dates with 0.5% slippage. Chosen on 2022 to 2026 instead, the best is a quite different one (half first, a full purchase after +10%), ahead on 1 of 28 dates in 2017 to 2021.
+- **All 30 full-first settings fall deeper than live,** by 1 to 11 points.
+- **The profit condition adds nothing.** The highest median (1/2, once, after +20%; picked by looking) against its controls:
+
+| Median of dates 1 to 28 | Ending value | Worst fall | Stocks | Dates above live |
+| :--- | :--- | :--- | :--- | :--- |
+| 1/2, once, after +20% | ₹37,40,066 | −51.1% | 15 | 15 |
+| The same, whatever the price did | ₹37,37,045 | −50.0% | 13 | 20 |
+| The same after +20%, on any day | ₹37,16,437 | −50.9% | 15 | 18 |
+| 15 equal stocks, never more | ₹35,76,868 | −48.4% | 15 | 16 |
+
+- **Why:** the live rule already lets winners grow: a stock is never trimmed, and the largest reaches 31% of the portfolio in the median run. More shares at a higher price take the money from a newly ranked stock, which did about as well.
+- **Limits:** those of the ten-year section above. Percentages were tried as the trigger, not ATR.
+- **Verdict: rejected.** Nothing changes live.

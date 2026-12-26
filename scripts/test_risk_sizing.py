@@ -96,19 +96,19 @@ def job(a: Tuple[str, int, str, float, float, int]) -> dict:
             "stopped": stopped.sum(), "stop_result": loss.median(), "stop_worst": loss.min(), "best": best.idxmax(), "best_pnl": best.max()}
 
 
-def checks(df: pd.DataFrame) -> Dict[str, bool]:
+def checks(df: pd.DataFrame, idea: str = IDEA) -> Dict[str, bool]:
     """The pass mark from the top of this file. df: runs of the idea and of the live rule."""
     base, main = df[df["slip"] == 0.1], df[(df["kind"] == "main") & (df["dp"] == ex.DP)]
     part = {k: g[g["day"] == uni.DATE] for k, g in base.groupby("kind")}
     dates = main[main["slip"] == 0.1]
-    runs, days, draws, dear = (ex.ahead(g, IDEA, LIVE) for g in (part["main"], dates, part["thinned"], main[main["slip"] == uni.HIGH_SLIPPAGE]))
+    runs, days, draws, dear = (ex.ahead(g, idea, LIVE) for g in (part["main"], dates, part["thinned"], main[main["slip"] == uni.HIGH_SLIPPAGE]))
     less, fall = part["without"].groupby("name")["end"].median(), dates.groupby("name")["dd"].median()
     return {f"higher in 7 of 7 runs on the 21st ({runs})": runs == 7,
             f"higher on at least {vr.DATES_NEEDED} of 28 dates ({days})": days >= vr.DATES_NEEDED,
             f"higher in at least {ex.DRAWS_NEEDED} of {vr.DRAWS} draws with missing stocks ({draws})": draws >= ex.DRAWS_NEEDED,
-            f"higher without its 5 best stocks ({rs(less[IDEA])} against {rs(less[LIVE])})": bool(less[IDEA] > less[LIVE]),
+            f"higher without its 5 best stocks ({rs(less[idea])} against {rs(less[LIVE])})": bool(less[idea] > less[LIVE]),
             f"higher on at least {vr.DATES_NEEDED} dates with {uni.HIGH_SLIPPAGE}% slippage ({dear})": dear >= vr.DATES_NEEDED,
-            f"worst fall at most {MAX_DEEPER:.0f} points deeper ({fall[IDEA]:.1f}% against {fall[LIVE]:.1f}%)": bool(fall[IDEA] >= fall[LIVE] - MAX_DEEPER)}
+            f"worst fall at most {MAX_DEEPER:.0f} points deeper ({fall[idea]:.1f}% against {fall[LIVE]:.1f}%)": bool(fall[idea] >= fall[LIVE] - MAX_DEEPER)}
 
 
 def live() -> pd.DataFrame:

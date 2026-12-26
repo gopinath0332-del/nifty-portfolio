@@ -234,7 +234,8 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
              far: Optional[Dict[pd.Timestamp, set]] = None, weak: Optional[pd.DataFrame] = None, weak_daily: bool = False,
              deposits: Optional[Dict[pd.Timestamp, float]] = None, park: Optional[pd.DataFrame] = None, park_charges=None, park_tax: float = 0.0,
              park_share: Optional[float] = None, park_resets: frozenset = frozenset(), park_part: float = 1.0,
-             stop_gap: Optional[pd.DataFrame] = None, use_stop: bool = True, risk: Optional[float] = None, max_weight: float = 1.0):
+             stop_gap: Optional[pd.DataFrame] = None, use_stop: bool = True, risk: Optional[float] = None, max_weight: float = 1.0,
+             add: Optional[dict] = None):
     """The momentum rules, or random picks when `plan` gives (sales, holdings afterwards) for each refresh.
 
     Stops before each refresh: yields the current holdings and is sent the stocks it may not buy (not used with `weights`).
@@ -252,6 +253,10 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     use_stop: False uses `stop_gap` for the sizes only.
     risk: buy for this share of the portfolio / stop_gap, at most `max_weight` of the portfolio, instead of 1/slots. When the cash left
     covers less than half of that, buying ends for the day. Not used with `plan` or `weights`.
+    add: buy more of a holding whose previous close is at least `gain` above its last purchase price (None: whatever its price), `size` x
+    1/slots of the portfolio each time, at most `times` times. Done at a refresh after the sales and before new stocks are bought, highest
+    rank first; with `daily` on other days too. A new stock gets `first` x 1/slots. Buying ends for the day when the cash left covers less
+    than half of a purchase. Stocks in `far` get no more. Not used with `plan`, `weights` or `risk`.
     """
     col = {s: i for i, s in enumerate(closes.columns)}
     dates, op, cl = closes.index, opens.to_numpy(), closes.ffill().to_numpy()
@@ -266,6 +271,7 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     assert park is None or park.index.equals(dates)
     assert stop_gap is None or (plan is None and not weights and stop_gap.index.equals(dates) and stop_gap.columns.equals(closes.columns))
     assert risk is None or stop_gap is not None
+    assert add is None or (plan is None and not weights and risk is None)
     gaps = None if stop_gap is None else stop_gap.to_numpy()
     stop_hit = lambda s: gaps is not None and use_stop and cl[i - 1, col[s]] < held[s]["stop"]
     lots, out["park"], out["park_trades"] = [], [], []  # lots: [units, cost, day bought]
@@ -368,6 +374,7 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
             out["past_top"] += plan is None and order.index(s) >= slots
         p = held.setdefault(s, {"lots": [], "qty": 0, "bought": 0, "paid": 0.0, "got": 0.0, "fee": 0.0, "day": day,
                                 "rank": order.index(s) + 1, "stop": 0.0 if gaps is None else price[s] * (1 - gaps[i, col[s]])})
+        p["last"] = price[s]
         p["lots"].append({"qty": qty, "cost": cost, "deductible": fee.total - fee.stt, "fee": fee.total, "day": day})
         out["stock_trades"].append({"day": day, "symbol": s, "qty": qty, "price": price[s], "fee": fee.total, "gain": None})
         p["qty"] += qty
@@ -378,6 +385,20 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
     def portfolio_value() -> float:
         return cash + sum(p["qty"] * (price[s] if price[s] > 0 else cl[i - 1, col[s]]) for s, p in held.items())
 
+    def add_to_winners(blocked: set) -> None:
+        target = portfolio_value() / slots * add["size"]
+        for s in [s for s in order if s in held]:
+            p = held[s]
+            if (p.get("adds", 0) >= add["times"] or s in blocked or not price[s] > 0
+                    or (add["gain"] is not None and cl[i - 1, col[s]] < p["last"] * (1 + add["gain"]))):
+                continue
+            if cash < target / 2:
+                break
+            if qty := share_count(target, cash, price[s], mult):
+                buy(s, qty)
+                p["adds"] = p.get("adds", 0) + 1
+
+    no_more = set()  # the stocks that could not be bought at the last refresh
     assert not deposits or set(deposits) <= set(dates), "a deposit on a day without prices would be lost"
     for i, day in enumerate(dates):
         cash += (deposits or {}).get(day, 0.0)
@@ -432,8 +453,12 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
                     sell(s, held[s]["qty"])
                 if day in park_resets:
                     reset_park()
+                if add:
+                    no_more = (far or {}).get(day, set())
+                    if day not in no_buy:
+                        add_to_winners(no_more)
                 total = portfolio_value()
-                target, kept = total * (1 - cash_kept) / slots, total * cash_kept
+                target, kept = total * (1 - cash_kept) / slots * (add["first"] if add else 1), total * cash_kept
                 for s in buys:
                     if len(held) >= want:
                         break
@@ -451,6 +476,8 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
                         target = total * min(risk / gaps[i, col[s]], max_weight)
                         if cash - kept < target / 2:
                             break
+                    if add and cash - kept < target / 2:
+                        break
                     qty = share_count(target, cash - kept, price[s], mult)
                     if not qty:
                         out["cash_short" if share_count(target, target, price[s], mult) else "too_dear"] += 1
@@ -461,13 +488,15 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
             out["holdings"][day] = set(held)
             out["held"] += len(held) / len(orders)
             out["off_plan"] += plan is not None and out["plan"][day] != plan[day]
-        elif weak_daily or gaps is not None:
+        elif weak_daily or gaps is not None or (add and add.get("daily")):
             price = {s: op[i, col[s]] for s in held}
             for s in [s for s in held if weak_daily and is_weak[i, col[s]] and price[s] > 0]:
                 out["weak_sales"] += 1
                 sell(s, held[s]["qty"])
             for s in [s for s in held if stop_hit(s) and price[s] > 0]:
                 sell(s, held[s]["qty"])
+            if held and add and add.get("daily"):
+                add_to_winners(no_more)
 
         if park is not None:
             sold_today = bool(out["stock_trades"]) and out["stock_trades"][-1]["day"] == day
