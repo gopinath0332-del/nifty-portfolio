@@ -3644,3 +3644,22 @@ Half first ends below live at every one of its 30 settings (₹13,86,065 to ₹3
 - **Why:** the live rule already lets winners grow: a stock is never trimmed, and the largest reaches 31% of the portfolio in the median run. More shares at a higher price take the money from a newly ranked stock, which did about as well.
 - **Limits:** those of the ten-year section above. Percentages were tried as the trigger, not ATR.
 - **Verdict: rejected.** Nothing changes live.
+
+### Holding less when India VIX is high
+
+`vix_regime_check.py` in the sibling `Research` project (not in this repo), run 2026-12-27; the idea is from a video by Kyle Schultz (Better System Trader, 9 August 2021), who names VIX bands but no sizes or results. Live rules (version X, 650 stocks, sell below rank 100), 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage. **VIX rule:** 100% invested while the 5-day average of India VIX, up to the day before, is below 20, 50% from 20 to 40, 0% above 40; the rest in cash or GOLDBEES. After a high-VIX spell the best 20 of a fresh ranking are bought. The sizes and the average are ours. Rules and pass marks were fixed before running.
+
+| Median of dates 1 to 28 | Ending value | CAGR | Worst fall | Sharpe | t (bar 3.66) | Dates above live |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Live | ₹35,29,866 | 33.9% | −47.9% | 1.07 | 3.35 | - |
+| VIX rule, cash | ₹19,94,560 | 26.3% | −43.2% | 0.91 | 2.84 | 0 |
+| VIX rule, gold | ₹23,24,943 | 28.3% | −43.1% | 0.95 | 2.98 | 0 |
+| Live, monthly purchases only while VIX is below its 20-day average | ₹27,88,112 | 30.7% | −46.3% | 1.03 | 3.22 | 1 |
+| Live at the same average exposure every day (90.7%), no costs for it | ₹27,72,427 | 30.6% | −44.3% | 1.04 | 3.27 | not counted |
+
+- **Meets one of seven pass marks, in cash and in gold:** a smaller worst fall, on 28 of 28 dates. Most of that comes from investing less, as the last row shows.
+- **Missed marks (cash / gold):** ending value above live on 0 / 0 of 28 dates; return for its worst fall better than the same average exposure on 0 / 3, than live after the video on 14 / 8 and without 2020 on 0 / 0 (22 needed); better than 30 / 35 of 100 random timings (95 needed); t of the difference from live −2.41 / −1.70. The version that only limits purchases meets none of its six marks.
+- **For it:** on the 21st the cash version was 15.3% below its February peak on 23 March 2020, live 34.0%.
+- **Against it:** it missed the rebound. On 25 August 2020 live was 31.9% above that peak, the cash version 4.0%. Live rose in 12 of the 15 spells with VIX above 20.
+- **Limits:** VIX above 40 is one event, 30 days from March to May 2020. The rule ran as two halves that were never rebalanced, so the 50% cut was about 22% by 2026; with a true 50% cut the cash version ends at ₹17,30,911 and no mark changes. Those of the ten-year section above also apply.
+- **Verdict: none yet, the user decides.** Nothing changes live.
