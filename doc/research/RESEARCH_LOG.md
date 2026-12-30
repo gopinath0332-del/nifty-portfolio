@@ -3663,3 +3663,28 @@ Half first ends below live at every one of its 30 settings (₹13,86,065 to ₹3
 - **Against it:** it missed the rebound. On 25 August 2020 live was 31.9% above that peak, the cash version 4.0%. Live rose in 12 of the 15 spells with VIX above 20.
 - **Limits:** VIX above 40 is one event, 30 days from March to May 2020. The rule ran as two halves that were never rebalanced, so the 50% cut was about 22% by 2026; with a true 50% cut the cash version ends at ₹17,30,911 and no mark changes. Those of the ten-year section above also apply.
 - **Verdict: none yet, the user decides.** Nothing changes live.
+
+### Not buying the stocks with the highest P/E
+
+`scripts/test_pe_filter.py`, run 2026-12-30, from the user's question whether valuation can be part of the live strategy. Live rules (version X, 650 stocks, sell below rank 100), 30 April 2024 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage. **Rule:** no purchase of a stock whose P/E is in the highest fifth of the stocks that may be bought that day (the limit was a P/E of 52 to 75 on the 21st); the next rank takes its place, holdings are kept. P/E is NSE's adjusted P/E as published before the check, median of the last 5 files. Rule and marks were fixed before running.
+
+| Median of dates 1 to 28 | Ending value | CAGR | Worst fall | Sharpe | t (bar 3.66) | t of the gap to live | Dates above live |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Live | ₹2,85,341 | 14.8% | −33.6% | 0.43 | 0.69 | - | - |
+| **No highest fifth (judged)** | ₹2,43,165 | 7.9% | −32.0% | 0.17 | 0.28 | −1.12 | 1 |
+| No highest tenth | ₹2,54,408 | 9.8% | −31.8% | 0.25 | 0.40 | −0.96 | 2 |
+| No highest three tenths | ₹2,09,568 | 1.8% | −32.6% | −0.06 | −0.10 | −1.84 | 0 |
+| No highest half | ₹2,04,830 | 0.9% | −31.5% | −0.10 | −0.16 | −1.79 | 0 |
+| No highest fifth, holdings sold too | ₹2,29,606 | 5.5% | −31.0% | 0.08 | 0.13 | −1.14 | 0 |
+| No stock without a P/E | ₹2,51,698 | 9.3% | −36.2% | 0.23 | 0.37 | −1.44 | 1 |
+| Opposite: no lowest fifth | ₹2,94,792 | 16.2% | −32.4% | 0.48 | 0.78 | 0.65 | 21 |
+
+Nifty 500 index: ₹2,30,162, 5.6% a year, worst fall −18.8%. By year, live / rule: 2024 (May on) 17.9% / 10.8%, 2025 −15.3% / −9.4%, 2026 47.3% / 17.0%.
+
+- **Meets 1 of 8 pass marks:** the median worst fall is not deeper. Missed: 0 of 7 runs on the 21st (₹2,61,165 against ₹2,71,101); behind in 2025 and 2026 together; ₹1,66,366 against ₹2,03,127 without the 5 best stocks; 17 of 90 draws with missing stocks (70 needed); 1 of 28 dates (22 needed), 0 with 0.5% slippage; above 25 of 100 runs that block as many random stocks (95 needed).
+- **For it:** the worst fall is smaller on 23 of 28 dates, by about 1.6 points in the median, and 2025, a losing year, was better on 26.
+- **Against it:** 2026 was worse on all 28 dates. Momentum stocks are mostly expensive: the rule flags about a third of the top 100 and half of the top 20.
+- **CUPID explains most of the gap** (added afterwards). Without it live ends at ₹2,51,020 and the rule at ₹2,44,678, ahead on 10 dates. The rule in turn owes much to MCX, which has no P/E in NSE's files; without both ₹2,41,382 and ₹2,21,030, 8 dates.
+- **A high P/E did not predict a worse month.** Top-100 stocks in the highest fifth gained 0.15 points more until the next check than the average top-100 stock (median of the dates, t 0.36). No group has a t above 1.7 either way.
+- **Limits:** about 31 checks per run and one market cycle, so neither result is certain. There is no separate unseen period: the rule was fixed first, but live itself was chosen on data that includes these years. Only P/E against the rest of the list was tested, not against a company's own history or sector, growth (PEG), P/B or cash flow. 5 to 10% of the stocks that may be bought have no P/E, some of them profitable (ABBOTINDIA). NSE's P/E is too high by the split factor for one or two days after a split or bonus; the median removes that.
+- **Decision (user, 2026-12-30): live stays as it is.** The test is kept as evidence.
