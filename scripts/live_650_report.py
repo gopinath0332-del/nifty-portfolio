@@ -14,7 +14,7 @@ before 2026-12-24 (Nifty 500, no trading limit) under the same rules, the Nifty 
 --from-2016 uses the prices and lists of scripts/test_10yr.py, brought up to date by `scripts/build_10yr_data.py update`, to the last day
 in them. It starts on 12 December 2016 because the prices leave out companies that left the lists before that month. Before July 2021
 the Microcap 250 is the rebuilt list of that script. This version also follows the smallest purchase that is live since 2027-01-01
-(momentum.min_purchase) on the live list; the report from July 2021 and the SIP reports do not.
+(momentum.min_purchase) on the live list, and so does `scripts/sip_report.py --from-2016`; the reports from July 2021 do not.
 """
 
 from __future__ import annotations

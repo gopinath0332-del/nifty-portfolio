@@ -10,7 +10,7 @@ The live strategy (version X on the 21st) with a fixed amount added every month,
   venv/bin/python scripts/sip_report.py --start 2024-01-01  # fresh start on that day, writes reports/live_strategy_sip_from_2024-01-01.html
 
 --live-650 chooses from MidSmallcap 400 + Microcap 250 as those lists stood, with the trading limit (scripts/test_dated_650.py).
---from-2016 uses the prices and lists of `scripts/live_650_report.py --from-2016`, to the last day in them.
+--from-2016 uses the prices and lists of `scripts/live_650_report.py --from-2016`, to the last day in them, and its smallest purchase.
 The money arrives before the open of the first trading day of each month, from the month after the start. As in the live
 strategy, it waits for the next check on the 21st and only buys new stocks: holdings are never topped up.
 Ending values cannot be compared directly, because the SIP puts in more money. So returns, Sharpe and falls are worked out
@@ -121,9 +121,9 @@ def init(start: str, live_650: bool = False, from_2016: bool = False) -> list:
     LIVE_650 = live_650
     rep.START = start  # the index lines of the live strategy report begin here too
     if from_2016:
-        from scripts.live_650_report import NIFTY50, init_10yr  # that module imports this one
+        from scripts.live_650_report import NIFTY50, init_report  # that module imports this one
         rep.NIFTY_CSV = NIFTY50
-        init_10yr()
+        init_report()
         return []
     if live_650:
         d650.init()
@@ -333,6 +333,8 @@ def main() -> None:
                      "most of this period.")
         tested = (f"{len(mm.DFS)} stocks are tested; {len(mm.ORDERS[rep.LIVE][checks[0]])} had a full year of prices at the first check on {long_date(checks[0])}. "
                   f"Left out because of an opening gap above 20%, mostly demergers or bad data: {escape(', '.join(left_out))}.")
+    if least := d650.MIN_BUY.get("650", 0):
+        tested += f" No purchase is smaller than {rs(least)}, the rule live since 1 January 2027, applied here to all years."
     luck = f"100 random portfolios with the same money, which buy and sell as often, ended between {rs(rand['end'].min())} and {rs(rand['end'].max())} (middle {rs(rand['end'].median())}). The SIP beat {beaten} of 100."
     html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live strategy with {rs(monthly)} added every month</title><style>{CSS}</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></head><body><main>
