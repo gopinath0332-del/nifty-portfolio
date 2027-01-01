@@ -3,7 +3,7 @@
 # ============================================================
 
 capital:
-  total_capital: 200000.0 # Dedicated strategy portfolio budget in INR (₹2,00,000)
+  total_capital: 205000.0 # Dedicated strategy portfolio budget in INR (₹2,00,000)
   position_size: 10000.0 # Fallback allocation per slot (₹10,000 base for 10 slots)
   sizing_mode: "risk_pct" # "risk_pct" (optimal dynamic risk sizing) or "fixed"
   risk_per_trade_pct: 1.25 # Optimal: Risk 1.25% of portfolio equity per trade (₹2,500 on ₹2,00,000)
