@@ -51,6 +51,7 @@ momentum:
     - "data/niftymidsmallcap400.csv"
     - "data/niftymicrocap250.csv"
   min_turnover_crore: 1.0 # Median traded value of the last 126 days, in ₹ crore a day. Below it a stock is not bought, and a holding is sold
+  min_purchase: 5000 # No new stock for less than this many rupees: the fixed selling fee of about ₹15 eats a tiny purchase. Never more than half of a normal purchase. Since 2027-01-01; 0 = off
   start_date: "2026-12-24" # Holdings bought before this belong to the breakout strategy and are cleared in the first list
 
 execution:

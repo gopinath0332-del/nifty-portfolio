@@ -3688,3 +3688,184 @@ Nifty 500 index: ₹2,30,162, 5.6% a year, worst fall −18.8%. By year, live / 
 - **A high P/E did not predict a worse month.** Top-100 stocks in the highest fifth gained 0.15 points more until the next check than the average top-100 stock (median of the dates, t 0.36). No group has a t above 1.7 either way.
 - **Limits:** about 31 checks per run and one market cycle, so neither result is certain. There is no separate unseen period: the rule was fixed first, but live itself was chosen on data that includes these years. Only P/E against the rest of the list was tested, not against a company's own history or sector, growth (PEG), P/B or cash flow. 5 to 10% of the stocks that may be bought have no P/E, some of them profitable (ABBOTINDIA). NSE's P/E is too high by the split factor for one or two days after a split or bonus; the median removes that.
 - **Decision (user, 2026-12-30): live stays as it is.** The test is kept as evidence.
+
+### The breakout strategy's exits added to the live rules
+
+`scripts/test_breakout_exits.py`, run 2026-12-31, from the user's question. Live rules (version X, 650 stocks, sell below rank 100), 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage. **Exits,** checked on every close and sold at the next open: 8% below the purchase price; below the 50-day EMA (such a stock is not bought either); at a loss after 20 trading days; or all three. The cash waits for the next monthly check. Settings are those of `config/settings.yaml`, not tuned. Rules and marks were fixed before running.
+
+| Median of dates 1 to 28 | Live | −8% stop | 50 EMA | 20-day loss | All three |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹35,29,866 | ₹27,10,231 | ₹12,66,773 | ₹23,67,678 | ₹10,90,063 |
+| CAGR | 33.9% | 30.3% | 20.6% | 28.6% | 18.8% |
+| Worst fall | −47.9% | −45.8% | −40.4% | −49.1% | −39.4% |
+| Sharpe | 1.07 | 1.03 | 0.78 | 0.97 | 0.73 |
+| t of the result (bar 3.66) | 3.38 | 3.27 | 2.48 | 3.07 | 2.30 |
+| t of the gap to live | - | −1.08 | −2.27 | −1.63 | −2.40 |
+| Purchases in ten years | 328 | 566 | 1,113 | 676 | 1,269 |
+| Win rate | 50.9% | 29.0% | 33.2% | 23.3% | 28.8% |
+| Average trade | 28.8% | 14.9% | 4.8% | 10.9% | 3.5% |
+| Average holding, days | 224 | 114 | 48 | 94 | 40 |
+| Average cash | 1.5% | 7.4% | 24.2% | 9.1% | 28.5% |
+| Live with the same average cash: ending value | - | ₹29,34,622 | ₹19,39,698 | ₹28,29,095 | ₹17,45,330 |
+| Live with the same average cash: worst fall | - | −45.6% | −39.1% | −45.0% | −37.4% |
+| Dates above live / with a smaller fall | - | 3 / 21 | 0 / 28 | 0 / 11 | 0 / 26 |
+| **Pass marks met, of 9** | - | 0 | 1 | 0 | 1 |
+
+By year, live / −8% stop / 50 EMA / 20-day loss / all three, in %: 2017 97 / 97 / 70 / 98 / 66; 2018 −23 / −23 / −20 / −24 / −18; 2019 2 / 2 / −1 / −2 / −2; 2020 87 / 84 / 70 / 85 / 69; 2021 132 / 123 / 120 / 123 / 100; 2022 −17 / −14 / −22 / −15 / −22; 2023 86 / 79 / 68 / 74 / 60; 2024 40 / 28 / 8 / 27 / 5; 2025 −19 / −22 / −19 / −25 / −17; 2026 49 / 47 / 19 / 38 / 16. Nifty 500 index: ₹6,84,086, 13.3% a year, worst fall −38.3%.
+
+- **The one mark met** (50 EMA, all three): a smaller worst fall on at least 22 of 28 dates.
+- **Marks missed by all four:** a smaller fall than live with the same average cash (14, 10, 5 and 11 of 28 dates, 22 needed); 95% of live's ending value (77%, 36%, 67%, 31%); higher in 7 of 7 runs on the 21st (0 each); on 22 dates (3, 0, 0, 0); in 70 of 90 draws with missing stocks (8, 0, 0, 0); without the 5 best stocks (₹17,81,859, ₹6,99,661, ₹12,61,702 and ₹6,76,529 against ₹23,17,821); on 22 dates with 0.5% slippage (3, 0, 0, 0); t of the gap.
+- **For them:** the 50 EMA cuts the median worst fall by about 7 points and all three by 8. The stop cuts it by 2, on 21 of 28 dates, one short of the mark.
+- **Against them:** holding the same cash without any exit falls about as little and ends higher. A momentum stock often dips and goes on: the 50 EMA shortens the average holding from 224 to 48 days and the average trade from 28.8% to 4.8%. About a quarter of the stocks sold between checks by the stop or the EMA were bought back at the next check.
+- **2017 to 2019,** the only years that chose neither these exits nor the live rules: live 60%, stop 57% (ahead on 14 of 28 dates), 50 EMA 33% (1), 20-day loss 46% (7), all three 31% (1).
+- **Information:** the 50 EMA looked at only at the monthly check ends at ₹25,58,987, worst fall −46.7%, ahead on 4 dates.
+- **Limits:** those of the ten-year section above. Only "exit, then wait for the next check" was tested, not replacing the stock at once, and no other stop distance, EMA or number of days. The breakout strategy's profit lock and 20-day low were not asked for and not tested.
+- **Verdict: none yet, the user decides.** Nothing changes live.
+
+### Tentarelli's 200-day average and 52-week-high programs
+
+Script: `../Research/tentarelli_check.py` (this project's charges and tax, own account engine), run 2026-12-31. Idea from a Better System Trader interview; full review, choices and top 10 shares in `../Research/notes/2017-tentarelli-entries-exits.md`. Nifty 500 lists as they stood, 12 December 2016 to 11 December 2026, ₹2,00,000, after charges, tax and 0.1% slippage. **Buy** at the open after the first close above the 200-day average, or after a close above the highest price of the last 252 days. **Size:** 0.50% of the account at risk, at most 20 stocks, no margin. **Stop:** 2 ATR below the purchase, not trailed. **Exit:** half after a close below the 50-day average, the rest below the 200-day. He keeps his exit details private and gives none for the 52-week program, so those are ours. Too many signals: 100 random orders, the median is the result. Rules and marks were fixed before running.
+
+| Median | 200-day | 52-week | Live rule on this list, dates 1 to 28 | Nifty 500 index |
+| :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹3,50,894 | ₹5,02,636 | ₹19,29,370 | ₹6,89,921 |
+| Lowest to highest | ₹1,55,563 to ₹6,15,350 | ₹3,00,152 to ₹6,81,396 | ₹14,24,716 to ₹25,05,142 | - |
+| CAGR | 5.8% | 9.7% | 25.5% | - |
+| Worst fall | −46.4% | −41.2% | −43.4% | −38.3% |
+| Trades | 1,676 | 622 | 311 | - |
+| Win rate | 21% | 26% | 52% | - |
+| Average trade | 1.2% | 3.6% | 23.0% | - |
+| 2025-2026 | −18.8% | −14.9% | 4.2% | 8.3% |
+| t of the result / above the index (bar 3.66) | 1.34 / −1.77 | 2.05 / −0.73 | 3.58 / 2.51 | - |
+| **Pass marks met, of 6** | 0 | 1 | - | - |
+
+By year, 200-day / 52-week / live / index, in %: 2017 54 / 55 / 84 / 36; 2018 −28 / −28 / −27 / −3; 2019 0 / 2 / 14 / 8; 2020 22 / 33 / 69 / 17; 2021 30 / 43 / 86 / 30; 2022 −14 / −13 / 0 / 3; 2023 32 / 42 / 48 / 26; 2024 6 / 12 / 28 / 15; 2025 −16 / −18 / −16 / 7; 2026 −3 / 5 / 27 / 1.
+
+- **The one mark met** (52-week): a smaller worst fall than live.
+- **Marks missed by both:** higher than live; higher than the index; above 95 of 100 random draws of stocks above their 200-day average with the same exits (1 and 28); 2025-2026 above the index and live; t above the index. The 200-day program also fell deeper than live.
+- **Selling half at the 50-day average** against one exit at the 200-day (₹6,08,079 and ₹5,55,853): lower in 100 and 69 of 100 orders; smaller worst fall in 18 and 76 (70 needed).
+- **Selling half when ATR doubles within 30 days** fired on 1.2% and 3.1% of trades, too few to say much.
+- **For them:** both made money after costs and tax. Every 52-week signal traded with ₹25,000 averaged +4.40% after costs, +2.08% without the best 1% of trades. Without the stop, 52-week ended at ₹5,67,178, worst fall −33.5%.
+- **Against them:** every 200-day signal averaged +1.65%, but −0.04% without the best 1% of trades. With 0.25% at risk the falls were −32.5% and −27.9%, the ending values ₹2,86,743 and ₹3,61,100.
+- **Limits:** his real exit may differ. His pullback program and sector filter were not tested. 2025-2026 was held back but is new to these rules only. The live rule trades the 650 list, not this one.
+- **Verdict: none yet, the user decides.** Nothing changes live.
+
+### Selling a stock once it has doubled
+
+`scripts/test_double_exit.py`, run 2026-12-31, from the user's idea. Live rules (version X, 650 stocks, sell below rank 100), 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage. **Rule:** a close at least 100% above the purchase price sells the stock at the next open. The cash waits for the next monthly check, which buys the next stock in the ranking, not the one just sold; from the check after that it can be bought again. Rule and marks were fixed before running. The last four columns are information only, so five settings were tried.
+
+| Median of dates 1 to 28 | Live | **+100%** | +100%, may be bought back at once | +100%, monthly check only | +50% | +200% |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹35,29,866 | ₹27,68,034 | ₹28,18,368 | ₹33,50,435 | ₹20,50,152 | ₹32,60,492 |
+| CAGR | 33.9% | 30.6% | 30.8% | 33.2% | 26.7% | 32.8% |
+| Worst fall | −47.9% | −45.8% | −47.2% | −45.8% | −37.7% | −43.8% |
+| Sharpe | 1.07 | 1.02 | 1.03 | 1.09 | 0.91 | 1.08 |
+| t of the result (bar 3.66) | 3.38 | 3.22 | 3.25 | 3.44 | 2.88 | 3.40 |
+| t of the gap to live | - | −1.09 | −1.24 | −0.24 | −1.84 | −0.41 |
+| Purchases in ten years | 328 | 394 | 392 | 388 | 477 | 351 |
+| Sold on the target | - | 76 | 74 | 66 | 163 | 26 |
+| Win rate | 50.9% | 52.4% | 53.1% | 51.8% | 56.0% | 52.3% |
+| Average trade | 28.8% | 19.3% | 19.4% | 21.3% | 13.3% | 24.7% |
+| Average cash | 1.5% | 4.8% | 4.9% | 2.6% | 7.9% | 2.9% |
+| Tax | ₹2,14,302 | ₹3,97,327 | ₹4,14,153 | ₹4,76,234 | ₹3,60,357 | ₹3,61,108 |
+| Dates above live / with a smaller fall | - | 1 / 21 | 1 / 15 | 12 / 21 | 0 / 27 | 10 / 26 |
+
+By year, live / +100% / +100% monthly, in %: 2017 97 / 88 / 93; 2018 −23 / −26 / −24; 2019 2 / 7 / 6; 2020 87 / 75 / 79; 2021 132 / 117 / 136; 2022 −17 / −14 / −16; 2023 86 / 88 / 95; 2024 40 / 37 / 40; 2025 −19 / −15 / −18; 2026 49 / 33 / 35. Nifty 500 index: ₹6,84,086, 13.3% a year, worst fall −38.3%.
+
+- **Marks met by +100%: 0 of 9.** Smaller worst fall on 21 of 28 dates (22 needed); smaller than live with the same average cash on 17 (22); 78% of live's ending value (95%); higher in 0 of 7 runs on the 21st (₹26,80,265 against ₹33,57,864); on 1 of 28 dates (22); in 3 of 90 draws with missing stocks (70); ₹20,12,817 against ₹23,17,821 without the 5 best stocks; on 2 dates with 0.5% slippage (22); t of the gap −1.09 (3.66), so the shortfall could also be luck.
+- **What a doubled stock did next** (live, median of the dates): 60 of 328 purchases doubled at some time, and they made more than live's whole net profit (109%). Until live sold them, 209 days later on average, they gained another 28.3% on average against 26.8% for the portfolio over the same days: no clear edge from keeping them. The stock figure is before sale costs and tax, the portfolio figure after them. The typical one did worse (6.3% against 16.7%), 37% beat the portfolio, 14% doubled again. Without the 3 best of each run the average is 19.0%.
+- **For the idea:** higher in 2019 on 25 dates and in 2025 on 26; median worst fall about 2 points smaller; the typical doubled stock did lag afterwards.
+- **Against it:** the rare stock that keeps going is cut (CGPOWER made 508% in live on the 21st), tax is higher although the profit is lower, and the cash is idle until the next check. Live with the same average cash ends at ₹31,98,366, so roughly ₹3.3 lakh of the ₹7.6 lakh gap goes with the cash. Looking only on the monthly check holds less cash and comes closest to live. A lower target ended lower.
+- **2026 matters a lot:** +100% and its monthly version are above live on 0 of 28 dates that year. At the end of 2025 the medians were live ₹22.92 lakh, +100% ₹20.52 lakh (ahead on 8 dates), monthly ₹25.12 lakh (16).
+- **Tax on open positions (added after the run).** Ending values leave it out, which favours live. With it: live ₹32,78,694, +100% ₹26,68,955 (ahead on 2 dates), monthly ₹32,70,857 (13), so the monthly version is level with live.
+- **2017 to 2019,** the only years that did not choose the live rules: live 60%, +100% 50% (ahead on 5 of 28 dates), monthly 55% (13).
+- **Limits:** those of the ten-year section. Dates 1 to 28 share most of their data, so they are not 28 separate tests. The information columns were not judged on the nine marks, and picking one of them now would be hindsight. Selling only half was not tested.
+- **Decision (user, 2026-12-31): live stays as it is**, without a profit target. The test is kept as evidence.
+
+### The best profit target on the monthly check
+
+`scripts/test_profit_target.py`, run 2026-12-31, after the user asked to optimise the +100% above. Same data, costs and period. **Rule:** on the monthly check, a stock whose previous close is at least the target above its purchase price is sold and replaced by another stock the same day. 20 targets. **Fixed before running:** the target is chosen on 2017-2021 (highest median growth, averaged with its neighbours) and tested on 2022-2026; the nine marks of the sections above, and a tenth: ahead of live in 2022-2026 on at least 22 of 28 dates.
+
+| Median of dates 1 to 28 (dates ahead of live) | Ending value | After tax on open positions | Worst fall | 2017-2021 | 2022-2026 | Sold on the target | t of the gap |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Live | ₹35,29,866 | ₹32,78,694 | −47.9% | 578% | 157% | - | - |
+| +20% | ₹21,48,394 (0) | ₹21,26,246 (0) | −40.2% (28) | 409% (2) | 106% (2) | 320 | −1.53 |
+| +50% | ₹26,08,588 (1) | ₹25,67,157 (2) | −42.5% (27) | 474% (6) | 133% (6) | 138 | −0.98 |
+| +100% | ₹33,50,435 (12) | ₹32,70,857 (13) | −45.8% (21) | 574% (11) | 151% (15) | 66 | −0.24 |
+| +150% | ₹34,39,733 (14) | ₹32,89,415 (15) | −42.1% (26) | 565% (14) | 154% (12) | 32 | −0.02 |
+| +200% | ₹35,17,507 (11) | ₹33,21,960 (13) | −43.0% (27) | 559% (12) | 171% (18) | 22 | −0.25 |
+| +300% | ₹37,19,277 (23) | ₹35,20,689 (23) | −45.0% (26) | 589% (20) | 171% (22) | 13 | 0.52 |
+| +400% | ₹41,36,330 (27) | ₹38,54,122 (27) | −43.6% (25) | 656% (22) | 177% (20) | 9 | 1.21 |
+| **+500% (chosen)** | ₹41,01,259 (24) | ₹38,20,490 (24) | −46.1% (10) | 604% (19) | 173% (19) | 5 | 0.79 |
+
+By year, live / +400% / +500%, in %: 2017 97 / 97 / 97; 2018 −23 / −18 / −21; 2019 2 / 5 / 4; 2020 87 / 85 / 87; 2021 132 / 138 / 135; 2022 −17 / −12 / −12; 2023 86 / 89 / 89; 2024 40 / 40 / 40; 2025 −19 / −19 / −21; 2026 49 / 51 / 50.
+
+- **+500%, chosen on 2017-2021: 6 of 10 marks.** Met: 116% of live's value; 7 of 7 runs; 24 of 28 dates; 78 of 90 draws; ₹29,46,224 against ₹23,17,821 without the 5 best stocks; 25 dates with 0.5% slippage. Missed: smaller worst fall (10 dates) and the same against equal cash (10), t of the gap 0.79 (3.66), 2022-2026 (19 dates, 22 needed). It is the last of the 20 targets, so it was averaged with one neighbour only; without averaging the choice is +400%.
+- **+400%, highest over all ten years, so hindsight: 8 of 10.** Missed: t of the gap 1.21, and 2022-2026 (20 dates).
+- **For a high target:** the order of the targets in 2017-2021 carried over to 2022-2026 (rank correlation 0.80). That is mostly low targets doing badly in both halves. Added afterwards: +350% ₹38,80,952 (24 dates) and +450% ₹41,74,788 (25), so +400% is not a lone spike; and +400% is ahead on 25 to 28 dates without any one of the 10 stocks it sells most often, and on 25 without TTML, CGPOWER and ALKYLAMINE together.
+- **Against it:** about 9 sales in ten years, many from 2020 to 2022. Added afterwards: +600% ₹36,63,722 (19 dates), +800% ₹35,45,544 (17) and +1000% ₹35,75,072 (12), so the lead is gone just above the range. Including those five, 25 targets were tried on the monthly check.
+- **2017 to 2019,** the only years that did not choose the live rules: live 60%, +400% 71% (ahead on 25 dates), +500% 62% (10).
+- **Limits:** those of the sections above. 2022-2026 is unseen only for the choice of the target; the live rules were chosen on it.
+- **Decision (user, 2026-12-31): live stays as it is**, without a profit target. The test is kept as evidence.
+
+### Selling a stock that is 45% down
+
+`scripts/test_wide_stop.py`, run 2027-01-01, from the user's idea. Live rules (version X, 650 stocks, sell below rank 100), 12 December 2016 to 11 December 2026, lists as they stood, ₹2,00,000, after charges, tax and 0.1% slippage, long only. **Rule:** a close more than 45% below the purchase price sells the stock at the next open; the cash waits for the next monthly check. Rule and marks were fixed before running. The last three columns are information only, so four settings were tried (and an -8% stop on 2026-12-31).
+
+| Median of dates 1 to 28 | Live | **-45%** | -25% | -35% | -55% |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ending value | ₹35,29,866 | ₹33,11,667 | ₹31,09,462 | ₹33,54,815 | ₹33,71,594 |
+| After tax on open positions | ₹32,78,694 | ₹31,05,092 | ₹28,72,602 | ₹31,50,331 | ₹31,53,489 |
+| CAGR | 33.9% | 33.0% | 32.2% | 33.2% | 33.3% |
+| Worst fall | −47.9% | −48.2% | −48.9% | −48.3% | −48.2% |
+| Sharpe | 1.07 | 1.05 | 1.05 | 1.07 | 1.06 |
+| t of the result (bar 3.66) | 3.38 | 3.32 | 3.32 | 3.37 | 3.35 |
+| t of the gap to live | - | −0.36 | −1.01 | −0.12 | −0.15 |
+| Purchases / sold on the stop | 328 / - | 329 / 10 | 356 / 78 | 333 / 31 | 329 / 4 |
+| Win rate | 50.9% | 51.0% | 48.2% | 50.7% | 50.8% |
+| Average trade | 28.8% | 28.2% | 25.5% | 28.2% | 28.2% |
+| Average cash | 1.5% | 1.7% | 2.3% | 1.8% | 1.7% |
+| Dates above live / with a smaller fall | - | 12 / 13 | 5 / 12 | 12 / 14 | 12 / 15 |
+
+By year, live / -45%, in %: 2017 97 / 99; 2018 −23 / −23; 2019 2 / 3; 2020 87 / 86; 2021 132 / 137; 2022 −17 / −18; 2023 86 / 83; 2024 40 / 38; 2025 −19 / −20; 2026 49 / 49. Nifty 500 index: ₹6,84,086, 13.3% a year, worst fall −38.3%.
+
+- **Marks met by -45%: 0 of 9.** Smaller worst fall on 13 of 28 dates (22 needed); smaller than live with the same average cash on 13 (22); 94% of live's ending value (95%); higher in 2 of 7 runs on the 21st (₹27,86,679 against ₹33,57,864); on 12 of 28 dates (22); in 40 of 90 draws with missing stocks (70); ₹18,57,666 against ₹23,17,821 without the 5 best stocks; on 14 dates with 0.5% slippage (22); t of the gap −0.36 (3.66), so the gap to live can also be luck.
+- **What the stop did to each stock:** in live, 282 purchases over the 28 dates (about 10 a run, 35 different stocks) closed that far down. Live sold 9 at the same open. In the other 273 the stop got a better price in 103; the average result was −49.9% with the stop and −46.1% by waiting. In the corona crash (51 of them) −47.8% against −35.8%.
+- **For the idea:** it cuts the rare collapse. SHILPI: −52.8% instead of −83.4% on average. That explains 2017, ahead on 24 of 28 dates.
+- **Against it:** without SHILPI, −49.6% with the stop against −42.0%. BCG, AAVAS, FACT and GRWRHITECH recovered part of the fall before live sold them. An overnight collapse is not stopped: CCAVENUE was still sold at −72.7%. One stock is about 1/20 of the money, so the portfolio's worst fall hardly changes.
+- **2017 to 2019,** the only years that did not choose the live rules: live 60%, -45% 58% (ahead on 19 of 28 dates).
+- **Limits:** those of the ten-year section. The 28 dates share most of their data, so the 282 cases are far fewer separate events. SHILPI comes from the rebuilt Microcap list. The drops were not checked for demergers (STAR in December 2024 looks like one), which would trigger a stop for no real loss. Replacing the stock on the same day was not tested.
+- **No decision yet, the user decides.** Nothing changes live.
+
+### The best minimum purchase size
+
+`scripts/test_min_purchase.py`, run 2027-01-01, after the user saw losses beyond -100% in the report. Live spends the last rupees on a 20th stock: JPASSOCIAT rose 50%, but one share for ₹7.90 cannot pay the fee of about ₹15 per sale. **Rule:** a purchase smaller than the minimum is not made, the next rank is tried, and the money left waits for the next check. 17 settings: ₹500 to ₹8,000, or 10% to 80% of a normal purchase (1/20 of the portfolio). Same data, costs and period as the section above. **Fixed before running:** one of each kind is chosen on 2017-2021 (as for the profit target) and tested on 2022-2026; the nine marks, ahead in 2022-2026 on 22 dates, and no purchase that loses more than it cost. ₹1,000, ₹5,000 and "half a normal purchase" had already been looked at in a quick check before this, so it was not fully blind.
+
+| Median of dates 1 to 28 (dates ahead of live) | Ending value | After tax on open positions | Worst fall | 2017-2021 | 2022-2026 | Of 90 draws | Purchases | Stocks held | t of the gap |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Live | ₹35,29,866 | ₹32,78,694 | −47.8% | 578% | 157% | - | 328 | 20.0 | - |
+| ₹500 | ₹35,04,390 (13) | ₹32,94,601 (13) | −47.6% (14) | 572% (14) | 156% (12) | 52 | 320 | 19.7 | −0.05 |
+| ₹1,000 | ₹32,48,097 (12) | ₹30,58,696 (11) | −48.6% (10) | 591% (15) | 153% (9) | 55 | 318 | 19.6 | −0.28 |
+| ₹2,000 | ₹33,86,270 (13) | ₹31,61,582 (13) | −48.0% (9) | 579% (14) | 152% (12) | 57 | 315 | 19.5 | −0.02 |
+| ₹3,000 | ₹33,56,131 (10) | ₹31,18,366 (10) | −48.1% (11) | 577% (13) | 151% (11) | 60 | 313 | 19.4 | −0.15 |
+| ₹4,000 | ₹33,36,250 (13) | ₹31,20,752 (13) | −47.6% (12) | 578% (12) | 153% (11) | 64 | 310 | 19.3 | −0.01 |
+| ₹5,000 | ₹34,21,503 (13) | ₹31,95,067 (13) | −47.4% (13) | 586% (17) | 150% (11) | 58 | 309 | 19.3 | −0.01 |
+| ₹6,000 | ₹34,80,480 (17) | ₹32,34,537 (16) | −48.4% (16) | 578% (17) | 156% (13) | 58 | 309 | 19.1 | 0.18 |
+| ₹7,000 | ₹34,78,131 (13) | ₹32,47,595 (12) | −47.8% (14) | 585% (15) | 154% (15) | 61 | 308 | 19.1 | −0.07 |
+| **₹8,000 (chosen)** | ₹34,67,382 (14) | ₹32,20,444 (13) | −48.4% (10) | 591% (15) | 153% (12) | 65 | 306 | 18.9 | 0.02 |
+| 10% | ₹33,31,124 (12) | ₹31,19,081 (12) | −48.3% (10) | 569% (17) | 153% (13) | 57 | 311 | 19.4 | −0.14 |
+| 20% | ₹34,12,586 (12) | ₹31,75,628 (12) | −47.6% (12) | 581% (15) | 147% (9) | 58 | 307 | 19.1 | −0.10 |
+| 30% | ₹34,41,914 (16) | ₹32,26,155 (17) | −47.7% (15) | 595% (17) | 155% (14) | 58 | 300 | 18.8 | 0.16 |
+| 40% | ₹34,59,259 (16) | ₹32,23,930 (16) | −48.3% (14) | 595% (15) | 153% (14) | 60 | 295 | 18.4 | 0.32 |
+| 50% | ₹35,08,430 (18) | ₹32,73,213 (18) | −47.1% (14) | 603% (18) | 156% (10) | 63 | 290 | 18.2 | 0.46 |
+| 60% | ₹34,56,274 (16) | ₹32,35,637 (17) | −47.2% (14) | 611% (19) | 149% (8) | 62 | 285 | 17.8 | 0.24 |
+| 70% | ₹35,01,811 (16) | ₹32,72,836 (16) | −47.5% (16) | 630% (19) | 151% (8) | 63 | 278 | 17.5 | 0.30 |
+| **80% (chosen)** | ₹35,12,964 (19) | ₹32,73,947 (19) | −47.9% (13) | 617% (14) | 152% (10) | 56 | 275 | 17.2 | 0.15 |
+
+- **The aim is met by every setting:** 0 purchases lost more than they cost in any run, against 132 in all of live's runs together.
+- **Profit marks:** ₹8,000 meets 3 of 11, ₹5,000 (named by the user) 3, 80% meets 2. Met: at least 95% of live's ending value, no loss beyond the cost, and for the two rupee settings a higher result without the 5 best stocks. Against live on the 21st: 4, 4 and 0 of 7 runs.
+- **No best value can be told apart.** The order of the settings in 2017-2021 did not carry over to 2022-2026 (rank correlation −0.30 in rupees, −0.12 for parts), every t of the gap is between −0.28 and 0.46, and ₹1,000 ending ₹2.6 lakh below ₹500 shows how large the luck is. By date, the best rupee setting was ₹500 on 7, ₹6,000 and ₹8,000 on 4 each.
+- **For a minimum:** fewer orders; ahead of live in 52 to 65 of 90 draws with missing stocks for every setting (70 needed), so if anything it helps slightly.
+- **Against it:** no proven profit; the higher it is, the fewer stocks are held.
+- **Rupees or a part:** ₹5,000 is half a normal purchase at ₹2,00,000, but only 5% of one at ₹20,00,000. A part keeps its meaning while the portfolio grows.
+- **Decision (user, 2027-01-01): ₹5,000 added live** (`momentum.min_purchase`), to avoid the tiny purchases, not for profit. Live it is never more than half of a normal purchase, so that a portfolio below ₹2,00,000 can still buy; with that cap all 28 dates ended exactly as in the ₹5,000 row. The reports and the other studies still run live without a minimum.

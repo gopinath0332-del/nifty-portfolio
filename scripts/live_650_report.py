@@ -13,7 +13,8 @@ before 2026-12-24 (Nifty 500, no trading limit) under the same rules, the Nifty 
 
 --from-2016 uses the prices and lists of scripts/test_10yr.py, brought up to date by `scripts/build_10yr_data.py update`, to the last day
 in them. It starts on 12 December 2016 because the prices leave out companies that left the lists before that month. Before July 2021
-the Microcap 250 is the rebuilt list of that script.
+the Microcap 250 is the rebuilt list of that script. This version also follows the smallest purchase that is live since 2027-01-01
+(momentum.min_purchase) on the live list; the report from July 2021 and the SIP reports do not.
 """
 
 from __future__ import annotations
@@ -56,6 +57,12 @@ def init_10yr() -> None:
     ten.init(pd.read_csv(ten.INDEX)["date"].iloc[-1][:10])
 
 
+def init_report() -> None:
+    """Live also caps the minimum at half a normal purchase, which changed no run on dates 1 to 28."""
+    init_10yr()
+    d650.MIN_BUY = {"650": mm.CFG.momentum.min_purchase}
+
+
 def run_10yr() -> pd.DataFrame:
     """The reliability runs of scripts/test_dated_650.py for the two lists, over the ten years."""
     dps, both = [float(dp) for dp in mm.DP], [(u, limit) for u, limit, _ in LISTS.values()]
@@ -64,7 +71,7 @@ def run_10yr() -> pd.DataFrame:
     jobs += [("without", uni.DATE, *x, 0.1, dp, -1) for dp in dps for x in both]
     jobs += [("thinned", uni.DATE, *x, 0.1, ex.DP, i) for i in range(vr.DRAWS) for x in both]
     jobs += [("random", uni.DATE, *x, 0.1, dps[i % 7], i) for i in range(mm.SEEDS) for x in both]
-    with get_context("spawn").Pool(8, initializer=init_10yr) as pool:
+    with get_context("spawn").Pool(8, initializer=init_report) as pool:
         df = pd.DataFrame(pool.map(d650.job, jobs, chunksize=6))
     df.to_csv(OUT_10.with_suffix(".csv"), index=False)
     return df
@@ -116,7 +123,7 @@ JS = rep.CHART_JS + """
 
 
 def main(ten_years: bool = False) -> None:
-    (init_10yr if ten_years else d650.init)()  # fails here if prices are missing; a pool would restart its workers forever
+    (init_report if ten_years else d650.init)()  # fails here if prices are missing; a pool would restart its workers forever
     m = mm.CFG.momentum
     assert (m.slots, m.sell_below_rank, m.rebalance_day, m.min_turnover_crore) == (20, mm.SELL_BELOW["X"], uni.DATE, d650.LIMIT), \
         "config/settings.yaml no longer matches the tested rules"
@@ -262,11 +269,14 @@ def main(ten_years: bool = False) -> None:
     warnings += [f"The 21st ranks {place} of the 28 possible check days. The middle day ended at {rs(date_mid['end'])}, {pct(date_mid['cagr'])} a year.",
                  f"The 5 best stocks ({', '.join(escape(x) for x in top.index)}) made {top.sum() / total:.0%} of the profit before tax.",
                  "Dividends are not counted, for the strategy or the indexes. The index columns also have no costs or tax."]
+    least = m.min_purchase if ten_years else 0
+    if least:
+        warnings.append(f"The {rs(least)} minimum purchase is live since 1 January 2027 and is applied here to all years. It avoids tiny purchases; it was not found to add profit.")
     first = min(run["holdings"])
     html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live strategy on 650 stocks</title><style>{CSS}</style><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></head><body><main>
-<header><h1>Live strategy on 650 stocks</h1><p>Holds the {m.slots} strongest stocks of MidSmallcap 400 + Microcap 250. Checked on day {m.rebalance_day} of each month (or the next trading day). A stock ranked below {m.sell_below_rank} is sold. Only stocks with at least ₹{m.min_turnover_crore:g} crore traded a day are bought.</p>
-<p class="note">Backtest, {long_date(mm.START)} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage a side. First check: {long_date(first)}. "Live before" is the Nifty 500 without a trading limit, same rules.</p>
+<header><h1>Live strategy on 650 stocks</h1><p>Holds the {m.slots} strongest stocks of MidSmallcap 400 + Microcap 250. Checked on day {m.rebalance_day} of each month (or the next trading day). A stock ranked below {m.sell_below_rank} is sold. Only stocks with at least ₹{m.min_turnover_crore:g} crore traded a day are bought.{f' No purchase is smaller than {rs(least)}.' if least else ''}</p>
+<p class="note">Backtest, {long_date(mm.START)} to {long_date(mm.END)}, starting with {rs(capital)}. After charges, tax and {mm.SLIPPAGE_PCT}% slippage a side. First check: {long_date(first)}. "Live before" is the Nifty 500 without a trading limit{' or a minimum purchase' if least else ''}, same rules.</p>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
 <div class="tiles">{tile_html}</div>
 <section class="warn"><h3>Read this first</h3><ul>

@@ -28,8 +28,8 @@ def test_list_comes_on_the_two_weekdays_before_the_21st():
     assert [momentum.rebalance_date(date(2027, m, 1), 21) for m in (1, 2, 8)] == [date(2027, 1, 21), date(2027, 2, 22), date(2027, 8, 23)]
 
 
-@pytest.mark.parametrize("cutoff", [30, 50])  # 80 made-up stocks, so the live cutoff of 100 would never sell
-def test_plan_matches_the_backtest_every_month(cutoff):
+@pytest.mark.parametrize("cutoff, least", [(30, 0.0), (50, 0.0), (30, 3_000.0), (50, 3_000.0)])  # 80 made-up stocks, so the live cutoff of 100 would never sell
+def test_plan_matches_the_backtest_every_month(cutoff, least):
     days = pd.bdate_range("2022-01-03", "2024-12-31")
     rng = np.random.default_rng(7)
     px = pd.DataFrame(300 * np.exp(rng.normal(0.0005, 0.03, (len(days), 80)).cumsum(axis=0)), index=days, columns=names(80))
@@ -37,14 +37,15 @@ def test_plan_matches_the_backtest_every_month(cutoff):
     orders = {d: momentum.rank_per_volatility(px, d) for d in on_date(days, 21, days[0]) if d >= pd.Timestamp("2023-02-01")}
     charges = ChargesConfig()
     steps = mm.simulate_steps(px, px, orders, 200_000.0, charges, TaxConfig(enabled=False, regimes=[
-        {"effective_from": "2018-04-01", "stcg_pct": 0.0, "ltcg_pct": 0.0, "ltcg_exemption": 0.0}]), sell_below=cutoff)
+        {"effective_from": "2018-04-01", "stcg_pct": 0.0, "ltcg_pct": 0.0, "ltcg_exemption": 0.0}]), sell_below=cutoff, min_buy=least)
     held, cash, sold, bought = {}, 200_000.0, 0, 0
     book = next(steps)
     mult = mm.buy_cost_multiplier(charges)
     for day, order in orders.items():
         assert {s: p["qty"] for s, p in book.items()} == held
         price = px.loc[day].to_dict()
-        sells, buys = momentum.plan_trades(order, price, held, cash, charges, 20, cutoff)
+        sells, buys = momentum.plan_trades(order, price, held, cash, charges, 20, cutoff, min_purchase=least)
+        assert all(q * price[s] >= least for s, q in buys.items())
         for s, q in sells.items():
             cash += q * price[s] - mm.delivery_charges(q * price[s], "sell", charges).total
             del held[s]
@@ -67,6 +68,40 @@ def test_first_list_clears_old_stocks_and_resizes_the_ones_it_wants():
     sells, buys = momentum.plan_trades(order, prices, held, 154_000.0, FREE, 20, 50, start_over=True)
     assert sells == {"OLD": 100, "S30": 50, "S01": 200}
     assert buys == {"S02": 90} | {s: 100 for s in order[2:20]}
+
+
+def test_small_purchases_are_not_made():
+    order, prices = names(60), {s: 100.0 for s in names(60)}
+    held = {s: 120 for s in order[:18]}  # Rs 2,16,000, so a normal purchase is above Rs 10,000
+    plan = lambda cash, least: momentum.plan_trades(order, prices, held, cash, FREE, 20, 50, min_purchase=least)[1]
+    assert plan(12_000.0, 0.0) == {"S19": 114, "S20": 6}
+    assert plan(12_000.0, 5_000.0) == {"S19": 114}
+    assert plan(16_700.0, 5_000.0) == {"S19": 116, "S20": 51}
+    assert plan(4_900.0, 5_000.0) == {}
+
+
+def test_a_small_portfolio_can_still_buy():
+    order = names(60)
+    buys = momentum.plan_trades(order, {s: 100.0 for s in order}, {}, 80_000.0, FREE, 20, 50, min_purchase=5_000.0)[1]
+    assert buys == {s: 40 for s in order[:20]}  # Rs 4,000 each: the minimum drops to half of that
+
+
+def test_first_list_may_add_a_little_to_a_stock_it_keeps():
+    order = names(60)
+    buys = momentum.plan_trades(order, {s: 100.0 for s in order}, {"S01": 99}, 190_100.0, FREE, 20, 50, True, 5_000.0)[1]
+    assert buys["S01"] == 1
+
+
+def test_build_tells_about_places_left_empty():
+    data, day = candles()
+    cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28", min_purchase=5_000.0))
+    held = {s: 50 for s in names(19)}
+    plan = momentum.build_rebalance(cfg, data, day, 60, held, ["2026-12-28"], 600.0, {}, date(2027, 1, 20))
+    assert not plan.buys and plan.empty == 1 and plan.min_purchase == 5_000
+    assert plan.empty_why().startswith("1 place left empty: not enough money for a purchase of at least ₹5,000.")
+    assert "below ₹5,000" in plan.skipped_why()
+    full = build(data, day)
+    assert full.empty == 0 and "below" not in full.skipped_why()
 
 
 def test_holding_without_a_price_is_left_alone_and_uses_a_place():
@@ -251,6 +286,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
     plan = momentum.Rebalance("2026-12-28", "2026-12-24", 480, [trade] * 20, [trade] * 20, {s: 1_000 for s in names(20)} | {trade.symbol: 7}, ["X"], True,
                               [trade] * 80, 1_23_456.0, names(20))
     plan.warnings = ["list X is old"]
+    plan.min_purchase, plan.empty = 5_000.0, 2
     notifier = DiscordNotifier("https://example.invalid")
     with patch.object(notifier, "send_embed") as send:
         notifier.notify_rebalance(plan)
@@ -262,6 +298,7 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
     assert "(keep 7)" in send.call_args_list[0].args[1] and "(keep" not in send.call_args_list[1].args[1]
     notes = send.call_args_list[2].args[1]
     assert notes.startswith("⚠️ **list X is old**")
+    assert "2 places left empty" in notes and "below ₹5,000:**" in notes
     assert "about ₹1,23,456 per stock" in notes and "#50 `LONGSYMBOLNAME` ₹1,23,457" in notes and "in 12 months:** S01, S02" in notes
     assert "SELL" in send.call_args_list[0].args[0]
 
@@ -269,5 +306,6 @@ def test_discord_lists_fit_the_box_and_the_message_limit():
 def test_live_settings_match_version_x_on_the_21st():
     m = load_config(env_path="no-such.env").momentum
     assert (m.slots, m.sell_below_rank, momentum.MONTHS) == (mm.SLOTS["X"], mm.SELL_BELOW["X"], mm.LOOKBACKS["X"])
+    assert m.min_purchase == 5_000  # the user's choice of 2027-01-01, scripts/test_min_purchase.py
     assert m.min_turnover_crore == test_dated_650.LIMIT  # the limit that was tested
     assert (m.sell_below_rank, m.rebalance_day, momentum.VOLATILITY_MONTHS) == (100, 21, mm.PER_VOLATILITY["X"])

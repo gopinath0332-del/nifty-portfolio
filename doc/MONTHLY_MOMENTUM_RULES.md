@@ -3,6 +3,7 @@
 > **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in section 5 and "Breakout" in section 7.
 > **Version X on the 21st since 2026-12-23, also the user's decision.** It replaced version L (average rank of the 1, 3, 6 and 12-month returns, checked on the last Monday), which had replaced version A (the same, but selling below rank 50) on 2026-12-22.
 > **650 stocks instead of the Nifty 500 since 2026-12-24, also the user's decision:** MidSmallcap 400 + Microcap 250, with a trading limit of ₹1 crore a day. The first list from them is for 21 January 2027.
+> **No purchase below ₹5,000 since 2027-01-01, also the user's decision** (section 4, step 6).
 > All three versions failed the original pass mark on the worst fall; read section 8.
 > Live code: `src/momentum.py`. Backtest: `scripts/test_volatility_rank.py --date 21`. All results: [RESEARCH_LOG.md](research/RESEARCH_LOG.md).
 
@@ -19,6 +20,7 @@
 | Ranking | (3 + 6 + 9 + 12-month return) / 4-month volatility |
 | Sell when | Ranked 101 or worse |
 | Amount per new stock | Portfolio value / 20 |
+| Smallest purchase | ₹5,000 (`momentum.min_purchase`), but never more than half of the amount per new stock |
 | Product | Delivery (CNC), long only, no borrowing to buy |
 
 ## Live use
@@ -33,7 +35,7 @@ The daily scan (Mon–Fri 16:05) makes the list. **You place every order yoursel
 - To make a list on any day: `venv/bin/python scripts/run_daily_scan.py --rebalance`. It shows what is still left to do. Do not use it to trade more often.
 - **First list:** it sells all breakout stocks (bought before `momentum.start_date`). One that is also in the new top 20 is only brought to the normal size.
 - A stock with an opening gap above 20% in the last 12 months is not bought. One already held is ranked as usual.
-- The message also names stocks skipped because one share costs more than the amount per stock, and stocks left out for such a gap. There is nothing to do for them.
+- The message also names stocks skipped because one share costs more than the amount per stock or the purchase would be too small, places left empty until the next check, and stocks left out for such a gap. There is nothing to do for them.
 - A holding without a fresh price is left alone and named in the message. If more than 5% of all stocks lack one, no list is made and an error is sent.
 - Every stock in the Zerodha account counts as part of the portfolio, up to 20. Keep other investments in another account.
 - Cash is worked out from the ₹2,00,000 budget and trade profits. It does not know about charges or tax, so check your real balance.
@@ -71,7 +73,8 @@ At that day's open, sell all shares of every holding ranked **101 or worse**, or
 3. Go down the ranking from rank 1. Buy stocks not already held until 20 are held.
 4. Buy whole shares only, with buying charges included in the amount.
 5. If one share costs more than the amount, or the stock does not trade that day, skip to the next rank.
-6. Never buy a stock ranked 101 or worse. In practice purchases are almost always from the top 20 or just below. Leave the money in cash instead.
+6. Do not buy a new stock for less than ₹5,000 (or half of the amount per new stock, if that is less). Try the next rank; if nothing fits, keep the cash and leave the place empty until the next check. On a purchase of a few rupees the fixed fee of about ₹15 per sale is a loss of more than 100%.
+7. Never buy a stock ranked 101 or worse. In practice purchases are almost always from the top 20 or just below. Leave the money in cash instead.
 
 **Example:** with a portfolio of ₹5,00,000, each new stock gets ₹25,000. A share at ₹1,200 means 20 shares, about ₹24,000 plus charges.
 
@@ -89,6 +92,10 @@ Unless noted, these tests were run on version A (sell below rank 50), not repeat
 - No trades between monthly checks
 - No selling below the 200-day EMA. Tested with rank 50 and with the live rank 100, checked daily and monthly: less profit than the live rule every time. The daily check made the worst fall about 5 points smaller on the last Monday, but under 1 point smaller on other days with rank 100
 - No selling below the Supertrend (10, 3). Tested on version L itself: ₹18,11,643 checked daily and ₹18,43,282 checked monthly, against ₹43,86,921. The daily check cut the worst fall to −24.2%, but keeping about 35% in cash gave much the same result
+- No exits from the breakout strategy. Tested on the live rules over ten years, checked daily, ending value and worst fall against live's ₹35,29,866 and −47.9%: −8% stop ₹27,10,231 and −45.8%; 50 EMA ₹12,66,773 and −40.4%; loss after 20 trading days ₹23,67,678 and −49.1%; all three ₹10,90,063 and −39.4%. Keeping the same share in cash gave about the same fall and a higher ending value
+- No selling at +100%. Tested on the live rules over ten years: selling a stock once it has doubled and buying the next one at the next check ended at ₹27,68,034 against ₹35,29,866, worst fall −45.8% against −47.9%. Looked at only on the monthly check: ₹33,50,435 and −45.8%
+- No other profit target. 20 targets were tested on the monthly check over ten years: +20% to +200% end below live except +140%, which is about level; +400% (₹41,36,330, worst fall −43.6%) and +500% (₹41,01,259, −46.1%) above it, but they sell only about 9 and 5 stocks in ten years, so the lead could be luck
+- The ₹5,000 minimum is not there for profit. 17 sizes were tested over ten years and none was clearly better than no minimum: ₹34,21,503 with ₹5,000 against ₹35,29,866, ahead on 13 of 28 dates, worst fall −47.4% against −47.8%. All other figures in this file and in the reports of the live strategy are without it
 - Not on the first trading day of the month. Tested on version L itself: ₹37,61,908 against ₹43,86,921, and about a coin toss when some stocks are left out
 - No ranking on the 6-month return alone. Tested on version L itself: less profit on the last Monday, more on 13 of 18 other days, so no clear winner
 - No dividing by volatility. Ranking on (3 + 6 + 9-month return) / 3-month volatility was tested on version L itself: ₹32,75,798 against ₹43,86,921, and ahead on only 6 of 18 other days. The median worst fall was 2 to 4 points smaller, but on the unluckiest day it was deeper (−42.8% against −41.5%)

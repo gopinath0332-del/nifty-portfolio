@@ -77,6 +77,7 @@ class MomentumConfig:
     start_date: str = ""  # holdings bought before this date belong to the breakout strategy
     universe_csvs: List[str] = field(default_factory=list)  # stock lists, used together; empty = files.universe_csv
     min_turnover_crore: float = 0.0  # buy and keep only stocks that trade at least this much a day (median of 126 days)
+    min_purchase: float = 0.0  # rupees; no smaller purchase of a new stock
 
 
 @dataclass
@@ -268,6 +269,7 @@ def load_config(config_path: str | Path | None = None, env_path: str | Path | No
             start_date=str(momentum_data.get("start_date") or ""),
             universe_csvs=[str(f) for f in momentum_data.get("universe_csvs") or []],
             min_turnover_crore=float(momentum_data.get("min_turnover_crore", 0.0)),
+            min_purchase=float(momentum_data.get("min_purchase", 0.0)),
         ),
         execution=ExecutionConfig(
             schedule_time=str(exec_data.get("schedule_time", "16:05")),

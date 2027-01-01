@@ -18,6 +18,7 @@ import pandas as pd
 
 from src.charges import buy_cost_multiplier, delivery_charges
 from src.config import BASE_DIR, AppConfig, ChargesConfig
+from src.formatting import rs
 from src.market_data import MarketDataFetcher
 from src.universe import StockInfo
 
@@ -50,11 +51,21 @@ class Rebalance:
     kept: Dict[str, int] = field(default_factory=dict)  # shares left after the sales
     no_price: List[str] = field(default_factory=list)
     start_over: bool = False
-    skipped: List[RebalanceTrade] = field(default_factory=list)  # ranked above the last purchase, but one share cost too much
+    skipped: List[RebalanceTrade] = field(default_factory=list)  # ranked above the last purchase, but one share cost too much or the purchase was too small
     amount: float = 0.0  # portfolio value / slots, before charges
     gapped: List[str] = field(default_factory=list)  # left out of the ranking for a large opening gap
     thin: List[str] = field(default_factory=list)  # would have been in the top ranks, but trade too little
     warnings: List[str] = field(default_factory=list)  # stock lists that could not be refreshed
+    min_purchase: float = 0.0  # smallest purchase of a new stock, in rupees
+    empty: int = 0  # places that stay empty until the next check
+
+    def skipped_why(self) -> str:
+        small = f", or the purchase would be below {rs(self.min_purchase)}" if self.min_purchase else ""
+        return f"Skipped, one share costs more than the money for it (about {rs(self.amount)} per stock){small}"
+
+    def empty_why(self) -> str:
+        least = f"a purchase of at least {rs(self.min_purchase)}" if self.min_purchase else "another purchase"
+        return f"{self.empty} place{'s' if self.empty > 1 else ''} left empty: not enough money for {least}. It waits for the next check."
 
 
 def rebalance_date(month: date, day: int) -> date:
@@ -111,12 +122,18 @@ def share_count(target: float, cash: float, price: float, buy_mult: float) -> in
     return max(int(min(target, cash) // (price * buy_mult)), 0)
 
 
+def smallest_purchase(min_purchase: float, target: float) -> float:
+    """At most half of a normal purchase, so that a small portfolio can still buy."""
+    return min(min_purchase, target / 2)
+
+
 def plan_trades(order: List[str], prices: Dict[str, float], held: Dict[str, int], cash: float, charges: ChargesConfig,
-                slots: int, sell_below: int, start_over: bool = False) -> Tuple[Dict[str, int], Dict[str, int]]:
+                slots: int, sell_below: int, start_over: bool = False, min_purchase: float = 0.0) -> Tuple[Dict[str, int], Dict[str, int]]:
     """(sells, buys) as {symbol: shares}. Holdings without a price are left alone.
 
     start_over: the first check after the breakout strategy. Everything goes except stocks in the new list, and those
     are brought to the normal size, so nothing is sold and bought back.
+    min_purchase: a new stock is not bought for less than this; the next rank is tried.
     """
     mult = buy_cost_multiplier(charges)
     tradable = [s for s in held if prices.get(s, 0) > 0]
@@ -140,13 +157,14 @@ def plan_trades(order: List[str], prices: Dict[str, float], held: Dict[str, int]
         target = (cash + value - sum(q * prices[s] for s, q in sells.items())) / slots
         wanted = {s: size(s, target, target) for s in order[:sell_below] if s not in held}
 
+    least = smallest_purchase(min_purchase, target)
     buys: Dict[str, int] = {}
     left = len(set(held) - set(sells))
     for s, q in wanted.items():
         if not start_over and left + len(buys) >= slots:
             break
         q = min(q, size(s, float("inf"), cash))
-        if q:
+        if q and (s in held or q * prices[s] >= least):
             buys[s] = q
             cash -= q * prices[s] * mult
     return sells, buys
@@ -221,7 +239,7 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     prices = {s: float(p) for s, p in closes.iloc[-1].items()}
     prices.update({s: p for s, p in exchange_prices.items() if s in held and s not in candles and p > 0})
     start_over = bool(m.start_date) and all(d < m.start_date for d in entry_dates)
-    sells, buys = plan_trades(order, prices, held, cash, config.charges, m.slots, m.sell_below_rank, start_over)
+    sells, buys = plan_trades(order, prices, held, cash, config.charges, m.slots, m.sell_below_rank, start_over, m.min_purchase)
 
     rank = {s: i for i, s in enumerate(order, 1)}
     kept = {s: q - sells.get(s, 0) for s, q in held.items() if s in prices and q > sells.get(s, 0)}
@@ -230,6 +248,8 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
     planned = rebalance_date(today, m.rebalance_day)
     # Today's finished candle means the market has closed, so a late list is for the next weekday.
     soonest = (pd.Timestamp(today) + pd.offsets.BDay()).date() if price_date.date() == today else today
+    amount = (cash + sum(q * prices[s] for s, q in held.items() if s in prices)) / m.slots
+    no_price = [s for s in held if s not in prices]
     return Rebalance(
         trade_date=max(planned, soonest).isoformat(),
         price_date=str(price_date.date()),
@@ -237,10 +257,12 @@ def build_rebalance(config: AppConfig, candles: Dict[str, pd.DataFrame], price_d
         sells=trades(sells),
         buys=trades(buys),
         kept=kept,
-        no_price=[s for s in held if s not in prices],
+        no_price=no_price,
         start_over=start_over and bool(held),
         skipped=[RebalanceTrade(s, 0, prices[s], rank[s]) for s in order[:last_bought] if s not in buys and s not in kept],
-        amount=(cash + sum(q * prices[s] for s, q in held.items() if s in prices)) / m.slots,
+        amount=amount,
+        min_purchase=smallest_purchase(m.min_purchase, amount),
+        empty=max(m.slots - len({*kept, *no_price, *buys}), 0),
         gapped=sorted(gapped),
         thin=thin,
     )

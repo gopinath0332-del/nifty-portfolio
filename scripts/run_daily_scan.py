@@ -204,8 +204,10 @@ def main() -> None:
             if plan.no_price:
                 print(f"No recent price, left alone: {', '.join(plan.no_price)}")
             if plan.skipped:
-                print(f"Skipped, one share costs more than the money for it (about {rs(plan.amount)} per stock): "
+                print(f"{plan.skipped_why()}: "
                       + ", ".join(f"#{t.rank} {t.symbol} {rs(t.price)}" for t in plan.skipped))
+            if plan.empty:
+                print(plan.empty_why())
             if plan.thin:
                 print(f"Left out, less than ₹{config.momentum.min_turnover_crore:g} crore traded a day: {', '.join(plan.thin)}")
             if plan.gapped:

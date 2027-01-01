@@ -249,8 +249,10 @@ class DiscordNotifier:
         if plan.no_price:
             notes.append(f"⚠️ **No recent price, left alone:** {', '.join(plan.no_price)}")
         if plan.skipped:
-            notes.append(f"**Skipped, one share costs more than the money for it (about {rs(plan.amount)} per stock):**\n"
+            notes.append(f"**{plan.skipped_why()}:**\n"
                          + "\n".join(f"#{t.rank} `{t.symbol}` {rs(t.price)}" for t in plan.skipped))
+        if plan.empty:
+            notes.append(f"**{plan.empty_why()}**")
         if plan.thin:
             notes.append(f"**Left out, too little traded a day:** {', '.join(plan.thin)}")
         if plan.gapped:

@@ -47,6 +47,7 @@ from scripts import test_volatility_rank as vr
 from src.formatting import rs
 
 START, LIMIT, LIMITS = "2021-06-30", 1, (0, 1, 5)  # the first checks are in July 2021; Rs crore a day
+MIN_BUY: Dict[str, float] = {}  # list -> smallest purchase in rupees; empty for the research, set by scripts/live_650_report.py --from-2016
 MID, SMALL, MICRO = "NIFTYMIDCAP150", "NIFTYSMALLCAP250", "NIFTYMICROCAP250"
 FILES = {"Nifty 500": ("NIFTY500",), "650": (MID, SMALL, MICRO), "750": (MID, SMALL, MICRO, "NIFTY500"), "MidSmallcap 400": (MID, SMALL),
          "Smallcap 500": (SMALL, MICRO), "Microcap 250": (MICRO,)}
@@ -73,6 +74,7 @@ def simulate(name: str, date: int, limit: int, dp: float, gone: set = frozenset(
 
     more_checks: rankings on days besides the monthly ones.
     """
+    more = {"min_buy": MIN_BUY.get(name, 0.0), **more}
     opens, turnover = uni.tradable()
     small = {d: set(turnover.columns[~(turnover.loc[d] >= limit)]) for d in (*dated.ranking(date), *more_checks)} if limit else {}
     orders, blocked = dated.orders_and_blocked(name, date, gone, too_small=small, more_checks=more_checks)
