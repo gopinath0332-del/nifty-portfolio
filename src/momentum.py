@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 MONTHS = (3, 6, 9, 12)  # returns added together
 VOLATILITY_MONTHS = 4  # daily returns whose standard deviation divides that sum
 MAX_GAP = 0.20  # a larger opening gap is mostly a demerger or bad data
-HISTORY_DAYS = 450  # 12 months plus room for holidays; the breakout scan's 365 days is too short
+HISTORY_DAYS = 450  # 12 months plus room for holidays
 MIN_FRESH = 0.95  # share of the stocks that must have an up-to-date price
 CLOSE_READY = "15:45"
 TURNOVER_DAYS = 126  # trading days of the median traded value; a stock needs at least half of them
@@ -131,7 +131,7 @@ def plan_trades(order: List[str], prices: Dict[str, float], held: Dict[str, int]
                 slots: int, sell_below: int, start_over: bool = False, min_purchase: float = 0.0) -> Tuple[Dict[str, int], Dict[str, int]]:
     """(sells, buys) as {symbol: shares}. Holdings without a price are left alone.
 
-    start_over: the first check after the breakout strategy. Everything goes except stocks in the new list, and those
+    start_over: the first check after the strategy used before. Everything goes except stocks in the new list, and those
     are brought to the normal size, so nothing is sold and bought back.
     min_purchase: a new stock is not bought for less than this; the next rank is tried.
     """
@@ -190,7 +190,7 @@ def plain_symbol(symbol: str) -> str:
 def load_candles(config: AppConfig, kite, stocks: List[StockInfo], now: datetime) -> Tuple[Dict[str, pd.DataFrame], pd.Timestamp]:
     """Finished daily candles by symbol, and the date of the newest one (from the Nifty 500 index)."""
     fetcher = MarketDataFetcher(config, kite=kite)
-    # Own folder: the breakout scan's shorter files would not be extended backwards.
+    # Own folder: shorter files of the same stocks would not be extended backwards.
     fetcher.cache_dir = BASE_DIR / config.files.cache_dir / "momentum_candles"
     fetcher.cache_dir.mkdir(parents=True, exist_ok=True)
     closed = now.strftime("%H:%M") >= CLOSE_READY
@@ -204,7 +204,7 @@ def load_candles(config: AppConfig, kite, stocks: List[StockInfo], now: datetime
         df = df if closed else df[df.index < pd.Timestamp(now.date())]
         return df if len(df) else None
 
-    index = fetch(config.market_regime.index_token, "NIFTY_500")
+    index = fetch(config.momentum.index_token, "NIFTY_500")
     if index is None:
         raise RuntimeError("No Nifty 500 index prices from Zerodha. No momentum list was made.")
     out = {s.symbol: fetch(s.instrument_token, s.symbol) for s in stocks if s.instrument_token}

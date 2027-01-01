@@ -7,8 +7,8 @@ Commands:
   python scripts/manage_portfolio.py list
       Display current holdings, cash, P&L and available slots in a formatted table.
 
-  python scripts/manage_portfolio.py buy --symbol SYMBOL --price PRICE [--qty QTY] [--stop STOP]
-      Record a manual buy order into portfolio_state.json. If qty omitted, sizes via PortfolioManager.calculate_quantity (risk-based).
+  python scripts/manage_portfolio.py buy --symbol SYMBOL --price PRICE [--qty QTY]
+      Record a manual buy order into portfolio_state.json. If qty omitted, buys 1/20 of the portfolio, or for the cash left.
 
   python scripts/manage_portfolio.py sell --symbol SYMBOL --price PRICE [--reason REASON]
       Record a manual sell/exit into trade history and free up a portfolio slot.
@@ -85,7 +85,7 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
         print(f"Notice:          Run morning auto_login in nifty-strike-engine to refresh token.")
 
     print("-" * 75)
-    print(f"Strategy Budget: {rs(summary['total_capital'], 2)} (Max {summary['max_positions']} slots @ {rs(portfolio.position_size)}/stock)")
+    print(f"Strategy Budget: {rs(summary['total_capital'], 2)} (Max {summary['max_positions']} stocks)")
     print(f"Portfolio Value: {rs(summary['total_portfolio_value'], 2)}")
     print(f"Total Invested:  {rs(summary['total_invested'], 2)}")
     print(f"Strategy Cash:   {rs(summary['cash_balance'], 2)} (Available for new entries)")
@@ -111,20 +111,18 @@ def cmd_list(portfolio: PortfolioManager, kite=None) -> None:
             f"{rs(p['cmp'], 2)}",
             f"{rs(p['current_value'], 2)}",
             f"{rs(p['pnl'], 2, sign=True)} ({p['pnl_pct']:+.2f}%)",
-            f"{rs(p['stop_exit_level'], 2)}" if p["stop_exit_level"] else "N/A",
         ])
 
-    headers = ["Symbol", "Entry Date", "Entry Price", "Qty", "Invested", "CMP", "Current Val", "P&L", "Exit Level"]
+    headers = ["Symbol", "Entry Date", "Entry Price", "Qty", "Invested", "CMP", "Current Val", "P&L"]
     print("\n" + tabulate(table_data, headers=headers, tablefmt="grid") + "\n")
 
 
-def cmd_buy(portfolio: PortfolioManager, symbol: str, price: float, qty: int | None, stop: float) -> None:
+def cmd_buy(portfolio: PortfolioManager, symbol: str, price: float, qty: int | None) -> None:
     symbol = symbol.upper().strip()
     pos = portfolio.add_position(
         symbol=symbol,
         entry_price=price,
         quantity=qty,
-        stop_exit_level=stop,
     )
     if pos:
         print(f"✅ Successfully recorded BUY for {pos.symbol}:")
@@ -237,7 +235,7 @@ def cmd_add_funds(amount: float) -> None:
     print(f"New Available Cash:      {rs(pm.cash_balance, 2)}")
     print(f"New Total Equity:        {rs(pm.get_total_equity(), 2)}")
     print("=" * 65)
-    print("✅ Future breakout orders will now automatically size with the higher equity baseline.\n")
+    print("✅ The next monthly list will use the new amount.\n")
 
 
 def main() -> None:
@@ -252,13 +250,12 @@ def main() -> None:
     buy_parser.add_argument("--symbol", required=True, help="Stock symbol (e.g. RELIANCE)")
     buy_parser.add_argument("--price", type=float, required=True, help="Execution buy price")
     buy_parser.add_argument("--qty", type=int, default=None, help="Quantity (default: auto-calculated by portfolio manager)")
-    buy_parser.add_argument("--stop", type=float, default=0.0, help="Initial stop exit level")
 
     # sell
     sell_parser = subparsers.add_parser("sell", help="Record a manual exit order")
     sell_parser.add_argument("--symbol", required=True, help="Stock symbol (e.g. RELIANCE)")
     sell_parser.add_argument("--price", type=float, required=True, help="Execution sell price")
-    sell_parser.add_argument("--reason", default="20-Day Low Channel Breakdown", help="Exit reason")
+    sell_parser.add_argument("--reason", default="Sold", help="Exit reason")
 
     # sync
     subparsers.add_parser("sync", help="Sync portfolio with Zerodha Demat holdings")
@@ -284,7 +281,7 @@ def main() -> None:
     elif args.command == "add-funds":
         cmd_add_funds(args.amount)
     elif args.command == "buy":
-        cmd_buy(portfolio, args.symbol, args.price, args.qty, args.stop)
+        cmd_buy(portfolio, args.symbol, args.price, args.qty)
     elif args.command == "sell":
         cmd_sell(portfolio, args.symbol, args.price, args.reason)
     elif args.command == "sync":

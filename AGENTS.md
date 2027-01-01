@@ -1,10 +1,10 @@
-# AGENTS.md — Nifty 500 Momentum & Donchian Trend-Following Engine
+# AGENTS.md — Nifty Monthly Momentum Portfolio
 
-**Live strategy since 2026-12-22 (user's decision): monthly momentum; version X, checked on the 21st, since 2026-12-23** (top 20 by (3 + 6 + 9 + 12-month return) / 4-month volatility, sell below rank 100; version L ranked by average percentile and was checked on the last Monday). **It chooses from MidSmallcap 400 + Microcap 250 (650 stocks, at least ₹1 crore traded a day) since 2026-12-24**, instead of the Nifty 500, and buys no new stock for less than ₹5,000 since 2027-01-01; the backtests and reports below still run without that minimum, except the ten-year `live_650_report.py --from-2016` and `sip_report.py --from-2016` ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The breakout strategy described below is switched off live (`momentum.enabled: false` brings it back) and is still what "production" means in the backtests and the research log.
+**Live strategy since 2026-12-22 (user's decision): monthly momentum; version X, checked on the 21st, since 2026-12-23** (top 20 by (3 + 6 + 9 + 12-month return) / 4-month volatility, sell below rank 100; version L ranked by average percentile and was checked on the last Monday). **It chooses from MidSmallcap 400 + Microcap 250 (650 stocks, at least ₹1 crore traded a day) since 2026-12-24**, instead of the Nifty 500, and buys no new stock for less than ₹5,000 since 2027-01-01; the backtests and reports below still run without that minimum, except the ten-year `live_650_report.py --from-2016` and `sip_report.py --from-2016` ([`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md), `momentum:` in `config/settings.yaml`). The old Donchian breakout strategy was removed on 2027-01-01 (user's decision); "production" in the verdicts below and in the research log means that strategy. Its code is in git up to commit `d90da34`.
 
-Automated post-market scanner, portfolio manager and backtester for NSE Nifty 500 equities (Zerodha Kite Connect), deployed on a Raspberry Pi 5 via systemd. Python 3, pandas, no web framework.
+Automated post-market scanner, portfolio manager and backtester for NSE equities (Zerodha Kite Connect), deployed on a Raspberry Pi 5 via systemd. Python 3, pandas, no web framework.
 
-This file is the single source of truth for AI coding agents (Claude Code reads it via `CLAUDE.md`, Gemini via `GEMINI.md`). Keep it short: detailed results live in [`doc/research/RESEARCH_LOG.md`](doc/research/RESEARCH_LOG.md), the precise rule spec in [`doc/STRATEGY.md`](doc/STRATEGY.md).
+This file is the single source of truth for AI coding agents (Claude Code reads it via `CLAUDE.md`, Gemini via `GEMINI.md`). Keep it short: detailed results live in [`doc/research/RESEARCH_LOG.md`](doc/research/RESEARCH_LOG.md), the precise rules in [`doc/MONTHLY_MOMENTUM_RULES.md`](doc/MONTHLY_MOMENTUM_RULES.md).
 
 ---
 
@@ -14,9 +14,9 @@ This file is the single source of truth for AI coding agents (Claude Code reads 
 2. **Never place real orders or flip safety flags.** Do not set `LIVE_ORDER_PLACEMENT=true`, do not call `kite.place_order`, and do not run `scripts/run_daily_scan.py` / `restart.sh --now` without `--no-discord` unless the user asks (it posts to the live Discord channel).
 3. **Never read, print or edit `.env`** (Kite tokens, Discord webhook). Use `.env.example` for the schema.
 4. **Never modify `data/portfolio_state.json`** except via `scripts/manage_portfolio.py` when the user asks — it is the live portfolio. Tests must use a temp `state_file` (see `tests/test_strategy.py`).
-5. **Run tests before finishing:** `venv/bin/python -m pytest` must be 100% green. Add/update tests in `tests/test_strategy.py` when indicators, portfolio logic or config change.
+5. **Run tests before finishing:** `venv/bin/python -m pytest` must be 100% green. Add/update tests in `tests/test_momentum.py` (live list) or `tests/test_strategy.py` (portfolio, candle cache) when that code or the config changes.
 6. **Keep docs in sync in the same turn** (see "Keeping docs current" below).
-7. **Capital baseline is ₹2,00,000** (`capital.total_capital: 200000.0`).
+7. **Capital is `capital.total_capital` in `config/settings.yaml`.** The user raises it when adding money. Backtests start with it too; the published results used ₹2,00,000.
 
 ---
 
@@ -28,8 +28,6 @@ Use the repo virtualenv (`venv/`); system Python lacks the deps.
 | :--- | :--- | :--- |
 | Unit tests (offline, ~1s) | `venv/bin/python -m pytest` | No |
 | Single test | `venv/bin/python -m pytest tests/test_strategy.py -k <name>` | No |
-| Backtest | `venv/bin/python scripts/backtest.py --start 2026-01-01 [--end YYYY-MM-DD] [--universe nifty50] [--no-charges] [--no-tax]` | Yes, unless `../backtest-data/stocks-nse/daily/` is populated |
-| HTML report | `venv/bin/python scripts/generate_html_report.py --start 2020-01-01 --out reports/backtest_2020_present.html` (charges + tax + comparison runs; `--no-charges`, `--no-tax`, `--no-compare`) | Same as backtest |
 | Monthly momentum reports | `venv/bin/python scripts/monthly_momentum_html.py [--version A\|B\|C\|L]` (run `scripts/test_monthly_momentum.py --version X` first; writes `reports/monthly_momentum_X.html`) | No |
 | How many stocks to hold | `venv/bin/python scripts/test_portfolio_size.py`, `scripts/test_size_and_cutoff.py`, the same with `--follow-up`, then `scripts/portfolio_size_html.py` (writes `reports/portfolio_size.html`) | No |
 | Live strategy on other stock lists | `venv/bin/python scripts/test_universe.py`, the same with `--follow-up`, then `scripts/universe_html.py` (writes `reports/universe.html`) | No |
@@ -77,18 +75,14 @@ src/charges.py            # Zerodha equity delivery (CNC) charges: delivery_char
 src/formatting.py         # inr()/rs(): Indian lakh/crore number formatting for reports
 src/tax.py                # Capital-gains tax: CapitalGainsTaxBook (STCG/LTCG, set-off, carry-forward, exemption)
 src/kite_client.py        # get_kite_client(): Kite auth shared with nifty-strike-engine
-src/universe.py           # Stock lists (momentum.universe_csvs, or files.universe_csv for the breakout strategy), refresh_lists() from NSE into data/cache/lists/, + instrument token mapping
+src/universe.py           # Stock lists (momentum.universe_csvs), refresh_lists() from NSE into data/cache/lists/, + instrument token mapping
 src/market_data.py        # MarketDataFetcher: rate-limited (3 req/s) candles + CSV cache
-src/indicators.py         # compute_indicators(), evaluate_breakout_and_exit() (vectorised), exit_reason() (exit rules shared by live scan + backtest)
 src/momentum.py           # LIVE monthly momentum: ranking and sizing (shared with the backtest), candle checks, sell/buy list. Never places orders
-src/strategy.py           # Breakout strategy (off while momentum.enabled): StrategyEngine.run_daily_scan(): exits → regime → entries → ranking
-src/portfolio.py          # PortfolioManager: state JSON, risk sizing, sector caps, exchange sync
+src/portfolio.py          # PortfolioManager: state JSON, cash, exchange sync
 src/discord_notifier.py   # 27-char mobile "receipt" Discord messages
 src/logger.py             # Rotating file logs (logs/), errors.log, sys.excepthook → Discord
 scripts/run_daily_scan.py # PRODUCTION entrypoint (systemd timer, Mon–Fri 16:05 IST)
 scripts/manage_portfolio.py # Manual portfolio CLI (list/buy/sell/sync/history/add-funds)
-scripts/backtest.py       # PortfolioBacktester — the engine all benchmarks reuse
-scripts/generate_html_report.py # Chart.js HTML report
 scripts/monthly_momentum_html.py # Chart.js reports for the monthly momentum versions (research, not live)
 scripts/test_portfolio_size.py, portfolio_size_html.py # Best number of stocks for the live strategy (research), and its report
 scripts/test_size_and_cutoff.py # Number of stocks and sell cutoff together (research); shown in the same report
@@ -126,37 +120,33 @@ scripts/live_650_report.py # Current live strategy (650 stocks) in detail agains
 scripts/live_strategy_report.py # Rules of 2026-12-23 on today's Nifty 500 list vs Nifty 50 from 2019: Sharpe, beta, risk rating, before/after corona
 scripts/sip_report.py     # Live strategy with a monthly SIP against nothing added; unit_value() takes the additions out of returns and falls
 scripts/extend_daily_history.py # Adds 2017-2018 prices in ../backtest-data/stocks-nse/daily-from-2017/
-scripts/fetch_5yr_data.py, backfill_2yr_data.py # First fills ../backtest-data (backtests), second fills data/cache (live scan)
+scripts/fetch_5yr_data.py # Nifty 500 index and prices of the live lists (momentum.universe_csvs, no longer the Nifty 500), into ../backtest-data/stocks-nse/daily/; it would add stocks to the folder the older studies use
 scripts/fetch_etf.py      # Daily candles of an ETF (default GOLDBEES) into ../backtest-data/etf-nse/daily/
 scripts/test_*.py         # ⚠️ NOT pytest tests — standalone research benchmarks (see below)
-tests/                    # Real pytest suite: test_live_strategy_report.py, test_live_650_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_earnings_reaction.py, test_earnings_rank.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py, test_dated_lists.py, test_next250.py, test_nifty1000.py, test_10yr.py, test_weekly_cci.py, test_risk_sizing.py, test_add_to_winners.py, test_circuit_filter.py, test_pe_filter.py, test_breakout_exits.py, test_double_exit.py, test_profit_target.py, test_wide_stop.py, test_min_purchase.py, test_regime_filter.py, test_gold_share.py
+tests/                    # Real pytest suite: test_live_strategy_report.py, test_live_650_report.py, test_sip_report.py, test_strategy.py, test_charges.py, test_tax.py, test_notifier.py, test_logger.py, test_monthly_momentum.py, test_momentum.py (live list = backtest), test_portfolio_size.py, test_size_and_cutoff.py, test_universe.py, test_dated_lists.py, test_next250.py, test_nifty1000.py, test_10yr.py, test_weekly_cci.py, test_risk_sizing.py, test_add_to_winners.py, test_circuit_filter.py, test_pe_filter.py, test_breakout_exits.py, test_double_exit.py, test_profit_target.py, test_wide_stop.py, test_min_purchase.py, test_regime_filter.py, test_gold_share.py
 reports/                  # Generated backtest reports (git-ignored)
-data/nifty500.csv, nifty50.csv # Universes with industry/sector metadata
+data/nifty500.csv         # Nifty 500 list (research) and sector names
 data/niftymidsmallcap400.csv, niftymicrocap250.csv # Starting copy of the LIVE stock lists; the scan refreshes them from NSE before each monthly list and then uses data/cache/lists/
 data/niftysmallcap500.csv # List of 2026-12-24, research only (git-ignored)
 data/portfolio_state.json # LIVE portfolio state — do not edit by hand
 deploy/                   # systemd service + timer, setup_pi.sh
-doc/STRATEGY.md           # Exact entry/exit/ranking/sizing spec
 doc/DONCHIAN_TURTLE_RULES.md # Portable classic Turtle/Donchian spec for commodity futures (gold); rejected for equities here
 doc/MONTHLY_MOMENTUM_RULES.md # Rules of the live monthly momentum strategy (version X)
 doc/research/RESEARCH_LOG.md # Every benchmark study, full tables
 doc/IMPROVEMENTS.md       # Backlog of research ideas
-pine/stock-donchain.pine  # Original TradingView script (historical; strategy has since evolved)
 ```
 
-Live flow (`momentum.enabled: true`): sync with Zerodha → on the two weekdays before `momentum.rebalance_day` (the 21st; the Monday after if a weekend) (or with `--rebalance`) refresh the two stock lists from NSE (a failed or odd download keeps the last good copy and warns in the message), fetch 450 days of candles, build the sell/buy list, post it → portfolio summary every day. The first list covers a holiday on the second day, when the shared Kite auto-login does not run. The momentum candles have their own cache, `data/cache/momentum_candles/`: the breakout scan's 365-day files are too short and are never extended backwards. Holdings bought before `momentum.start_date` are cleared by the first list.
-
-Execution flow of a breakout scan (`StrategyEngine.run_daily_scan`, momentum off): (1) evaluate exits on open positions → (2) Nifty 500 ≥ 50 EMA regime gate → (3) scan universe for entries → (4) rank by `breakout% × RVOL`, enforce slots/sector caps, size sequentially against projected cash.
+Live flow: sync with Zerodha → on the two weekdays before `momentum.rebalance_day` (the 21st; the Monday after if a weekend) (or with `--rebalance`) refresh the two stock lists from NSE (a failed or odd download keeps the last good copy and warns in the message), fetch 450 days of candles, build the sell/buy list, post it → portfolio summary every day. The first list covers a holiday on the second day, when the shared Kite auto-login does not run. The momentum candles have their own cache, `data/cache/momentum_candles/`: shorter files of the same stocks are never extended backwards. Holdings bought before `momentum.start_date` are cleared by the first list.
 
 ---
 
 ## 🧭 Conventions & gotchas
 
-- **Imports:** run everything from the repo root. Scripts prepend the repo root to `sys.path` and import `from src... ` / `from scripts.backtest import PortfolioBacktester`. `pytest.ini` sets `pythonpath = .` and `testpaths = tests`.
+- **Imports:** run everything from the repo root. Scripts prepend the repo root to `sys.path` and import `from src... ` / `from scripts import test_monthly_momentum as mm`. `pytest.ini` sets `pythonpath = .` and `testpaths = tests`.
 - **`scripts/test_*.py` naming trap:** these are slow, network-dependent benchmarks, not unit tests. `pytest.ini` restricts collection to `tests/`. `tests/test_strategy.py::test_all_scripts_syntax` byte-compiles every script, so every new script must at least compile.
-- **No lookahead:** signals are computed on the Day T close and executed at Day T+1 open. Indicators referencing channels use `[1]` (previous bar), e.g. entry is `Close > 50D High[1]`. Preserve this in any new indicator or backtest.
-- **Config defaults ≠ live values:** dataclass defaults in `src/config.py` (e.g. `total_capital=100000`, `partial_tp_enabled=True`, `max_positions=10`) are fallbacks only; `config/settings.yaml` is what runs. Adding a parameter means: dataclass field + loader in `src/config.py` → `config/settings.yaml` with a comment → logic → unit test → `doc/STRATEGY.md` + the spec table below.
-- **Delivery-only, charges included:** the product is CNC (buy & hold delivery, no intraday/F&O). `scripts/backtest.py` and `generate_html_report.py` apply Zerodha delivery charges from `charges:` in `config/settings.yaml` (STT 0.1% both sides, NSE txn, SEBI, 0.015% stamp on buy, 18% GST, ₹15.34 DP per sell; brokerage ₹0). `PortfolioBacktester(charges_cfg=None)` is frictionless — the default for the older `scripts/test_*.py` research benchmarks, so their published numbers exclude charges. Capital-gains tax is modelled via `tax:` in settings.yaml (`PortfolioBacktester(tax_cfg=...)`, default None = pre-tax): STCG/LTCG by sale date (15%/10% above ₹1L before 2024-07-23, 20%/12.5% above ₹1.25L after), 4% cess, Sec 70/74 set-off, 8-year loss carry-forward; STT not deductible, other charges are. Each FY's tax is paid from cash on the first trading day of the next April; the final FY is accrued. Avg hold ~47 days means virtually all gains are STCG.
+- **No lookahead:** signals are computed on the Day T close and executed at Day T+1 open. Preserve this in any new indicator or backtest.
+- **Config defaults ≠ live values:** dataclass defaults in `src/config.py` (e.g. `total_capital=100000`, `sell_below_rank=50`) are fallbacks only; `config/settings.yaml` is what runs. Adding a parameter means: dataclass field + loader in `src/config.py` → `config/settings.yaml` with a comment → logic → unit test → `doc/MONTHLY_MOMENTUM_RULES.md`.
+- **Delivery-only, charges included:** the product is CNC (buy & hold delivery, no intraday/F&O). The simulator (`simulate()` in `scripts/test_monthly_momentum.py`) applies Zerodha delivery charges from `charges:` in `config/settings.yaml` (STT 0.1% both sides, NSE txn, SEBI, 0.015% stamp on buy, 18% GST, ₹15.34 DP per sell; brokerage ₹0). Capital-gains tax is modelled via `tax:` in settings.yaml: STCG/LTCG by sale date (15%/10% above ₹1L before 2024-07-23, 20%/12.5% above ₹1.25L after), 4% cess, Sec 70/74 set-off, 8-year loss carry-forward; STT not deductible, other charges are. Each FY's tax is paid from cash on the first trading day of the next April; the final FY is accrued.
 - **Path sensitivity:** with cash ~100% deployed, a few rupees of difference changes which candidates fill and every later trade. Single-run ending equity varies ±15–20% under ₹1-level perturbations. Before claiming a variant beats the baseline, compare ensembles (perturb e.g. `dp_charge_per_sell` ±₹0.5), not single runs.
 - **Strategy cash isolation:** sizing uses the strategy budget, never Zerodha account cash. `Cash = max(0, total_capital + realized P&L − invested)`. `kite.margins()` is diagnostic only.
 - **Exchange sync:** `PortfolioManager.sync_with_exchange(kite)` reconciles local state with Demat holdings/positions (also when holdings are empty), fills missing `industry` from `data/nifty500.csv`, records partial trims.
@@ -171,14 +161,14 @@ Execution flow of a breakout scan (`StrategyEngine.run_daily_scan`, momentum off
 
 ## 🔬 Running a research benchmark
 
-1. Copy the pattern of an existing benchmark (e.g. `scripts/test_min_price_1000.py`): reuse `PortfolioBacktester` from `scripts/backtest.py`, run the **4 standard horizons** (2026 YTD, last 12M, last 2Y, last 5Y) against the current-production baseline, print with `tabulate`.
-2. Report return, CAGR, max DD, profit factor, win rate, trades, avg hold.
-3. **Do not change `config/settings.yaml`** unless a variant beats the baseline across horizons *and* the user agrees.
+1. Copy the pattern of an existing benchmark (e.g. `scripts/test_wide_stop.py`): reuse the simulator of `scripts/test_monthly_momentum.py` with the lists as they stood (`scripts/test_10yr.py`), write the pass marks down before running, compare with live on the dates 1 to 28 and with missing stocks, print with `tabulate`.
+2. Report ending value, CAGR, max DD, win rate, trades, t of the gap, and the result without the best stocks.
+3. **Do not change `config/settings.yaml`** unless the user decides it.
 4. Append the full write-up to `doc/research/RESEARCH_LOG.md`, add a one-line verdict to the table below, and list the script in the repo map if it is notable.
 
 ### Research verdicts (details in the research log)
 
-Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover with `git log --diff-filter=D -- scripts/`); scripts for Alternative/Adopted/unrecorded ideas remain in `scripts/test_*.py`.
+Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover with `git log --diff-filter=D -- scripts/`); the other benchmarks of the breakout strategy went with it on 2027-01-01 (last in commit `d90da34`). Rows down to the earnings and break-even studies are about that strategy.
 
 | Idea tested | Verdict |
 | :--- | :--- |
@@ -248,9 +238,9 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 | Live 650 that sells everything while the Nifty 500 is below its weekly Supertrend (1, 2.5), and waits in cash or in GOLDBEES (`test_regime_filter.py`) | Rejected (see also the half gold row below). Not better on profit: cash fails all six checks, gold five of six. Dates 1–28: live ₹7.66L, cash ₹5.73L (ahead on 1), gold ₹7.74L (ahead on 16). Worst fall smaller on 28 of 28 dates (−34.0% live, −18.0% cash, −24.9% gold), Sharpe 0.89, 0.88, 1.00. Only 6 exits, one of which (October 2024 to April 2025) decides it; with gold, settings (1, 2), (1, 3) and (10, 3) end at ₹5.13L to ₹6.93L; gold more than doubled in the period |
 | Live 650 with a fixed 20, 30, 40 or 50% in GOLDBEES, reset each January, judged on the worst fall (`test_gold_share.py`) | 20, 30 and 40% and the filter with gold each beat live on all six checks (smaller fall, at least 95% of the value kept); no share beats the filter on all six. Not adopted. Dates 1–28 worst fall / ending value: live −34.0% / ₹7.66L, filter with gold −24.9% / ₹7.74L, 30% −22.9% / ₹7.77L, 40% −19.4% / ₹7.64L. On the Nifty 500 list from 2020, 40% keeps 83% of live's after-tax value, the filter 109%. With gold growing 8% a year: 82% and 88%. The filter depends on its exact setting (−27% to −34% with others) |
 | Live 650 with that filter, half in gold and half in cash, over all the data (`half_gold_report.py`) | **Rejected; dropped by the user on 2026-12-24 before it was committed** — smallest falls but less profit. Median of dates 1–28 for half gold / 100% gold / stocks only (live): from July 2021 ₹6.70L / ₹7.74L / ₹7.66L, worst fall −18.2% / −24.9% / −34.0%; Nifty 500 as it stood from January 2020 ₹11.77L / ₹13.88L / ₹12.93L, −15.8% / −24.4% / −38.4%. One exit (October 2024 to April 2025) carries it: without it ₹5.28L. Beats 79 of 100 random timings, tax ₹77,433 vs ₹13,216, other Supertrend settings ₹4.69L to ₹6.18L |
-| Partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
-| 12 vs 10 max positions | **Adopted** — 12 wins 4/4 horizons |
-| Dynamic compounding vs fixed sizing | **Adopted** (`sizing_mode: risk_pct`) |
+| Breakout strategy: partial profit-taking | Disabled — +422% vs +337% over 5Y without it |
+| Breakout strategy: 12 vs 10 max positions | **Adopted** there — 12 wins 4/4 horizons |
+| Breakout strategy: dynamic compounding vs fixed sizing | **Adopted** there |
 | Monthly SIP / capital infusion, breakout strategy (`test_capital_infusion.py`) | Supported via `manage_portfolio.py add-funds`. The recorded "halves DD" is not reliable: the fall was measured on a curve that includes the deposits, which hide losses |
 | Current live strategy (650 stocks, lists as they stood) with ₹5,000 added every month from July 2021 (`sip_report.py --live-650`) | Works; nothing to change in the rules — ₹5.30L put in became ₹15.68L vs ₹8.41L from ₹2L alone (₹11.71L with the additions kept as cash; the SIP is above that on 28 of 28 dates). Return per year with additions taken out is the same (27.8% vs 27.9% over dates 1–28), and so is the worst fall (−34.3% vs −34.0%) |
 | The same over ten years, December 2016 to 24 December 2026 (`sip_report.py --from-2016`) | Works; nothing to change in the rules — ₹8.00L put in became ₹66.66L vs ₹33.37L from ₹2L alone (₹39.37L with the additions kept as cash; the SIP is above that on 28 of 28 dates). Return per year with additions taken out is the same (33.1% for both over dates 1–28); worst fall −46.2% vs −47.8%. With the ₹5,000 minimum purchase (2027-01-01): ₹69.82L vs ₹34.62L, 33.1% a year on the money put in |
@@ -262,61 +252,11 @@ Benchmark scripts for **Rejected** ideas were deleted on 2026-12-13 (recover wit
 
 | You changed… | Update |
 | :--- | :--- |
-| Strategy rule / parameter | `config/settings.yaml` comment, spec table below, `doc/STRATEGY.md`, tests |
+| Strategy rule / parameter | `config/settings.yaml` comment, `doc/MONTHLY_MOMENTUM_RULES.md`, tests |
 | Module, script or workflow | Repo map / quick commands above |
 | Ran a benchmark | `doc/research/RESEARCH_LOG.md` + verdict row above |
-| Production baseline metrics | "Current baseline performance" below |
 
 Do **not** paste full benchmark tables into this file.
-
----
-
-## 📈 Breakout strategy specification (off live since 2026-12-22; used by the backtests)
-
-The system runs an optimized **Turtle System 2** trend-following model with strict risk management:
-
-| Component | Rule / Parameter | Reason & Impact |
-| :--- | :--- | :--- |
-| **Breakout Entry** | **50-Day Donchian High** (`entry_len: 50`) | Captures primary stage-2 trend breakouts before stock is overextended. |
-| **52-Week High Proximity** | **Within 10% of 52W High** (`within_52w_high_pct: 10.0`) | Ensures the stock is in a secular multi-quarter bull run (no deep pullbacks). |
-| **Stage 2 Trend Filter** | **$Price > 50\text{ EMA} > 200\text{ SMA}$** (`stage_2_trend_enabled: true`) | Eliminates counter-trend dead-cat bounces in declining secular bear stocks. |
-| **Minimum Stock Price** | **$Price \ge ₹100$** (`min_stock_price: 100.0`) | Eliminates low-liquidity micro-caps and erratic sub-₹100 penny stocks. |
-| **Maximum Stock Price** | **Disabled** (`max_stock_price: null`) | Optional upper price filter kept disabled; `15%` max allocation cap naturally skips stocks exceeding slot budget while retaining leaders like `TRENT` / `EICHERMOT` / `DIVISLAB`. |
-| **Volume Liquidity** | **20-Day Avg Volume $\ge 50,000$** shares | Ensures institutional liquidity for zero-slippage market execution. |
-| **Ranking Score** | **$\text{Breakout } \% \times \text{RVOL}$** | Breaks ties by prioritizing the strongest price momentum backed by volume. |
-| **Market Regime Filter** | **Nifty 500 Index $\ge 50\text{ EMA}$** | Prevents opening new long positions when the broad market is in a downtrend. |
-| **Profit-Lock Exit (Tier 1)**| **Unrealized Gain $\ge +25\%$ & Close $< 20\text{ EMA}$** (`profit_lock_threshold_pct: 25.0`) | Locks in profits on mature winners at trend exhaustion rather than round-tripping gains. |
-| **Partial Profit-Taking**  | **Disabled** (`partial_tp_enabled: false`, `partial_tp_threshold_pct: 30.0`, `partial_tp_fraction: 0.5`) | Disabled for permanent multi-year compounding (+422.40% / 39.89% CAGR vs +336.90% / 34.91% CAGR over 5Y); lets full-sized Stage 2 winners run unclipped while Tier-1 (`>= +25%` & `< 20 EMA`) and Tier-2 (`< 50 EMA`) exits protect gains. |
-| **Stage 2 Exit (Tier 2)**   | **Close $< 50\text{ EMA}$** (`exit_on_stage2_break: true`) | Systematic structural exit when intermediate Stage 2 uptrend is broken. |
-| **Tenure Loss Cut**        | **Held $\ge 20$ Trading Days & $P\&L < 0$** (`max_loss_holding_days: 20`) | Prunes stagnant positions that fail to ignite after 1 month, recycling capital into fresh leaders. |
-| **Channel Exit Fallback**  | **20-Day Donchian Low** (`exit_len: 20`) | Fallback trailing exit for channel preservation. |
-| **Hard Loss Stop** | **-8.0% Stop Loss** (`max_loss_stop_pct: 8.0`) | Caps maximum loss per trade if a false breakout reverses immediately. |
-| **Position Sizing** | **Dynamic Risk-Based (1.25% Risk / Trade)** | Position size adapts dynamically: $\text{Qty} = \frac{\text{Equity} \times 1.25\%}{\text{Open} - \text{Stop}}$. |
-| **Position Allocation Cap**| **Max 15% Capital per Stock** (`max_position_size_pct: 15.0`) | Prevents over-concentration in any single stock. |
-| **Portfolio Capacity** | **Max 12 Concurrent Positions** (`max_positions: 12`) | Optimal diversification & cash utilization (beats 10 slots on 4/4 horizons: +365.66% vs +335.53% over 5Y; deploys idle cash left by risk-based sizing without increasing per-trade risk). |
-| **Sector Diversification** | **Max 3 Stocks per Sector** (`max_per_sector: 3`) | Optimal thematic capture: allows riding up to 3 leaders in monster secular themes without correlated contagion. |
-
-
----
-
-## 📊 Current baseline performance
-
-**Long run (production config, ₹2,00,000, 12 slots, 2020-01-01 → 2026-12-11, run 2026-12-12):**
-- **After charges AND capital-gains tax (most realistic):** ending ₹11,66,146 (+483.07%), CAGR +29.36%, max DD −29.97%, Sharpe 0.98, 470 trades, tax ₹1,88,120 (all STCG — no trade held > 12 months) + ~₹30,499 more if open positions were sold. 7-run ensemble: median ₹11.66L, range ₹10.1L–₹17.0L (CAGR 26.6–36.7%).
-- **With Zerodha delivery charges (realistic):** ending ₹18,19,197 (+809.60%), CAGR +38.04%, max DD −26.18%, Sharpe 1.28, PF 2.64, 476 trades (39.3% WR), charges ₹64,024 (3.8% of pre-charge profit). 7-run perturbation ensemble: median ₹16,98,499, range ₹14.6L–₹18.4L (CAGR 33.7–38.3%).
-- **Frictionless:** ending ₹23,98,494 (+1099.25%), CAGR +43.72%, max DD −28.29%; ensemble range ₹17.2L–₹28.6L.
-- Every calendar year positive in both. Survivorship caveat: the universe is *today's* Nifty 500 list.
-
-Production config backtested over 4 horizons (₹1,00,000 start, 10 slots, data to 2026-11-09; full tables, MAE/MFE analysis and margin stats in the research log):
-
-| Horizon | Return | CAGR | Max DD | Profit factor | Win rate |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026 YTD | +39.91% | +49.07% | −11.72% | 2.87 | 36.96% |
-| Last 12M | +49.84% | +50.57% | −11.31% | 3.24 | 42.11% |
-| Last 2Y | +79.42% | +34.66% | −12.81% | 2.99 | 47.06% |
-| Last 5Y | +425.90% | +40.08% | −29.53% | 2.82 | 43.75% |
-
-After the switch to 12 slots the 5Y figure was +365.66% vs +335.53% for 10 slots on a later data window — rerun `scripts/backtest.py` for current numbers.
 
 ---
 

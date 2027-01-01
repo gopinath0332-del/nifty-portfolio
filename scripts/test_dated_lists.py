@@ -66,10 +66,9 @@ def init(start: str = mm.START) -> None:
     for name, files in FILES.items():
         SPELLS[name] = pd.concat([pd.read_csv(f"{MEMBERS}{f}.csv") for f in files]).fillna({"end": "9999"})
     names = sorted({s for d in SPELLS.values() for s in d.loc[d["end"] > mm.START, "current_symbol"]})
-    loader = mm.make_prod_bt(mm.CFG, mm.START, mm.CFG.charges)
     dfs = {}
     for folder in FOLDERS:
-        dfs.update(loader.load_universe_data(STOCKS + folder, symbols=names))
+        dfs.update(mm.load_prices(STOCKS + folder, names))
     assert len(dfs) > 750, "prices are missing, see the top of this file"
     use_prices(dfs)
     assert mm.CLOSES.index.equals(days), "the added prices have other trading days"

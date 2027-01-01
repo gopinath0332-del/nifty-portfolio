@@ -77,7 +77,7 @@ def init(way: str) -> None:
     lists = official_lists()
     dated.SPELLS.clear()
     dated.SPELLS.update({n: pd.DataFrame({"current_symbol": sorted(s), "start": "1900-01-01", "end": "9999"}) for n, s in lists.items()})
-    dfs = mm.make_prod_bt(mm.CFG, START, mm.CFG.charges).load_universe_data(str(fetch.OUT), symbols=sorted(lists["1000"]))
+    dfs = mm.load_prices(str(fetch.OUT), sorted(lists["1000"]))
     assert len(list(fetch.OUT.glob("*.csv"))) == len(lists["1000"]), "a stock has no prices, run scripts/fetch_nifty1000.py"
     dated.use_prices(dfs)
     index = mm.index_prices().loc[START:mm.END].index.normalize()

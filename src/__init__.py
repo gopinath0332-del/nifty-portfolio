@@ -1,5 +1,5 @@
 """
-Nifty 500 Donchian Breakout Trading Engine
+Nifty portfolio: monthly momentum
 """
 __version__ = "1.0.0"
 

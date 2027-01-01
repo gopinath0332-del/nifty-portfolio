@@ -46,7 +46,7 @@ def main() -> None:
     out_dir = DATA / "stocks-nse" / "daily-from-2017"
     out_dir.mkdir(parents=True, exist_ok=True)
     index = DATA / "index-india"
-    jobs = [(index / "NIFTY500_INDEX.csv", index / "NIFTY500_INDEX_from_2017.csv", load_config().market_regime.index_token)]
+    jobs = [(index / "NIFTY500_INDEX.csv", index / "NIFTY500_INDEX_from_2017.csv", load_config().momentum.index_token)]
     jobs += [(f, out_dir / f.name, int(f.stem.rsplit("_", 1)[1])) for f in sorted((DATA / "stocks-nse" / "daily").glob("*.csv"))]
 
     count = {"joined": 0, "no older prices": 0, "downloaded again": 0, "already there": 0}

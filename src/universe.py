@@ -1,7 +1,7 @@
 """
 src/universe.py
 ===============
-Manages the live stock universe (momentum.universe_csvs, or files.universe_csv for the breakout strategy), loads symbols from CSV,
+Manages the live stock universe (momentum.universe_csvs), loads symbols from CSV,
 and maps NSE symbols to Zerodha Kite instrument tokens.
 """
 
@@ -64,8 +64,7 @@ class UniverseManager:
     def __init__(self, config: AppConfig, kite: Optional[KiteConnect] = None):
         self.config = config
         self.kite = kite
-        momentum_lists = config.momentum.universe_csvs if config.momentum.enabled else []
-        self.csvs = momentum_lists or [config.files.universe_csv]
+        self.csvs = config.momentum.universe_csvs or [config.files.universe_csv]
         self.cache_dir = BASE_DIR / config.files.cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.instruments_cache_file = self.cache_dir / "nse_instruments.json"

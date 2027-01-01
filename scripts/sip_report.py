@@ -27,7 +27,7 @@ from functools import partial
 from html import escape
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -40,7 +40,6 @@ from scripts import test_10yr as ten
 from scripts import test_dated_650 as d650
 from scripts import test_monthly_momentum as mm
 from scripts.monthly_momentum_html import AQUA, BLUE, CSS, LIGHT, ORANGE, TABLE_JS, heatmap, long_date, monthly_returns, pct, signed, table
-from scripts.test_capital_infusion import compute_xirr
 from src.charges import delivery_charges
 from src.formatting import inr, rs
 from src.momentum import rank_per_volatility
@@ -51,6 +50,51 @@ STARTS = {"2026 so far": "2026-01-01", "Last 12 months": "2025-12-12", "Last 2 y
           "Since January 2019": rep.START}
 DATES = range(1, 29)
 LIVE_650 = False  # set by init()
+
+
+def compute_xirr(cash_flows: List[Tuple[pd.Timestamp, float]]) -> float:
+    """
+    Calculate annualized internal rate of return (XIRR).
+    cash_flows: list of (timestamp, amount) where outflows/deposits are negative and final value is positive.
+    """
+    if len(cash_flows) < 2:
+        return 0.0
+
+    d0 = cash_flows[0][0]
+
+    def npv(rate: float) -> float:
+        if rate <= -1.0:
+            return float("inf")
+        val = 0.0
+        for dt, cf in cash_flows:
+            years = (dt - d0).total_seconds() / (365.25 * 86400.0)
+            val += cf / ((1.0 + rate) ** years)
+        return val
+
+    # Binary search / Bisection solver
+    low, high = -0.999, 10.0
+    # Check if bounds bracket zero
+    val_low = npv(low)
+    val_high = npv(high)
+    if val_low * val_high > 0:
+        # Fallback expansion
+        for high_candidate in [50.0, 100.0, 500.0]:
+            if npv(high_candidate) < 0:
+                high = high_candidate
+                break
+        else:
+            return 0.0
+
+    for _ in range(120):
+        mid = (low + high) / 2.0
+        val = npv(mid)
+        if abs(val) < 1e-3:
+            return mid * 100.0
+        if val > 0:
+            low = mid
+        else:
+            high = mid
+    return mid * 100.0
 
 
 def month_starts(calendar: pd.DatetimeIndex, amount: float) -> Dict[pd.Timestamp, float]:

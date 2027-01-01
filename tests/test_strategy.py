@@ -1,7 +1,7 @@
 """
 tests/test_strategy.py
 ======================
-Unit tests for Donchian breakout strategy, indicators, and portfolio manager.
+Unit tests for the portfolio manager, candle cache and number formatting.
 """
 
 import os
@@ -11,109 +11,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.config import AppConfig, CapitalConfig, StrategyConfig, FilterConfig, FilesConfig
-from src.indicators import compute_indicators, evaluate_breakout_and_exit
+from src.config import AppConfig, CapitalConfig, FilesConfig, MomentumConfig
 from src.portfolio import PortfolioManager
-
-
-def create_synthetic_data(num_bars: int = 100, trend: str = "flat") -> pd.DataFrame:
-    """Generate reproducible OHLCV DataFrame."""
-    np.random.seed(42)
-    dates = pd.date_range(start="2026-01-01", periods=num_bars, freq="B")
-
-    base = 100.0
-    prices = [base]
-    for _ in range(num_bars - 1):
-        drift = 0.5 if trend == "up" else (-0.5 if trend == "down" else 0.0)
-        change = np.random.normal(loc=drift, scale=1.0)
-        prices.append(max(10.0, prices[-1] + change))
-
-    prices = np.array(prices)
-    highs = prices + np.random.uniform(0.5, 2.0, num_bars)
-    lows = prices - np.random.uniform(0.5, 2.0, num_bars)
-    opens = prices - np.random.uniform(-0.5, 0.5, num_bars)
-    closes = prices.copy()
-    volumes = np.random.randint(50000, 200000, num_bars)
-
-    return pd.DataFrame({
-        "date": dates,
-        "open": opens,
-        "high": highs,
-        "low": lows,
-        "close": closes,
-        "volume": volumes,
-    })
-
-
-def test_indicator_calculations():
-    df = create_synthetic_data(num_bars=60)
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20, lookback_52w=252)
-
-    assert "high_20" in df_ind.columns
-    assert "low_20" in df_ind.columns
-    assert "high_20_prev" in df_ind.columns
-    assert "low_20_prev" in df_ind.columns
-    assert "high_52w" in df_ind.columns
-    assert "rvol" in df_ind.columns
-
-    # Verify high_20_prev matches high_20 shifted by 1
-    assert df_ind["high_20_prev"].iloc[30] == df_ind["high_20"].iloc[29]
-    assert df_ind["low_20_prev"].iloc[30] == df_ind["low_20"].iloc[29]
-
-
-def test_breakout_detection():
-    df = create_synthetic_data(num_bars=40)
-    # Set the latest close to be above the 20-day high of previous 20 bars
-    max_prev_high = df["high"].iloc[-21:-1].max()
-
-    # Case A: Breakout
-    df.iloc[-1, df.columns.get_loc("close")] = max_prev_high + 5.0
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20)
-    res = evaluate_breakout_and_exit(df_ind, entry_len=20, exit_len=20)
-
-    assert res["is_breakout"] is True
-    assert res["breakout_pct"] > 0
-    assert res["composite_score"] > 0
-
-    # Case B: No Breakout
-    df.iloc[-1, df.columns.get_loc("close")] = max_prev_high - 2.0
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20)
-    res = evaluate_breakout_and_exit(df_ind, entry_len=20, exit_len=20)
-
-    assert res["is_breakout"] is False
-    assert res["breakout_pct"] == 0.0
-
-
-def test_channel_exit_detection():
-    df = create_synthetic_data(num_bars=40)
-    min_prev_low = df["low"].iloc[-21:-1].min()
-
-    # Case: Close below 20-day low of previous 20 bars
-    df.iloc[-1, df.columns.get_loc("close")] = min_prev_low - 3.0
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20)
-    res = evaluate_breakout_and_exit(df_ind, entry_len=20, exit_len=20)
-
-    assert res["is_channel_exit"] is True
-
-
-def test_52w_high_filter():
-    df = create_synthetic_data(num_bars=60)
-    # Simulate a stock that is 25% below its 52W high
-    highest = 200.0
-    df.iloc[10, df.columns.get_loc("high")] = highest
-    df.iloc[-1, df.columns.get_loc("close")] = 140.0  # 30% below 200
-
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20)
-    res = evaluate_breakout_and_exit(df_ind, within_52w_pct=15.0, enable_52w_filter=True)
-
-    assert res["passes_52w_filter"] is False
-
-    # Simulate stock within 5% of 52W high
-    df.iloc[-1, df.columns.get_loc("close")] = 195.0  # 2.5% below 200
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20)
-    res = evaluate_breakout_and_exit(df_ind, within_52w_pct=15.0, enable_52w_filter=True)
-
-    assert res["passes_52w_filter"] is True
 
 
 def test_portfolio_manager_sizing_and_limits():
@@ -121,7 +20,8 @@ def test_portfolio_manager_sizing_and_limits():
     try:
         state_file = os.path.join(temp_dir, "test_state.json")
         cfg = AppConfig(
-            capital=CapitalConfig(total_capital=200000.0, position_size=20000.0, max_positions=10),
+            capital=CapitalConfig(total_capital=200000.0),
+            momentum=MomentumConfig(slots=10),
             files=FilesConfig(state_file=state_file),
         )
         pm = PortfolioManager(cfg)
@@ -166,89 +66,14 @@ def test_portfolio_manager_sizing_and_limits():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def test_sector_diversification_tracking():
-    temp_dir = tempfile.mkdtemp()
-    try:
-        state_file = os.path.join(temp_dir, "test_state_sec.json")
-        cfg = AppConfig(
-            capital=CapitalConfig(total_capital=200000.0, position_size=20000.0, max_positions=10, max_per_sector=3),
-            files=FilesConfig(state_file=state_file),
-        )
-        pm = PortfolioManager(cfg)
-
-        pm.add_position("SBIN", entry_price=600.0, industry="Financial Services")
-        pm.add_position("HDFCBANK", entry_price=1500.0, industry="Financial Services")
-        pm.add_position("ICICIBANK", entry_price=1100.0, industry="Financial Services")
-        pm.add_position("SUNPHARMA", entry_price=1200.0, industry="Healthcare")
-
-        counts = pm.get_sector_counts()
-        assert counts["Financial Services"] == 3
-        assert counts["Healthcare"] == 1
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def test_stage_2_trend_filter():
-    df = create_synthetic_data(num_bars=210, trend="up")
-    df_ind = compute_indicators(df, entry_len=20, exit_len=20)
-
-    assert "ema_20" in df_ind.columns
-    assert "ema_50" in df_ind.columns
-    assert "sma_200" in df_ind.columns
-    assert "is_stage_2" in df_ind.columns
-
-    res = evaluate_breakout_and_exit(df_ind, entry_len=20, exit_len=20, enable_stage_2_filter=True)
-    assert "passes_stage_2" in res
-    assert "ema_20" in res
-    assert "ema_50" in res
-
-
-def test_two_tier_exit_configuration():
-    strat = StrategyConfig(
-        exit_on_stage2_break=True,
-        profit_lock_threshold_pct=25.0,
-        profit_lock_ema_len=20,
-        max_loss_holding_days=20,
-    )
-    assert strat.exit_on_stage2_break is True
-    assert strat.profit_lock_threshold_pct == 25.0
-    assert strat.profit_lock_ema_len == 20
-    assert strat.max_loss_holding_days == 20
-
-
-def test_portfolio_backtester_universe_filtering():
-    from scripts.backtest import PortfolioBacktester
-
-    # Case A: Default Nifty 500
-    bt500 = PortfolioBacktester()
-    assert bt500.allowed_symbols is None
-
-    # Case B: Specific allowed symbols
-    bt_sub = PortfolioBacktester(allowed_symbols=["RELIANCE", "TCS"])
-    assert bt_sub.allowed_symbols == {"RELIANCE", "TCS"}
-
-    # Case C: Nifty 50 CSV filtering if present
-    if os.path.exists("data/nifty50.csv"):
-        bt50 = PortfolioBacktester(universe_csv="data/nifty50.csv")
-        assert bt50.allowed_symbols is not None
-        assert "RELIANCE" in bt50.allowed_symbols
-        assert len(bt50.allowed_symbols) == 50
-
-
 def test_fixed_portfolio_budget_isolation_from_exchange_balance():
     """Verify that Zerodha account balance does NOT inflate strategy cash or stock lot sizing."""
     temp_dir = tempfile.mkdtemp()
     try:
         state_file = os.path.join(temp_dir, "test_state_iso.json")
         cfg = AppConfig(
-            capital=CapitalConfig(
-                total_capital=100000.0,
-                position_size=10000.0,
-                max_positions=10,
-                sizing_mode="risk_pct",
-                risk_per_trade_pct=1.25,
-                max_position_size_pct=15.0,
-            ),
+            capital=CapitalConfig(total_capital=100000.0),
+            momentum=MomentumConfig(slots=10),
             files=FilesConfig(state_file=state_file),
         )
         pm = PortfolioManager(cfg)
@@ -276,11 +101,8 @@ def test_fixed_portfolio_budget_isolation_from_exchange_balance():
         assert pm.cash_balance == 65000.0
         assert pm.get_total_equity() == 100000.0
 
-        # Suggested quantity for ₹500 stock must be sized on ₹100,000 portfolio (15% cap = ₹15,000 => 30 shares)
-        # Not on ₹15,00,000 Zerodha balance (which would have yielded 450 shares!)
-        qty = pm.calculate_quantity(500.0, stop_price=460.0)
-        assert qty == 30
-        assert qty * 500.0 <= 15000.0
+        # 1/10 of the ₹1,00,000 portfolio, not of the ₹15,00,000 Zerodha balance
+        assert pm.calculate_quantity(500.0) == 20
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -292,14 +114,8 @@ def test_future_portfolio_capital_scaling():
         state_file = os.path.join(temp_dir, "test_state_scale.json")
         # Step 1: Base configuration of ₹1,00,000
         cfg1 = AppConfig(
-            capital=CapitalConfig(
-                total_capital=100000.0,
-                position_size=10000.0,
-                max_positions=10,
-                sizing_mode="risk_pct",
-                risk_per_trade_pct=1.25,
-                max_position_size_pct=15.0,
-            ),
+            capital=CapitalConfig(total_capital=100000.0),
+            momentum=MomentumConfig(slots=10),
             files=FilesConfig(state_file=state_file),
         )
         pm1 = PortfolioManager(cfg1)
@@ -309,14 +125,8 @@ def test_future_portfolio_capital_scaling():
 
         # Step 2: User increases total_capital to ₹2,50,000 in config
         cfg2 = AppConfig(
-            capital=CapitalConfig(
-                total_capital=250000.0,
-                position_size=25000.0,
-                max_positions=10,
-                sizing_mode="risk_pct",
-                risk_per_trade_pct=1.25,
-                max_position_size_pct=15.0,
-            ),
+            capital=CapitalConfig(total_capital=250000.0),
+            momentum=MomentumConfig(slots=10),
             files=FilesConfig(state_file=state_file),
         )
         pm2 = PortfolioManager(cfg2)
@@ -324,10 +134,10 @@ def test_future_portfolio_capital_scaling():
         assert pm2.cash_balance == 240000.0
         assert pm2.get_total_equity() == 250000.0
 
-        # Sizing scales with the increased ₹2,50,000 portfolio (15% max = ₹37,500 => 75 shares @ ₹500)
-        qty = pm2.calculate_quantity(500.0, stop_price=460.0)
-        assert qty == 75
-        assert qty * 500.0 == 37500.0
+        # A normal purchase grows with it: ₹25,000
+        assert pm2.calculate_quantity(500.0) == 50
+        pm2.add_position("STOCK2", entry_price=100.0, quantity=2360)  # ₹4,000 of cash left, less than that
+        assert pm2.calculate_quantity(500.0) == 8
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -341,6 +151,17 @@ def test_cmd_add_funds(monkeypatch):
 
     # Test that cmd_add_funds validates amount > 0
     cmd_add_funds(-100.0)
+
+
+def test_state_saved_by_the_old_version_still_loads(tmp_path):
+    """State files from before 2027-01-01 hold fields of the removed breakout strategy."""
+    import json
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"position_size": 10000.0, "positions": {"AAA": {
+        "symbol": "AAA", "entry_date": "2026-12-01", "entry_price": 100.0, "quantity": 10, "invested_amount": 1000.0,
+        "stop_exit_level": 92.0, "notes": "", "industry": "X", "partial_taken": True}}, "trade_history": []}))
+    pm = PortfolioManager(AppConfig(capital=CapitalConfig(total_capital=200000.0), files=FilesConfig(state_file=str(state))))
+    assert pm.positions["AAA"].quantity == 10 and pm.cash_balance == 199000.0
 
 
 def test_all_scripts_syntax():
@@ -450,7 +271,8 @@ def test_sync_with_exchange_empty_holdings_and_partial_trim_and_sector():
     try:
         state_file = os.path.join(temp_dir, "state_sync.json")
         cfg = AppConfig(
-            capital=CapitalConfig(total_capital=200000.0, position_size=20000.0, max_positions=10),
+            capital=CapitalConfig(total_capital=200000.0),
+            momentum=MomentumConfig(slots=10),
             files=FilesConfig(state_file=state_file),
         )
         pm = PortfolioManager(cfg)
@@ -484,7 +306,6 @@ def test_sync_with_exchange_empty_holdings_and_partial_trim_and_sector():
         assert tcs["pnl"] == 1000.0  # equals Zerodha's holdings pnl
         assert tcs["day_pnl"] == 500.0  # (3100 - 3050) x 10
         assert pm.positions["RELIANCE"].quantity == 10
-        assert pm.positions["RELIANCE"].partial_taken is True
         assert pm.positions["RELIANCE"].industry != ""
         # Sold 10 RELIANCE @ 1300 (cost 1000) -> +3000 realized; remaining invested = 10000 + 30000 = 40000 -> cash = 163000
         assert pm.cash_balance == 163000.0
@@ -512,243 +333,6 @@ def test_sync_with_exchange_empty_holdings_and_partial_trim_and_sector():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def test_strategy_partial_tp_and_sequential_cash_depletion():
-    """Verify StrategyEngine triggers 50% partial TP at +30% without freeing a slot and depletes cash sequentially."""
-    from src.strategy import StrategyEngine
-    from src.universe import StockInfo
-
-    temp_dir = tempfile.mkdtemp()
-    try:
-        state_file = os.path.join(temp_dir, "state_strat.json")
-        cfg = AppConfig(
-            capital=CapitalConfig(
-                total_capital=200000.0,
-                position_size=20000.0,
-                max_positions=10,
-                max_per_sector=3,
-                sizing_mode="risk_pct",
-                risk_per_trade_pct=1.25,
-                max_position_size_pct=15.0,
-            ),
-            strategy=StrategyConfig(
-                entry_len=20,
-                exit_len=20,
-                partial_tp_enabled=True,
-                partial_tp_threshold_pct=30.0,
-                partial_tp_fraction=0.5,
-            ),
-            filters=FilterConfig(
-                near_52w_high_enabled=False,
-                stage_2_trend_enabled=False,
-                min_stock_price=100.0,
-                min_20d_avg_volume=1000,
-            ),
-            market_regime=cfg_mr if False else __import__("src.config", fromlist=["MarketRegimeConfig"]).MarketRegimeConfig(enabled=False),
-            files=FilesConfig(state_file=state_file),
-        )
-        pm = PortfolioManager(cfg)
-        # Active position bought at 100, currently at 135 (+35% >= +30%) -> should trigger 50% partial exit (100 of 200)
-        pm.add_position("WINNER", entry_price=100.0, quantity=200, entry_date="2026-10-01", industry="IT")
-        # Invested = 20,000 -> remaining cash = 180,000
-
-        dates = pd.bdate_range(end="2026-11-25", periods=40)
-
-        def make_df(last_close, breakout=False):
-            closes = np.linspace(100.0, 120.0, 40)
-            highs = closes + 1.0
-            lows = closes - 1.0
-            if breakout:
-                closes[-1] = last_close
-                highs[-1] = last_close + 1.0
-            else:
-                closes[-1] = last_close
-                highs[-1] = last_close + 1.0
-            return pd.DataFrame({
-                "date": dates,
-                "open": closes - 0.5,
-                "high": highs,
-                "low": lows,
-                "close": closes,
-                "volume": np.full(40, 100000),
-            })
-
-        class StubFetcher:
-            def fetch_daily_candles(self, instrument_token, symbol, days=365, use_cache=True):
-                if symbol == "WINNER":
-                    return make_df(135.0, breakout=False)
-                return make_df(200.0, breakout=True)
-
-        universe = [StockInfo(symbol="WINNER", company_name="Winner Ltd", industry="IT", instrument_token=1)]
-        # Create 8 breakout candidates across distinct sectors; at ~30k each, cash (~193.5k) cannot fund all 8 at 30k each
-        for i in range(8):
-            universe.append(StockInfo(symbol=f"CAND{i}", company_name=f"Cand {i}", industry=f"Sec{i}", instrument_token=10 + i))
-
-        engine = StrategyEngine(cfg, portfolio=pm, fetcher=StubFetcher())
-        res = engine.run_daily_scan(universe=universe, use_cache=True)
-
-        # Partial exit triggered for WINNER (100 of 200 shares), did NOT free WINNER's slot (open_slots stays 9)
-        assert len(res.exits) == 1
-        assert res.exits[0].symbol == "WINNER"
-        assert res.exits[0].is_partial is True
-        assert res.exits[0].quantity == 100
-        assert res.open_slots_before == 9
-
-        # Total recommended investment must strictly fit within projected cash (180,000 + 13,500 = 193,500)
-        total_rec_inv = sum(c.investment_amount for c in res.recommended_entries)
-        assert total_rec_inv <= 193500.0
-        assert len(res.recommended_entries) <= 9
-        assert all(c.symbol != "WINNER" for c in res.recommended_entries)
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def test_backtester_partial_profit_taking():
-    """Verify PortfolioBacktester executes 50% partial TP at +30% on T+1 Open and tracks total trade PnL."""
-    from scripts.backtest import PortfolioBacktester
-
-    dates = pd.bdate_range(start="2026-01-01", periods=80)
-    # Flat base for 50 days, breakout on day 51 (entry on day 52 Open = 110),
-    # rally to 155 (+40.9% >= +30%) on days 55-74 (partial TP at 155; 20 EMA climbs > 145),
-    # then pull back to 140 (+27.3% >= +25% & < 20 EMA) for Profit Lock exit.
-    closes = np.full(80, 100.0)
-    closes[51:55] = 110.0   # Breakout above 50D high (101)
-    closes[55:75] = 155.0   # +40.9% above 110 -> triggers 50% partial TP; 20 EMA climbs > 145
-    closes[75:] = 140.0     # Drops below 20 EMA while >= +25% -> Profit Lock full exit
-
-    df = pd.DataFrame({
-        "date": dates,
-        "dt": dates.tz_localize(None),
-        "open": closes,
-        "high": closes + 1.0,
-        "low": closes - 1.0,
-        "close": closes,
-        "volume": np.full(80, 100000),
-    })
-    from src.indicators import compute_indicators
-    df_ind = compute_indicators(df, entry_len=50, exit_len=20, lookback_52w=252)
-
-    bt = PortfolioBacktester(
-        initial_capital=200000.0,
-        position_size=20000.0,
-        entry_len=50,
-        exit_len=20,
-        use_market_regime=False,
-        use_stage_2=False,
-        within_52w_pct=50.0,
-        partial_tp_enabled=True,
-        partial_tp_threshold_pct=30.0,
-        partial_tp_fraction=0.5,
-        start_date="2026-01-01",
-    )
-    res = bt.run({"PARTIAL_TEST": df_ind})
-    assert res["total_trades"] == 1
-    tr = res["closed_trades"][0]
-    # Half exited at 155 (+40.9%) and half exited at 140 (+27.3%) -> blended ~ +34.1%
-    assert tr.pnl_pct > 30.0
-    assert res["ending_equity"] > 200000.0
-
-
-def test_backtester_skips_stocks_blocked_by_another_pot():
-    """A blocked stock is not bought, the next breakout takes its place, and holdings are reported."""
-    from scripts.backtest import PortfolioBacktester
-    from src.indicators import compute_indicators
-
-    dates = pd.bdate_range(start="2026-01-01", periods=60)
-    data = {}
-    for sym, top in (("BEST", 112.0), ("NEXT", 110.0)):
-        closes = np.full(60, 100.0)
-        closes[51:] = top
-        data[sym] = compute_indicators(pd.DataFrame({
-            "date": dates, "dt": dates, "open": closes, "high": closes + 1.0, "low": closes - 1.0, "close": closes,
-            "volume": np.full(60, 100000)}), entry_len=50, exit_len=20, lookback_52w=252)
-
-    def held(blocked):
-        bt = PortfolioBacktester(initial_capital=200000.0, max_positions=1, use_market_regime=False, use_stage_2=False,
-                                 within_52w_pct=50.0, start_date="2026-01-01")
-        seen = {}
-        bt.blocked_symbols, bt.on_positions = (lambda day: blocked), seen.__setitem__
-        bt.run(data)
-        return seen[dates[52]]
-
-    assert held(()) == {"BEST"}
-    assert held({"BEST"}) == {"NEXT"}
-
-
-def test_max_stock_price_filter():
-    """Verify max_stock_price is disabled by default in config and filters expensive stocks when explicitly enabled."""
-    from src.config import load_config
-    from src.strategy import StrategyEngine
-    from src.universe import StockInfo
-    from scripts.backtest import PortfolioBacktester
-
-    cfg_loaded = load_config()
-    assert cfg_loaded.filters.max_stock_price is None
-
-    temp_dir = tempfile.mkdtemp()
-    try:
-        cfg = AppConfig(
-            capital=CapitalConfig(total_capital=200000.0, position_size=20000.0, max_positions=10),
-            strategy=StrategyConfig(entry_len=20, exit_len=20),
-            filters=FilterConfig(
-                near_52w_high_enabled=False,
-                stage_2_trend_enabled=False,
-                min_stock_price=100.0,
-                max_stock_price=3000.0,
-                min_20d_avg_volume=1000,
-            ),
-            market_regime=__import__("src.config", fromlist=["MarketRegimeConfig"]).MarketRegimeConfig(enabled=False),
-            files=FilesConfig(state_file=os.path.join(temp_dir, "state_maxpx.json")),
-        )
-        pm = PortfolioManager(cfg)
-        dates = pd.bdate_range(end="2026-11-25", periods=40)
-
-        def make_breakout_df(price):
-            closes = np.linspace(price * 0.85, price * 0.92, 40)
-            highs = closes + 1.0
-            closes[-1] = price
-            highs[-1] = price + 1.0
-            return pd.DataFrame({
-                "date": dates,
-                "open": closes - 0.5,
-                "high": highs,
-                "low": closes - 1.0,
-                "close": closes,
-                "volume": np.full(40, 100000),
-            })
-
-        class StubFetcher:
-            def fetch_daily_candles(self, instrument_token, symbol, days=365, use_cache=True):
-                return make_breakout_df(8000.0 if symbol == "EXPENSIVE" else 1500.0)
-
-        universe = [
-            StockInfo(symbol="EXPENSIVE", company_name="Expensive Co", industry="Auto", instrument_token=1),
-            StockInfo(symbol="AFFORDABLE", company_name="Affordable Co", industry="IT", instrument_token=2),
-        ]
-        res = StrategyEngine(cfg, portfolio=pm, fetcher=StubFetcher()).run_daily_scan(universe=universe, use_cache=True)
-        syms = [c.symbol for c in res.recommended_entries]
-        assert "AFFORDABLE" in syms
-        assert "EXPENSIVE" not in syms
-
-        # Verify PortfolioBacktester also respects max_stock_price
-        from src.indicators import compute_indicators
-        bt_dates = pd.bdate_range(start="2026-01-01", periods=65)
-        exp_c = np.full(65, 7000.0)
-        exp_c[51:56] = 8000.0
-        exp_c[56:] = 6000.0
-        df_exp = compute_indicators(pd.DataFrame({
-            "date": bt_dates, "dt": bt_dates.tz_localize(None),
-            "open": exp_c, "high": exp_c + 1.0, "low": exp_c - 1.0, "close": exp_c, "volume": np.full(65, 100000),
-        }), entry_len=50, exit_len=20)
-        bt = PortfolioBacktester(
-            initial_capital=200000.0, entry_len=50, exit_len=20,
-            use_market_regime=False, use_stage_2=False, within_52w_pct=50.0,
-            max_stock_price=3000.0, start_date="2026-01-01",
-        )
-        assert bt.run({"EXPENSIVE": df_exp})["total_trades"] == 0
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-
 def test_portfolio_summary_days_pnl():
     """Verify get_portfolio_summary computes Day's P&L from previous closes (and entry_price for today's buys)."""
     from datetime import datetime
@@ -756,7 +340,8 @@ def test_portfolio_summary_days_pnl():
     try:
         state_file = os.path.join(temp_dir, "state_day_pnl.json")
         cfg = AppConfig(
-            capital=CapitalConfig(total_capital=200000.0, position_size=20000.0, max_positions=10),
+            capital=CapitalConfig(total_capital=200000.0),
+            momentum=MomentumConfig(slots=10),
             files=FilesConfig(state_file=state_file),
         )
         pm = PortfolioManager(cfg)
@@ -804,81 +389,3 @@ def test_inr_indian_number_format():
     assert rs(-52302.4) == "-₹52,302"
     assert rs(30498.69, 0, sign=True) == "+₹30,499"
     assert rs(2398494) == "₹23,98,494"
-
-
-def test_full_exit_frees_sector_slot_and_is_not_rebought(tmp_path):
-    """A stock fully exiting today frees its sector slot for a new buy, and is never re-bought the same day."""
-    from src.config import MarketRegimeConfig
-    from src.strategy import StrategyEngine
-    from src.universe import StockInfo
-
-    cfg = AppConfig(
-        capital=CapitalConfig(total_capital=200000.0, max_positions=10, max_per_sector=3, sizing_mode="risk_pct"),
-        strategy=StrategyConfig(entry_len=20, exit_len=20, partial_tp_enabled=False),
-        filters=FilterConfig(near_52w_high_enabled=False, stage_2_trend_enabled=False, min_20d_avg_volume=1000),
-        market_regime=MarketRegimeConfig(enabled=False),
-        files=FilesConfig(state_file=str(tmp_path / "state.json")),
-    )
-    pm = PortfolioManager(cfg)
-    pm.add_position("HOLD1", entry_price=100.0, quantity=50, entry_date="2026-11-20", industry="IT")
-    pm.add_position("HOLD2", entry_price=100.0, quantity=50, entry_date="2026-11-20", industry="IT")
-    pm.add_position("LOSER", entry_price=300.0, quantity=50, entry_date="2026-11-20", industry="IT")  # -33% -> hard stop
-
-    closes = np.linspace(100.0, 120.0, 40)
-    closes[-1] = 200.0  # breakout bar for every symbol
-    df = pd.DataFrame({
-        "date": pd.bdate_range(end="2026-11-25", periods=40), "open": closes, "high": closes + 1.0,
-        "low": closes - 1.0, "close": closes, "volume": np.full(40, 100000),
-    })
-
-    class StubFetcher:
-        def fetch_daily_candles(self, instrument_token, symbol, days=365, use_cache=True):
-            return df.copy()
-
-    universe = [StockInfo(symbol=s, company_name=s, industry="IT", instrument_token=i)
-                for i, s in enumerate(["HOLD1", "HOLD2", "LOSER", "NEWIT"], 1)]
-    res = StrategyEngine(cfg, portfolio=pm, fetcher=StubFetcher()).run_daily_scan(universe=universe)
-
-    assert [(e.symbol, e.is_partial) for e in res.exits] == [("LOSER", False)]
-    assert [c.symbol for c in res.recommended_entries] == ["NEWIT"]
-    assert all(c.symbol != "LOSER" for c in res.runner_ups)
-
-
-@pytest.mark.parametrize(
-    "close, ema_20, ema_50, low_prev, days, expected",
-    [
-        (91.0, 95.0, 95.0, 90.0, 1, "Hard Stop"),            # -9% <= -8% stop beats everything
-        (99.0, 95.0, 95.0, 90.0, 20, "Tenure Loss Cut"),     # held 20 days at a loss
-        (130.0, 135.0, 120.0, 110.0, 5, "Profit Lock"),      # +30% and below 20 EMA
-        (110.0, 105.0, 115.0, 100.0, 5, "Stage 2 Breakdown"),  # below 50 EMA
-        (110.0, 105.0, 100.0, 112.0, 5, "20-Day Low"),       # below prior 20-day low
-        (110.0, 105.0, 100.0, 100.0, 5, None),               # healthy trend: hold
-    ],
-)
-def test_exit_reason_rule_order(close, ema_20, ema_50, low_prev, days, expected):
-    from src.indicators import exit_reason
-
-    reason = exit_reason(
-        close, 100.0, ema_20, ema_50, low_prev, days,
-        max_loss_pct=8.0, max_loss_days=20, profit_lock_pct=25.0, exit_on_stage2=True, exit_len=20,
-    )
-    assert reason == expected if expected is None else reason.startswith(expected)
-
-
-def test_turtle_classic_pyramids_and_exits():
-    """Classic Turtle S2 sim: 55-day breakout entry, cash-capped 0.5N adds, exit on the 2N stop / 20-day low."""
-    from scripts.test_turtle_classic import add_turtle_columns, run_turtle
-
-    n = 120
-    dates = pd.bdate_range(start="2026-01-01", periods=n)
-    closes = np.full(n, 100.0)
-    closes[60:90] = 102.0 + np.arange(30) * 2.0  # 55-day breakout, then a steady rally
-    closes[90:] = 120.0  # collapse -> below the 2N stop and the 20-day low
-    df = pd.DataFrame({"date": dates, "dt": dates.tz_localize(None), "open": closes, "high": closes + 1.0,
-                       "low": closes - 1.0, "close": closes, "volume": np.full(n, 100000)})
-    res = run_turtle({"T": add_turtle_columns(df)}, {"T": "X"}, system=2, capital=200000.0,
-                     start="2026-01-01", end=str(dates[-1].date()))
-    assert res["total_trades"] == 1
-    # unit = 1% x 2,00,000 / N(~2.05) ~ 975 shares (~₹1L), so cash, not the 4-unit limit, stops the adds
-    assert 200000.0 < res["ending_equity"] < 260000.0
-    assert res["avg_margin_util_pct"] <= 100.0  # never buys on credit

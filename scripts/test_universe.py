@@ -70,7 +70,7 @@ def init() -> None:
     mm.init()
     mid, micro, small = (symbols(n) for n in ("niftymidsmallcap400", "niftymicrocap250", "niftysmallcap500"))
     LISTS.update({LIVE: set(mm.DFS), "MidSmallcap 400": mid, "Microcap 250": micro, IDEA: mid | micro, "750": set(mm.DFS) | micro, "Smallcap 500": small})
-    dfs = mm.make_prod_bt(mm.CFG, mm.START, mm.CFG.charges).load_universe_data(MORE_DIR, symbols=sorted(micro | small))
+    dfs = mm.load_prices(MORE_DIR, sorted(micro | small))
     assert len(dfs) > 200, "run scripts/fetch_microcap.py first"
     dfs = {s: d[d["dt"] <= mm.END] for s, d in sorted(dfs.items())}
     dfs = {s: d for s, d in dfs.items() if len(d) and (d["open"] / d["close"].shift(1) - 1).abs().max() <= mm.JUMP}

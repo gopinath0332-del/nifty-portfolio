@@ -117,7 +117,7 @@ def fetch_values() -> None:
 
 def raw() -> None:
     if not INDEX.exists():
-        save(to_df(fetch_chunked(kite_session(), load_config().market_regime.index_token, START, END)), INDEX)
+        save(to_df(fetch_chunked(kite_session(), load_config().momentum.index_token, START, END)), INDEX)
     with ThreadPoolExecutor(3) as pool:
         jobs = [pool.submit(nxt.download, OLD_RAW, f"{START:%Y-%m-%d}", RAW_ENDS, str(INDEX)), pool.submit(fetch_values)]
         jobs += [] if ACTIONS.exists() else [pool.submit(fetch_actions)]
@@ -302,7 +302,7 @@ def update() -> None:
 
     if not NIFTY50.exists():
         save(candles(NIFTY50_TOKEN, START), NIFTY50)
-    for path, token in ((INDEX, load_config().market_regime.index_token), (NIFTY50, NIFTY50_TOKEN)):
+    for path, token in ((INDEX, load_config().momentum.index_token), (NIFTY50, NIFTY50_TOKEN)):
         old = pd.read_csv(path)
         add = newer_days(old.assign(date=old["date"].str[:10]), candles(token, since))
         if len(add):

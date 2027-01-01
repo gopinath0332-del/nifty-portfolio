@@ -1,6 +1,6 @@
 # Monthly momentum, version X: rules
 
-> **Status: live since 2026-12-22, by the user's decision.** It replaced the breakout strategy in [STRATEGY.md](STRATEGY.md), called "the live strategy" in section 5 and "Breakout" in section 7.
+> **Status: live since 2026-12-22, by the user's decision.** It replaced a breakout strategy ("Breakout" in section 7), whose code was removed on 2027-01-01.
 > **Version X on the 21st since 2026-12-23, also the user's decision.** It replaced version L (average rank of the 1, 3, 6 and 12-month returns, checked on the last Monday), which had replaced version A (the same, but selling below rank 50) on 2026-12-22.
 > **650 stocks instead of the Nifty 500 since 2026-12-24, also the user's decision:** MidSmallcap 400 + Microcap 250, with a trading limit of ₹1 crore a day. The first list from them is for 21 January 2027.
 > **No purchase below ₹5,000 since 2027-01-01, also the user's decision** (section 4, step 6).
@@ -33,7 +33,7 @@ The daily scan (Mon–Fri 16:05) makes the list. **You place every order yoursel
 
 - Share counts use the last closing price, so the real cost will differ a little. If money runs short, buy fewer of the lowest-ranked stock.
 - To make a list on any day: `venv/bin/python scripts/run_daily_scan.py --rebalance`. It shows what is still left to do. Do not use it to trade more often.
-- **First list:** it sells all breakout stocks (bought before `momentum.start_date`). One that is also in the new top 20 is only brought to the normal size.
+- **First list:** it sells all stocks of the earlier strategy (bought before `momentum.start_date`). One that is also in the new top 20 is only brought to the normal size.
 - A stock with an opening gap above 20% in the last 12 months is not bought. One already held is ranked as usual.
 - The message also names stocks skipped because one share costs more than the amount per stock or the purchase would be too small, places left empty until the next check, and stocks left out for such a gap. There is nothing to do for them.
 - A holding without a fresh price is left alone and named in the message. If more than 5% of all stocks lack one, no list is made and an error is sent.
@@ -43,7 +43,7 @@ The daily scan (Mon–Fri 16:05) makes the list. **You place every order yoursel
 - A stock that trades below the limit is not bought, and one already held is sold. The message names those that would have ranked in the top 100.
 - A few small stocks are delivery-only: Zerodha shows them with "-BE" after the name (SIGMAADV-BE). The list uses the name without it.
 - Small stocks can hit their daily price limit, and then an order may not fill. The test did not trade on days with one price all day. Skip such a buy and take the next rank; try a sale again the next day.
-- To go back to the Nifty 500: remove `universe_csvs` and set `min_turnover_crore: 0`. To go back to the breakout strategy: `momentum.enabled: false`. Both are in `config/settings.yaml`.
+- To go back to the Nifty 500: remove `universe_csvs` and set `min_turnover_crore: 0`. Both are in `config/settings.yaml`.
 
 ## 1. When
 
@@ -92,7 +92,7 @@ Unless noted, these tests were run on version A (sell below rank 50), not repeat
 - No trades between monthly checks
 - No selling below the 200-day EMA. Tested with rank 50 and with the live rank 100, checked daily and monthly: less profit than the live rule every time. The daily check made the worst fall about 5 points smaller on the last Monday, but under 1 point smaller on other days with rank 100
 - No selling below the Supertrend (10, 3). Tested on version L itself: ₹18,11,643 checked daily and ₹18,43,282 checked monthly, against ₹43,86,921. The daily check cut the worst fall to −24.2%, but keeping about 35% in cash gave much the same result
-- No exits from the breakout strategy. Tested on the live rules over ten years, checked daily, ending value and worst fall against live's ₹35,29,866 and −47.9%: −8% stop ₹27,10,231 and −45.8%; 50 EMA ₹12,66,773 and −40.4%; loss after 20 trading days ₹23,67,678 and −49.1%; all three ₹10,90,063 and −39.4%. Keeping the same share in cash gave about the same fall and a higher ending value
+- No exits from the earlier breakout strategy. Tested on the live rules over ten years, checked daily, ending value and worst fall against live's ₹35,29,866 and −47.9%: −8% stop ₹27,10,231 and −45.8%; 50 EMA ₹12,66,773 and −40.4%; loss after 20 trading days ₹23,67,678 and −49.1%; all three ₹10,90,063 and −39.4%. Keeping the same share in cash gave about the same fall and a higher ending value
 - No selling at +100%. Tested on the live rules over ten years: selling a stock once it has doubled and buying the next one at the next check ended at ₹27,68,034 against ₹35,29,866, worst fall −45.8% against −47.9%. Looked at only on the monthly check: ₹33,50,435 and −45.8%
 - No other profit target. 20 targets were tested on the monthly check over ten years: +20% to +200% end below live except +140%, which is about level; +400% (₹41,36,330, worst fall −43.6%) and +500% (₹41,01,259, −46.1%) above it, but they sell only about 9 and 5 stocks in ten years, so the lead could be luck
 - The ₹5,000 minimum is not there for profit. 17 sizes were tested over ten years and none was clearly better than no minimum: ₹34,21,503 with ₹5,000 against ₹35,29,866, ahead on 13 of 28 dates, worst fall −47.4% against −47.8%. All other figures in this file are without it, and so are the reports of the live strategy, except the two ten-year ones (`live_650_report.py --from-2016` and `sip_report.py --from-2016`)
@@ -111,23 +111,11 @@ This makes the falls smaller and keeps money ready for tax. Only the buying step
 
 In the test the worst fall was −30.3% instead of −40.6%, and growth was 31.2% a year instead of 43.5%.
 
-### Option: half in version A, half in the live strategy
-
-Keep two separate pots of equal size and follow each strategy's own rules in its own pot. In the test the worst fall was −28.6% instead of −40.6%, and growth was 37.1% a year instead of 43.5%. Version A's pot grew to about two thirds of the money, so consider making them equal again each January.
-
-**No shared stocks.** In one account a stock must be in only one pot:
-
-- The pot that owns a stock first keeps it. The other pot cannot buy it until it is sold.
-- The blocked pot takes its next choice: version A the next rank (never below its sell cutoff), the live strategy its next breakout.
-- If both want the same stock on the same morning, the live strategy gets it.
-
-With this rule the test gave 35.9% a year and a worst fall of −30.3%. Making the pots equal each January then cost more growth (32.5% a year, estimated) for a smaller fall (−26.4%).
-
-> **Do not run both in one Zerodha account yet.** The live code adds any stock it does not know to the live portfolio, and would then give sell signals for version A's stocks.
-
 ## 6. Costs and tax in the test
 
 - Zerodha delivery charges, plus 0.1% slippage on each buy and sell.
+- Charges (`charges:` in `config/settings.yaml`, `src/charges.py`; zerodha.com/charges, checked 2026-12-12): no brokerage; STT 0.1%, NSE fee 0.00307% and SEBI fee ₹10 per crore on buys and sells; stamp duty 0.015% on buys; 18% GST on brokerage and the two fees; ₹15.34 per stock sold (DP charge).
+- Tax (`tax:`, `src/tax.py`) by sale date: held up to 12 months 20% (15% before 2024-07-23); longer 12.5% above ₹1,25,000 a year (10% above ₹1,00,000 before). Plus 4% cess. Short-term losses are set off against all gains, long-term losses against long-term gains only, and the rest is carried forward for 8 years. STT does not reduce the gain. Not included: other income, surcharge, advance-tax interest.
 - Capital-gains tax is paid from the portfolio each April. No cash is set aside for it, so the test's cash goes below zero for a few weeks. **In real use, keep money ready for this tax.**
 - Profits are reinvested. Dividends are not counted.
 

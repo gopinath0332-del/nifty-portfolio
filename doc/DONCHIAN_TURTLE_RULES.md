@@ -156,7 +156,7 @@ Equity-portfolio rules that **do not transfer**: breakout × RVOL ranking, 12 sl
 
 ## 11. Evidence from this repo (Nifty 500 equities, not gold)
 
-`scripts/test_turtle_classic.py`, ₹2,00,000, charges on, pre-tax, long only, no leverage. Median of 3 runs (full tables in `doc/research/RESEARCH_LOG.md`):
+`scripts/test_turtle_classic.py` (removed 2027-01-01, in git up to commit `d90da34`), ₹2,00,000, charges on, pre-tax, long only, no leverage. Median of 3 runs (full tables in `doc/research/RESEARCH_LOG.md`):
 
 | | 2026 YTD | Last 12M | Last 2Y | Last 5Y | 5Y max DD |
 | :--- | :--- | :--- | :--- | :--- | :--- |

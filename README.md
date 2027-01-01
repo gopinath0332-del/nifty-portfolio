@@ -1,20 +1,17 @@
-# Nifty 500 Donchian Breakout Portfolio Engine
+# Nifty Monthly Momentum Portfolio
 
-> **Live strategy since 2026-12-22: monthly momentum** (the 20 strongest of about 650 mid, small and micro caps, checked on the 21st of each month). See [doc/MONTHLY_MOMENTUM_RULES.md](doc/MONTHLY_MOMENTUM_RULES.md). The breakout strategy below is switched off live and used by the backtests.
-
-An automated post-market portfolio engine for **Nifty 500 stocks** running a **Turtle System 2 / Stage 2 momentum** strategy (50-day Donchian breakout near 52-week highs, two-tier trend exits, 1.25% risk-based sizing), built on Zerodha Kite Connect and deployed on a **Raspberry Pi 5**.
+An automated post-market portfolio tool for NSE stocks, built on Zerodha Kite Connect and deployed on a **Raspberry Pi 5**. It works out the trades and sends them to Discord; you place the orders.
 
 ---
 
 ## 📈 Strategy at a glance
 
-- **Entry:** `Close > 50-Day High[1]`, within 10% of 52-week high, `Close > 50 EMA > 200 SMA`, price ≥ ₹100, 20D avg volume ≥ 50,000, and Nifty 500 ≥ its 50 EMA.
-- **Ranking:** `breakout % × RVOL`.
-- **Exits (first match):** −8% hard stop → held ≥ 20 days at a loss → gain ≥ +25% and `Close < 20 EMA` → `Close < 50 EMA` → `Close < 20-Day Low[1]`.
-- **Sizing:** risk 1.25% of equity per trade, max 15% per stock, max 12 positions, max 3 per sector, ₹2,00,000 strategy budget.
-- **Execution:** scan at **16:05 IST** Mon–Fri; with `LIVE_ORDER_PLACEMENT=false` (default) it sends Discord alerts for manual orders.
+- **Stocks:** about 650 mid, small and micro caps (Nifty MidSmallcap 400 + Microcap 250) that trade at least ₹1 crore a day.
+- **Ranking:** (3 + 6 + 9 + 12-month return) / 4-month volatility.
+- **Once a month, on the 21st:** sell holdings ranked 101 or worse, then buy the best ranked until 20 stocks are held. Each new stock gets 1/20 of the portfolio, and at least ₹5,000.
+- **Execution:** the scan runs at **16:05 IST** Mon–Fri. It sends the sell and buy list on the two weekdays before the 21st and a portfolio summary every day.
 
-Full specification: [doc/STRATEGY.md](doc/STRATEGY.md). Live parameters: [config/settings.yaml](config/settings.yaml). Benchmark studies: [doc/research/RESEARCH_LOG.md](doc/research/RESEARCH_LOG.md).
+Full rules: [doc/MONTHLY_MOMENTUM_RULES.md](doc/MONTHLY_MOMENTUM_RULES.md). Live parameters: [config/settings.yaml](config/settings.yaml). Benchmark studies: [doc/research/RESEARCH_LOG.md](doc/research/RESEARCH_LOG.md).
 
 **AI coding agents:** read [AGENTS.md](AGENTS.md) first (rules, repo map, conventions).
 
@@ -23,15 +20,14 @@ Full specification: [doc/STRATEGY.md](doc/STRATEGY.md). Live parameters: [config
 ## 📁 Project Structure
 
 ```
-config/settings.yaml   # Strategy, filters, capital and file paths
-src/                   # config, kite_client, universe, market_data, indicators,
-                       # strategy, portfolio, discord_notifier, logger
-scripts/               # run_daily_scan.py (production), manage_portfolio.py, backtest.py,
-                       # generate_html_report.py, data fetchers, test_*.py research benchmarks
+config/settings.yaml   # Strategy, capital and file paths
+src/                   # config, kite_client, universe, market_data, momentum,
+                       # portfolio, discord_notifier, logger
+scripts/               # run_daily_scan.py (production), manage_portfolio.py, test_*.py research benchmarks
 tests/                 # pytest unit tests (offline)
-data/                  # nifty500.csv, nifty50.csv, portfolio_state.json, cache/ (git-ignored)
+data/                  # stock lists, portfolio_state.json, cache/ (git-ignored)
 deploy/                # systemd service + timer, setup_pi.sh
-doc/                   # STRATEGY.md, research/RESEARCH_LOG.md, IMPROVEMENTS.md
+doc/                   # MONTHLY_MOMENTUM_RULES.md, research/RESEARCH_LOG.md, IMPROVEMENTS.md
 ```
 
 ---
@@ -55,11 +51,11 @@ Whenever `nifty-strike-engine` runs its morning `auto_login.py` script to genera
 
 ### 1. Run the Daily Scan Manually
 ```bash
-# Full scan of Nifty 500 universe with Discord alerts
+# Daily scan with Discord messages
 python scripts/run_daily_scan.py
 
-# Fast test scan limited to first 10 stocks without Discord alerts
-python scripts/run_daily_scan.py --limit 10 --no-discord
+# Monthly list now, without Discord messages
+python scripts/run_daily_scan.py --rebalance --no-discord
 ```
 
 ### 2. Manage Portfolio Holdings via CLI
@@ -67,7 +63,7 @@ python scripts/run_daily_scan.py --limit 10 --no-discord
 # View current portfolio holdings, live CMPs, cash, and P&L
 python scripts/manage_portfolio.py list
 
-# Record a manual buy execution (quantity is risk-sized automatically if omitted)
+# Record a manual buy execution (1/20 of the portfolio if the quantity is omitted)
 python scripts/manage_portfolio.py buy --symbol TATASTEEL --price 145.20
 
 # Record a manual exit/sell
@@ -95,13 +91,10 @@ python scripts/manage_portfolio.py history
 ./status.sh
 ```
 
-### 4. Backtest & Generate Interactive HTML Report
+### 4. Backtest Report
 ```bash
-# Run terminal backtest
-python scripts/backtest.py --start 2026-01-01
-
-# Generate standalone visual HTML report dashboard
-python scripts/generate_html_report.py
+# Ten years of the live strategy, as an HTML page in reports/ (needs the data described in AGENTS.md)
+python scripts/live_650_report.py --from-2016
 ```
 
 ### 5. Test Discord Notifications

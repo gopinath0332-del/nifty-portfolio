@@ -23,14 +23,75 @@ from typing import Dict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import numpy as np
 import pandas as pd
 
 from scripts import test_ema_exit as ex
 from scripts import test_monthly_momentum as mm
-from scripts.test_chartink_supertrend import compute_supertrend
 
 SIGNALS = {"daily": ("daily", 10, 3.0, False), "monthly": ("monthly", 10, 3.0, False), "daily (7, 3)": ("daily", 7, 3.0, False),
            "weekly candles": ("daily", 10, 3.0, True)}  # name -> when it is checked, ATR length, multiplier, weekly candles
+
+
+def compute_supertrend(df: pd.DataFrame, period: int = 7, multiplier: float = 3.0) -> pd.DataFrame:
+    """Supertrend as on TradingView and Chartink."""
+    hl2 = (df["high"] + df["low"]) / 2.0
+    hl = df["high"] - df["low"]
+    hcp = (df["high"] - df["close"].shift(1)).abs()
+    lcp = (df["low"] - df["close"].shift(1)).abs()
+    tr = pd.concat([hl, hcp, lcp], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+
+    basic_upper = hl2 + multiplier * atr
+    basic_lower = hl2 - multiplier * atr
+
+    n = len(df)
+    final_upper = np.zeros(n)
+    final_lower = np.zeros(n)
+    supertrend = np.zeros(n)
+    direction = np.ones(n)
+
+    close = df["close"].values
+    bu = basic_upper.values
+    bl = basic_lower.values
+
+    start_idx = period
+    final_upper[:start_idx] = bu[:start_idx]
+    final_lower[:start_idx] = bl[:start_idx]
+    supertrend[:start_idx] = bl[:start_idx]
+
+    for i in range(start_idx, n):
+        # Lower band
+        if bl[i] > final_lower[i - 1] or close[i - 1] < final_lower[i - 1]:
+            final_lower[i] = bl[i]
+        else:
+            final_lower[i] = final_lower[i - 1]
+
+        # Upper band
+        if bu[i] < final_upper[i - 1] or close[i - 1] > final_upper[i - 1]:
+            final_upper[i] = bu[i]
+        else:
+            final_upper[i] = final_upper[i - 1]
+
+        # Direction & Supertrend
+        if direction[i - 1] == 1:
+            if close[i] < final_lower[i]:
+                direction[i] = -1
+                supertrend[i] = final_upper[i]
+            else:
+                direction[i] = 1
+                supertrend[i] = final_lower[i]
+        else:
+            if close[i] > final_upper[i]:
+                direction[i] = 1
+                supertrend[i] = final_lower[i]
+            else:
+                direction[i] = -1
+                supertrend[i] = final_upper[i]
+
+    df["supertrend"] = supertrend
+    df["supertrend_dir"] = direction
+    return df
 
 
 def in_sell_state(dfs: Dict[str, pd.DataFrame], calendar: pd.DatetimeIndex, period: int, multiplier: float, weekly: bool) -> pd.DataFrame:

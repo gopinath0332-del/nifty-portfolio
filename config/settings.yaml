@@ -3,47 +3,10 @@
 # ============================================================
 
 capital:
-  total_capital: 205000.0 # Dedicated strategy portfolio budget in INR (₹2,00,000)
-  position_size: 10000.0 # Fallback allocation per slot (₹10,000 base for 10 slots)
-  sizing_mode: "risk_pct" # "risk_pct" (optimal dynamic risk sizing) or "fixed"
-  risk_per_trade_pct: 1.25 # Optimal: Risk 1.25% of portfolio equity per trade (₹2,500 on ₹2,00,000)
-  max_position_size_pct: 15.0 # Optimal: Cap single position to max 15% of capital (₹30,000 on ₹2,00,000)
-  max_positions: 12 # Maximum stocks allowed in portfolio (Optimal: deploys idle cash across 4/4 horizons)
-  max_per_sector: 3 # Maximum stocks allowed in the same industry/sector (Optimal: allows riding 3 leaders in monster thematic trends)
-
-strategy:
-  entry_len: 50 # Donchian High Lookback (50 days) - Turtle System 2
-  exit_len: 20 # Donchian Low Lookback (20 days) - Channel exit fallback
-  enable_atr_stop: false # Kept false per requirement (Channel low exit only)
-  max_loss_stop_pct: 8.0 # Hard Maximum Loss Stop (-8.0% from purchase price)
-  exit_on_stage2_break: true # Two-Tier Exit: Exit when Close < 50 EMA (Stage 2 trend breakdown)
-  profit_lock_threshold_pct: 25.0 # Two-Tier Exit: Lock gains once stock is up >= +25%
-  profit_lock_ema_len: 20 # Two-Tier Exit: Exit when Close < 20 EMA once profit threshold reached
-  partial_tp_enabled: false # Partial Profit-Taking disabled for full multi-year compounding (let Stage 2 winners run; Tier-1 20 EMA & Tier-2 50 EMA exits protect gains)
-  partial_tp_threshold_pct: 30.0 # Trigger partial trim once unrealized gain >= +30%
-  partial_tp_fraction: 0.5 # Fraction of shares to sell on partial profit-take
-  max_loss_holding_days: 20 # Tenure Rebalance: Cut losing positions if held >= 20 trading days
-  atr_len: 14 # ATR period if enabled
-  atr_mult: 2.0 # ATR multiplier if enabled
-
-filters:
-  near_52w_high_enabled: true # Filter to only trade stocks in strong primary uptrend
-  within_52w_high_pct: 10.0 # Stock must be within 10% of its 52-week high (filters deep pullbacks)
-  stage_2_trend_enabled: true # Price > 50 EMA > 200 SMA (Stan Weinstein / Mark Minervini Stage 2)
-  min_stock_price: 100.0 # Avoid penny and low-priced stocks below ₹100
-  max_stock_price: null # Optional upper price cap in INR (null/0 = disabled; 15% position cap naturally skips stocks > slot budget)
-  min_20d_avg_volume: 50000 # Minimum 20-day average daily volume for liquidity
-
-market_regime:
-  enabled: true # Only open new breakout positions when Nifty 500 >= 50 EMA
-  index_token: 268041 # Zerodha token for NIFTY 500 index
-  index_symbol: "NIFTY 500"
-  ema_len: 50 # EMA period for index trend filter
+  total_capital: 205000.0 # Money given to the strategy, in INR. Raise it when you add money (or use manage_portfolio.py add-funds). Backtests start with it too
 
 momentum:
-  # Monthly momentum (version X). Rules: doc/MONTHLY_MOMENTUM_RULES.md. It replaces the breakout signals in the live scan;
-  # the breakout settings above are then used by backtests only.
-  enabled: true # false = go back to the breakout strategy
+  # Monthly momentum (version X). Rules: doc/MONTHLY_MOMENTUM_RULES.md
   slots: 20 # Stocks held; each new one gets portfolio value / 20
   sell_below_rank: 100 # Sell a holding ranked 101 or worse; never buy one either. Was 50 (version A) until 2026-12-22
   rebalance_day: 21 # Day of the month to trade, 1 to 28; the next trading day if the market is closed. Was the last Monday until 2026-12-23
@@ -52,12 +15,10 @@ momentum:
     - "data/niftymicrocap250.csv"
   min_turnover_crore: 1.0 # Median traded value of the last 126 days, in ₹ crore a day. Below it a stock is not bought, and a holding is sold
   min_purchase: 5000 # No new stock for less than this many rupees: the fixed selling fee of about ₹15 eats a tiny purchase. Never more than half of a normal purchase. Since 2027-01-01; 0 = off
-  start_date: "2026-12-24" # Holdings bought before this belong to the breakout strategy and are cleared in the first list
+  start_date: "2026-12-24" # Holdings bought before this belong to the strategy used earlier and are cleared in the first list
+  index_token: 268041 # Zerodha token of the Nifty 500 index, whose newest candle gives the price date
 
 execution:
-  schedule_time: "16:05" # Post-market scan time (HH:MM IST)
-  timezone: "Asia/Kolkata"
-  product_type: "CNC" # Cash & Carry delivery
   exchange: "NSE"
 
 charges:
@@ -85,6 +46,6 @@ tax:
     - { effective_from: "2024-07-23", stcg_pct: 20.0, ltcg_pct: 12.5, ltcg_exemption: 125000.0 }
 
 files:
-  universe_csv: "data/nifty500.csv" # Breakout strategy and backtests; the live momentum lists are under momentum:
+  universe_csv: "data/nifty500.csv" # Nifty 500 list for the research and for sector names; the live lists are under momentum:
   state_file: "data/portfolio_state.json"
   cache_dir: "data/cache"

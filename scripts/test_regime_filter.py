@@ -49,7 +49,7 @@ from scripts import test_ema_exit as ex
 from scripts import test_monthly_momentum as mm
 from scripts import test_universe as uni
 from scripts import test_volatility_rank as vr
-from scripts.test_chartink_supertrend import compute_supertrend
+from scripts.test_supertrend_exit import compute_supertrend
 from src.formatting import rs
 from src.momentum import rank_per_volatility
 

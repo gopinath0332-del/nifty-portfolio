@@ -426,13 +426,6 @@ def test_version_w_skips_buying_far_stocks_but_keeps_held_ones():
     assert r["holdings"][second] == set(names[:22]) - {"S01", "S02"} and r["far_skips"] == 2
 
 
-def test_reset_every_january_starts_each_year_half_and_half():
-    days = pd.to_datetime(["2020-01-01", "2020-12-31", "2021-01-01", "2021-12-31"])
-    a = pd.Series([100.0, 300.0, 330.0, 330.0], index=days)  # triples, then +10%
-    b = pd.Series([100.0, 100.0, 100.0, 50.0], index=days)  # flat, then halves
-    assert mm.reset_every_january(a, b).tolist() == pytest.approx([200, 400, 420, 320])
-
-
 def test_stocks_taken_by_the_other_pot_are_replaced_by_the_next_rank():
     names, px = flat()
     steps = mm.simulate_steps(px, px, {px.index[0]: names}, 100_000.0, NO_CHARGES, TaxConfig())

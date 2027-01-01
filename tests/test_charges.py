@@ -1,17 +1,13 @@
 """
 tests/test_charges.py
 =====================
-Unit tests for Zerodha equity delivery (CNC) charges and their use in the backtester.
+Unit tests for Zerodha equity delivery (CNC) charges.
 """
 
-import numpy as np
-import pandas as pd
 import pytest
 
-from scripts.backtest import PortfolioBacktester
 from src.charges import buy_cost_multiplier, delivery_charges
 from src.config import ChargesConfig, load_config
-from src.indicators import compute_indicators
 
 
 def test_buy_charges_on_one_lakh():
@@ -52,56 +48,3 @@ def test_settings_yaml_loads_charges():
     assert cfg.charges.stt_pct == pytest.approx(0.1)
     assert cfg.charges.brokerage_pct == 0.0
     assert cfg.charges.dp_charge_per_sell > 0
-
-
-def _trending_stock(seed: int, n: int = 420) -> pd.DataFrame:
-    rng = np.random.default_rng(seed)
-    dates = pd.date_range("2024-01-01", periods=n, freq="B")
-    # Up-trend with periodic pullbacks so both breakouts and exits occur
-    drift = np.where((np.arange(n) // 60) % 2 == 0, 0.9, -0.6)
-    close = 200 + np.cumsum(drift + rng.normal(0, 1.5, n))
-    close = np.maximum(close, 120)
-    df = pd.DataFrame({
-        "date": dates,
-        "open": close + rng.normal(0, 0.5, n),
-        "high": close + rng.uniform(0.5, 2.5, n),
-        "low": close - rng.uniform(0.5, 2.5, n),
-        "close": close,
-        "volume": rng.integers(80000, 300000, n),
-    })
-    df["dt"] = df["date"]
-    return compute_indicators(df, entry_len=50, exit_len=20, lookback_52w=252)
-
-
-def _run(charges_cfg):
-    bt = PortfolioBacktester(
-        initial_capital=200000.0,
-        max_positions=5,
-        use_market_regime=False,
-        start_date="2024-06-01",
-        partial_tp_enabled=False,
-        charges_cfg=charges_cfg,
-    )
-    stock_dfs = {f"SYN{i}": _trending_stock(i) for i in range(4)}
-    return bt.run(stock_dfs)
-
-
-def test_backtest_applies_delivery_charges():
-    net = _run(ChargesConfig())
-    gross = _run(None)
-
-    assert net["total_trades"] > 0
-    assert net["charges_enabled"] and not gross["charges_enabled"]
-    assert gross["total_charges"] == 0.0
-    assert net["total_charges"] > 0.0
-    assert net["ending_equity"] < gross["ending_equity"]
-
-    for t in net["closed_trades"]:
-        assert t.charges > 0
-        assert t.pnl == pytest.approx(t.gross_pnl - t.charges, abs=0.02)
-
-    # Ledger covers closed trades plus buy charges of any still-open positions
-    assert net["total_charges"] >= sum(t.charges for t in net["closed_trades"]) - 0.05
-    assert sum(net["charges_breakdown"].values()) == pytest.approx(net["total_charges"])
-    assert net["charges_breakdown"]["brokerage"] == 0.0
-    assert net["yearly_df"]["charges"].sum() == pytest.approx(net["total_charges"])

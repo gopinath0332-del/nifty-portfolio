@@ -1,7 +1,7 @@
 """
 scripts/test_monthly_momentum.py
 ================================
-Research benchmark: a monthly momentum portfolio, separate from the live breakout strategy.
+Research benchmark of the monthly momentum portfolio, and the simulator that the other studies use.
 
   venv/bin/python scripts/test_monthly_momentum.py --version A
   venv/bin/python scripts/test_monthly_momentum.py --version B   # shown beside A
@@ -18,8 +18,6 @@ Research benchmark: a monthly momentum portfolio, separate from the live breakou
   venv/bin/python scripts/test_monthly_momentum.py --version X   # shown beside L
   venv/bin/python scripts/test_monthly_momentum.py --version E   # shown beside C, at two starting amounts
   venv/bin/python scripts/test_monthly_momentum.py --version C   # shown beside A, at two starting amounts
-  venv/bin/python scripts/test_monthly_momentum.py --split       # half in A, half in the production strategy
-  venv/bin/python scripts/test_monthly_momentum.py --split --unique   # the same, never owning the same stock twice
   venv/bin/python scripts/test_monthly_momentum.py --compare     # A to E in one table, 2020-2024 only
   venv/bin/python scripts/test_monthly_momentum.py --compare --all-data   # the same table in one run over all the data
   venv/bin/python scripts/test_monthly_momentum.py --version A --start 2025-01-01   # fresh start on a later date
@@ -40,7 +38,7 @@ Version C, the only change: 50 holdings, bought from the top 50 with portfolio v
 run with Rs 10,00,000, because many shares cost more than Rs 4,000; the pass mark uses Rs 2,00,000 only.
 
 Version D, the only change: rank on the 12-month return alone, latest month included. A related idea, ranking
-the live strategy's breakouts by 12-month momentum without the latest month, is already Rejected in AGENTS.md.
+breakouts by 12-month momentum without the latest month, is already Rejected in AGENTS.md.
 
 Version E is version C with 8% of the portfolio in each stock ranked 1-10 and 0.5% in each ranked 11-50. Every
 refresh resizes all holdings to those targets at the open, sales first. A target below one share stays in cash, so
@@ -50,7 +48,7 @@ first purchase until the stock is fully sold; trims and top-ups are counted sepa
 
 Version F, the only change from A: a market filter. When the Nifty 500 closed below its 200-day average on the
 previous trading day, that refresh buys nothing; it still sells as usual. Fixed before running: F succeeds if its
-worst fall is at least 10 points smaller than A's and it ends above production.
+worst fall is at least 10 points smaller than A's. (Until 2027-01-01 it also had to end above the breakout strategy.)
 
 Version G, the only change from A: 25% of the portfolio is kept in cash. At each refresh a quarter of its value cannot
 be used for buying, and each new stock gets 75% of the portfolio / 20. Nothing is sold just to refill the cash,
@@ -58,7 +56,7 @@ which earns no interest. Same aim as version F, fixed before running.
 
 Version H, the only change from A: at most 5 stocks per sector (Industry in data/nifty500.csv, today's labels). A stock
 whose sector is full is skipped for the next rank, never past rank 50. Nothing is sold because of the limit. Its random
-portfolios obey the limit too. 5 of 20 is the live strategy's old 3 of 12. Same aim as version F, fixed before running.
+portfolios obey the limit too. 5 of 20 is about the breakout strategy's 3 of 12. Same aim as version F, fixed before running.
 
 Version V is the recipe in Zerodha Varsity's "Momentum Portfolios" chapter: rank on the 12-month return, hold the top 12
 with 1/12 of the portfolio in each new one, sell what leaves the top 12, trade on the first trading day of the month. It
@@ -72,14 +70,6 @@ on at least 14 of the first 18 trading days of the month when each is used as th
 
 Version L, the only change from A: sell holdings ranked 101st or worse. Chosen by the user on 2026-12-22 after the results of
 scripts/test_size_and_cutoff.py, so its run here describes the live rule and is not a fresh test.
-
---split puts half the money in version A and half in the production strategy, as two separate pots that never
-exchange money. It also estimates resetting them to half and half every January, from their daily returns and
-without the cost of moving money. Random runs replace A's pot only. Each pot pays its own tax, so a loss in one
-does not reduce the other's tax. Same aim as version F, fixed before running.
-
---unique: a stock held by one pot cannot be bought by the other. The blocked pot takes its next choice. When both want
-a stock at the same open, production goes first.
 
 Version S, the only change from L: rank on the 6-month return alone. Stocks still need 12 months of prices, so both versions
 choose from the same stocks. Fixed before running: S is better than L only if it ends higher in 7 of 7 runs on the last Monday,
@@ -96,10 +86,11 @@ Version X, the only change from L: rank on (3-month + 6-month + 9-month + 12-mon
 Checks and other refresh days of both: scripts/test_volatility_rank.py. X is the live ranking since 2026-12-23, but live it is
 checked on the 21st: here it runs on the last Monday.
 
-Compared with the Nifty 500, 100 random portfolios with the tested version's own monthly sales and holding
-counts, and the production strategy. One unbroken run over all the data; 2020-2024 was run first.
+Compared with the Nifty 500 and 100 random portfolios with the tested version's own monthly sales and holding
+counts. One unbroken run over all the data; 2020-2024 was run first. Until 2027-01-01 it was also compared with the old
+breakout strategy ("production"), which was then removed; those results are in doc/research/RESEARCH_LOG.md.
 
-Same conventions as scripts/backtest.py: tax is paid from cash in April (cash may go below zero until
+Conventions: trades fill at the open after the ranking, tax is paid from cash in April (cash may go below zero until
 the next sales), the last year's tax is accrued, and slippage goes in as brokerage.
 """
 
@@ -108,7 +99,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import sys
-from functools import lru_cache, partial
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -119,7 +110,6 @@ import numpy as np
 import pandas as pd
 from tabulate import tabulate
 
-from scripts.test_turtle_classic import make_prod_bt
 from src.charges import buy_cost_multiplier, delivery_charges
 from src.config import load_config
 from src.formatting import rs
@@ -148,13 +138,36 @@ COMPARE_END = "2024-12-31"  # --compare sees no later price, not even to choose 
 LARGE_CAPITAL = 1_000_000.0  # versions C and E only
 JUMP = 0.20  # leave out stocks with a larger opening gap: mostly demergers and bad data
 SLIPPAGE_PCT = 0.1
-MAX_DD_EXTRA = 5.0
+MIN_DAYS = 60
 T_NEEDED = 3.29
 
 CFG = DFS = OPENS = CLOSES = ORDERS = None
 FAR: Dict[str, Dict[pd.Timestamp, set]] = {}  # version -> refresh day -> stocks too far below their 52-week high
 SECTORS: Dict[str, str] = {}  # symbol -> industry
 NO_BUY: Dict[str, set] = {}  # version -> refresh days on which it buys nothing
+
+
+def load_prices(folder: str, symbols: Optional[List[str]] = None) -> Dict[str, pd.DataFrame]:
+    """Daily candles by symbol, from files named SYMBOL_*.csv. Stocks with under 60 days of prices are left out."""
+    out, wanted = {}, None if symbols is None else set(symbols)
+    for f in Path(folder).glob("*.csv"):
+        symbol = f.name.split("_")[0]
+        if wanted is not None and symbol not in wanted:
+            continue
+        try:
+            d = pd.read_csv(f)
+            if len(d) < MIN_DAYS:
+                continue
+            d["dt"] = pd.to_datetime(d["date"]).dt.tz_localize(None).dt.normalize()  # Kite stamps some 2018 candles 09:15
+            d = d.sort_values("dt").reset_index(drop=True)
+            for c in ("open", "high", "low", "close", "volume"):
+                d[c] = pd.to_numeric(d[c], errors="coerce")
+        except (ValueError, KeyError):  # an empty or broken file
+            continue
+        high = d["high"].rolling(252, min_periods=50).max()
+        d["dist_52w_high_pct"] = (d["close"] - high) / high * 100
+        out[symbol] = d
+    return out
 
 
 def refresh_dates(calendar: pd.DatetimeIndex) -> List[pd.Timestamp]:
@@ -542,7 +555,7 @@ def simulate_steps(opens: pd.DataFrame, closes: pd.DataFrame, orders: Dict[pd.Ti
 
 
 def metrics(curve: pd.DataFrame, capital: float, trades: List[Tuple[float, int]]) -> dict:
-    """Same formulas as PortfolioBacktester (6.5% risk-free, 252 days a year)."""
+    """Yearly return, worst fall, Sharpe and more (6.5% risk-free, 252 days a year)."""
     eq = curve["equity"]
     excess = eq.pct_change().dropna() - (1.065 ** (1 / 252) - 1)
     sharpe = excess.mean() / excess.std() * 252 ** 0.5
@@ -563,8 +576,7 @@ def init(end: str = END, start: str = START, from_2017: bool = False) -> List[st
         INDEX_CSV = "../backtest-data/index-india/NIFTY500_INDEX_from_2017.csv"
     START, END, YEARS = start, end, (pd.Timestamp(end) - pd.Timestamp(start)).days / 365.25
     CFG = load_config(env_path=Path("no-such.env"))  # never read .env
-    dfs = make_prod_bt(CFG, START, CFG.charges).load_universe_data(
-        f"../backtest-data/stocks-nse/{'daily-from-2017' if from_2017 else 'daily'}")
+    dfs = load_prices(f"../backtest-data/stocks-nse/{'daily-from-2017' if from_2017 else 'daily'}")
     dfs = {s: d[d["dt"] <= END] for s, d in sorted(dfs.items())}
     dfs = {s: d for s, d in dfs.items() if len(d)}
     gap = {s: (d["open"] / d["close"].shift(1) - 1).abs().max() for s, d in dfs.items()}
@@ -591,34 +603,19 @@ def costs(slippage: bool, dp: float):
     return dataclasses.replace(CFG.charges, dp_charge_per_sell=dp, brokerage_pct=CFG.charges.brokerage_pct + slip)
 
 
-def run_production(capital: float, charges, banned: Tuple[str, ...] = (), blocked=None, on_positions=None) -> dict:
-    bt = make_prod_bt(CFG, START, charges)
-    bt.end_date, bt.tax_cfg, bt.initial_capital = pd.Timestamp(END), CFG.tax, capital
-    bt.blocked_symbols, bt.on_positions = blocked, on_positions
-    return bt.run({s: d for s, d in DFS.items() if s not in banned})
-
-
 def job(a: Tuple[str, str, float, bool, float, int]) -> dict:
     how, version, capital, slippage, dp, seed = a
     charges = costs(slippage, dp)
-    if how == "Production":
-        r = run_production(capital, charges)
-        m = metrics(r["equity_df"], capital, [(t.pnl, t.holding_days) for t in r["closed_trades"]])
-        assert np.allclose([m["end"], m["cagr"], m["dd"], m["sharpe"]],
-                           [r["ending_equity"], r["cagr_pct"], r["max_drawdown_pct"], r["sharpe_ratio"]])
-        extra = {"charges": r["total_charges"], "tax": r["total_tax"], "tax_if_sold": r["liquidation_tax_estimate"],
-                 "turnover": r["buy_turnover"] + r["sell_turnover"]}
+    if how == "Random" and version in WEIGHTS:
+        r = simulate(OPENS, CLOSES, random_orders(ORDERS[version], OPENS, SLOTS[version], seed), capital, charges, CFG.tax,
+                     **rules(version))
     else:
-        if how == "Random" and version in WEIGHTS:
-            r = simulate(OPENS, CLOSES, random_orders(ORDERS[version], OPENS, SLOTS[version], seed), capital, charges, CFG.tax,
-                         **rules(version))
-        else:
-            r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules(version))
-        if how == "Random" and version not in WEIGHTS:
-            r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, r["plan"], seed, **rules(version))
-        m = metrics(r["curve"], capital, r["trades"])
-        extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan",
-                                   "too_dear", "cash_short", "held", "trims", "top_ups", "resize_cost", "top_weight", "sector_skips", "far_skips")}
+        r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules(version))
+    if how == "Random" and version not in WEIGHTS:
+        r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, r["plan"], seed, **rules(version))
+    m = metrics(r["curve"], capital, r["trades"])
+    extra = {k: r[k] for k in ("charges", "tax", "tax_if_sold", "turnover", "buys", "small_buys", "past_top", "off_plan",
+                               "too_dear", "cash_short", "held", "trims", "top_ups", "resize_cost", "top_weight", "sector_skips", "far_skips")}
     slip_paid = extra.pop("turnover") * SLIPPAGE_PCT / 100 if slippage else 0.0
     extra["charges"] -= slip_paid
     return {"how": how, "capital": capital, "slippage": slippage, "dp": dp, "seed": seed, **m, **extra, "slip_paid": slip_paid}
@@ -657,16 +654,10 @@ def print_shared(letter: str, base: str, capital: float) -> None:
 
 
 def verdict(df: pd.DataFrame, index_end: float, version: str) -> Dict[str, bool]:
-    a, prod, rand = (df[df["how"] == h] for h in (version, "Production", "Random"))
-    end = a["end"].median()
-    beaten = (rand["end"] < end).mean()
-    return {
-        "ends above the Nifty 500": bool(end > index_end),
-        "ends above production": bool(end > prod["end"].median()),
-        f"beats at least 95% of random runs (beat {beaten:.0%})": bool(beaten >= 0.95),
-        f"worst fall at most {MAX_DD_EXTRA:g} points deeper than production":
-            bool(a["dd"].median() >= prod["dd"].median() - MAX_DD_EXTRA),
-    }
+    end, rand = df.loc[df["how"] == version, "end"].median(), df.loc[df["how"] == "Random", "end"]
+    beaten = (rand < end).mean()
+    return {"ends above the Nifty 500": bool(end > index_end),
+            f"beats at least 95% of random runs (beat {beaten:.0%})": bool(beaten >= 0.95)}
 
 
 def summary(df: pd.DataFrame, index: dict) -> Tuple[List[str], List[List[str]]]:
@@ -716,98 +707,6 @@ def print_results(df: pd.DataFrame, index: dict, version: str, base: str) -> Non
         print(f"Random refreshes that missed {version}'s counts: {rand['off_plan'].sum():.0f} of {len(rand) * len(ORDERS[version[-1]])}")
 
 
-def reset_every_january(a: pd.Series, b: pd.Series) -> pd.Series:
-    """Value of two pots put back to half and half at the start of each calendar year, moving money for free."""
-    total, out = a.iloc[0] + b.iloc[0], []
-    before = None
-    for _, days in a.groupby(a.index.year):
-        x, y = a[days.index], b[days.index]
-        start = (x.iloc[0], y.iloc[0]) if before is None else before
-        out.append(total / 2 * (x / start[0] + y / start[1]))
-        total, before = out[-1].iloc[-1], (x.iloc[-1], y.iloc[-1])
-    return pd.concat(out)
-
-
-half_production = lru_cache(None)(lambda capital, slippage, dp: run_production(capital, costs(slippage, dp)))
-
-
-def run_unique(capital: float, charges, plan=None, seed: int = 0) -> Tuple[dict, dict]:
-    """Version A (or random picks) and production side by side, never holding the same stock."""
-    steps, mine = simulate_steps(OPENS, CLOSES, ORDERS["A"], capital, charges, CFG.tax, plan, seed), {}
-    mine["held"] = next(steps)
-
-    def on_positions(day: pd.Timestamp, live: set) -> None:
-        if day in ORDERS["A"]:
-            try:
-                mine["held"] = steps.send(live)
-            except StopIteration as done:
-                mine["result"], mine["held"] = done.value, done.value["holdings"][day]
-        assert not live & set(mine["held"])
-
-    production = run_production(capital, charges, blocked=lambda day: mine["held"], on_positions=on_positions)
-    return mine["result"], production
-
-
-unique_halves = lru_cache(None)(lambda capital, slippage, dp: run_unique(capital, costs(slippage, dp)))
-
-
-def job_split(a: Tuple[str, float, bool, float, int, bool]) -> List[dict]:
-    """Half in version A (or its random picks), half in production."""
-    how, capital, slippage, dp, seed, unique = a
-    half, charges = capital / 2, costs(slippage, dp)
-    if unique:
-        m, p = unique_halves(half, slippage, dp)
-        if how == "Random":
-            m, p = run_unique(half, charges, m["plan"], seed)
-    else:
-        m, p = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax), half_production(half, slippage, dp)
-        if how == "Random":
-            m = simulate(OPENS, CLOSES, ORDERS["A"], half, charges, CFG.tax, m["plan"], seed)
-    mine, live = m["curve"], p["equity_df"][["equity", "cash"]]
-    assert list(mine.index) == list(live.index)
-    slip = (m["turnover"] + p["buy_turnover"] + p["sell_turnover"]) * SLIPPAGE_PCT / 100 if slippage else 0.0
-    trades = m["trades"] + [(t.pnl, t.holding_days) for t in p["closed_trades"]]
-    base = {"slippage": slippage, "dp": dp, "seed": seed, "a_share": mine["equity"].iloc[-1] / (mine + live)["equity"].iloc[-1],
-            "correlation": mine["equity"].pct_change().corr(live["equity"].pct_change())}
-    rows = [{**base, "how": how, **metrics(mine + live, capital, trades), "charges": m["charges"] + p["total_charges"] - slip,
-             "slip_paid": slip, "tax": m["tax"] + p["total_tax"], "tax_if_sold": m["tax_if_sold"] + p["liquidation_tax_estimate"]}]
-    if how != "Random":
-        reset = pd.DataFrame({"equity": reset_every_january(mine["equity"], live["equity"]), "cash": np.nan})
-        rows.append({**base, "how": "Reset every January", **metrics(reset, capital, [])})
-    return rows
-
-
-def split(unique: bool) -> None:
-    init()
-    capital, name = CFG.capital.total_capital, "Half and half"
-    print(f"Half in version A, half in production, {'never the same stock' if unique else 'stocks may be in both'}, {START} to {END}, starting with {rs(capital)}. Stocks used: {len(DFS)}.")
-    print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
-    whole = [(h, "A", capital, slip, dp, 0) for slip in (True, False) for h in ("Version A", "Production") for dp in DP]
-    halves = [(name, capital, slip, dp, 0, unique) for slip in (True, False) for dp in DP]
-    halves += [("Random", capital, slip, DP[i % len(DP)], i, unique) for slip in ((True,) if unique else (True, False))
-               for i in range(SEEDS)]  # unique random runs each need a full production run, so only with slippage
-    with get_context("spawn").Pool(8, initializer=init) as pool:
-        halves.sort(key=lambda j: j[2:4])  # same costs together, so each production run is reused
-        parts = pool.map_async(job_split, halves, chunksize=len(halves) // (2 * len(DP)) + 1)
-        df = pd.DataFrame(pool.map(job, whole, chunksize=1) + [row for rows in parts.get() for row in rows])
-    Path("reports").mkdir(exist_ok=True)
-    df.to_csv(f"reports/monthly_momentum_split{'_unique' if unique else ''}.csv", index=False)
-    index = index_row(capital)
-    for slip, label in ((True, f"After charges, tax and {SLIPPAGE_PCT}% slippage per side"), (False, "Without slippage")):
-        headers, rows = summary(df[df["slippage"] == slip], index)
-        print(f"\n{label}\n" + tabulate(rows, headers=headers, tablefmt="github", disable_numparse=True))
-    main_runs = df[df["slippage"]]
-    med = main_runs.groupby("how").median(numeric_only=True)
-    print()
-    for h in (name, "Reset every January"):
-        better = med.loc[h, "dd"] - med.loc["Version A", "dd"]
-        ok = better >= DD_BETTER and med.loc[h, "end"] > med.loc["Production", "end"]
-        print(f"{h}: " + "; ".join(f"{'pass' if v else 'FAIL'}: {k}" for k, v in verdict(main_runs, index["end"], h).items())
-              + f". Worst fall {better:.1f} points smaller than version A's, {DD_BETTER:g} needed. AIM {'MET' if ok else 'MISSED'}")
-    print(f"Version A's pot was {med.loc[name, 'a_share']:.0%} of the money at the end. "
-          f"Daily returns of the two pots have a correlation of {med.loc[name, 'correlation']:.2f}")
-
-
 def without_best_year(row: pd.Series) -> float:
     """Yearly return (%) over the other calendar years."""
     years = sorted(row[[str(y) for y in range(int(START[:4]), int(END[:4]) + 1)]] / 100 + 1)
@@ -824,25 +723,16 @@ def job_without_top_five(a: Tuple[str, str, float, float]) -> dict:
     """Run once, then again with that run's 5 most profitable stocks never bought."""
     how, version, capital, dp = a
     charges = costs(True, dp)
-    if how == "Production":
-        r = run_production(capital, charges)
-        gains = [(t.symbol, t.pnl) for t in r["closed_trades"]]
-        gains += [(s, p["qty"] * (CLOSES[s].ffill().iloc[-1] - p["entry_price"]) - p.get("buy_charges", 0.0))
-                  for s, p in r["open_positions"].items()]
-        assert np.isclose(sum(g for _, g in gains) - r["total_tax"], r["ending_equity"] - capital, rtol=1e-3)
-        banned, share = top_five(gains)
-        curve = run_production(capital, charges, banned)["equity_df"]
-    else:
-        r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules(version))
-        banned, share = top_five([(t["symbol"], t["pnl"]) for t in r["closed"] + r["still_held"]])
-        orders = {day: [s for s in order if s not in banned] for day, order in ORDERS[version].items()}
-        curve = simulate(OPENS, CLOSES, orders, capital, charges, CFG.tax, **rules(version))["curve"]
+    r = simulate(OPENS, CLOSES, ORDERS[version], capital, charges, CFG.tax, **rules(version))
+    banned, share = top_five([(t["symbol"], t["pnl"]) for t in r["closed"] + r["still_held"]])
+    orders = {day: [s for s in order if s not in banned] for day, order in ORDERS[version].items()}
+    curve = simulate(OPENS, CLOSES, orders, capital, charges, CFG.tax, **rules(version))["curve"]
     m = metrics(curve, capital, [])
     return {"how": how, "dp": dp, "banned": ", ".join(banned), "share": share, "end": m["end"], "cagr": m["cagr"], "dd": m["dd"]}
 
 
 def compare(end: str) -> None:
-    """Versions A to E beside production, the Nifty 500 and each version's own random portfolios."""
+    """Versions A to E beside the Nifty 500 and each version's own random portfolios."""
     suffix = "" if end == COMPARE_END else "_all_data"
     left_out = init(end)
     capital = CFG.capital.total_capital
@@ -850,7 +740,7 @@ def compare(end: str) -> None:
     print(f"Versions A to E, {START} to {END}, {rs(capital)}, after charges, tax and {SLIPPAGE_PCT}% slippage per side. "
           f"Stocks used: {len(DFS)}. Left out: {', '.join(left_out)}")
     print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
-    runs = [(h, v, capital, dp) for h, v in [*names.items(), ("Production", "A")] for dp in DP]
+    runs = [(h, v, capital, dp) for h, v in names.items() for dp in DP]
     jobs = [(h, v, c, True, dp, 0) for h, v, c, dp in runs]
     rand_jobs = [("Random", v, capital, True, DP[i % len(DP)], i) for v in "ABCDE" for i in range(SEEDS)]
     with get_context("spawn").Pool(8, initializer=init, initargs=(end,)) as pool:
@@ -895,11 +785,7 @@ def main() -> None:
     ap.add_argument("--compare", action="store_true")
     ap.add_argument("--all-data", action="store_true", help="with --compare: run to the last date instead of 2024")
     ap.add_argument("--start", default=START, help="first day, YYYY-MM-DD; rankings still use earlier prices")
-    ap.add_argument("--split", action="store_true", help="half in version A, half in production")
-    ap.add_argument("--unique", action="store_true", help="with --split: a stock can be in one pot only")
     args = ap.parse_args()
-    if args.split:
-        return split(args.unique)
     if args.compare:
         return compare(END if args.all_data else COMPARE_END)
     letter = args.version
@@ -909,7 +795,7 @@ def main() -> None:
     left_out = init(*period)
     print(f"{version}, {START} to {END}. Stocks used: {len(DFS)}. Left out of every version: {', '.join(left_out)}")
     print("Today's stock list is used, so every stock result looks better than reality (survivorship bias).")
-    shown = [(f"Version {v}", v) for v in sorted({base, letter})] + [("Production", letter)]
+    shown = [(f"Version {v}", v) for v in sorted({base, letter})]
     capital = CFG.capital.total_capital
     capitals = (capital, LARGE_CAPITAL) if letter in "CE" else (capital,)
     jobs = [(h, v, c, slip, dp, 0) for c in capitals for slip in (True, False) for h, v in shown for dp in DP]
@@ -931,7 +817,7 @@ def main() -> None:
     if letter in "FGH":
         med = main_runs.groupby("how")[["dd", "end"]].median()
         better = med.loc[version, "dd"] - med.loc["Version A", "dd"]
-        ok = better >= DD_BETTER and med.loc[version, "end"] > med.loc["Production", "end"]
+        ok = better >= DD_BETTER
         if letter == "F":
             print(f"Filter blocked buying at {len(NO_BUY['F'])} of {len(ORDERS['F'])} refreshes.")
         print(f"Worst fall {better:.1f} points smaller than version A's, {DD_BETTER:g} needed. AIM {'MET' if ok else 'MISSED'}")

@@ -68,7 +68,7 @@ def init(end: str) -> None:
                          "650": pd.concat([mid_small, micro]), "Microcap 250": micro})
     dated.SPELLS["Nifty 500, 1 crore"] = dated.SPELLS["Nifty 500"]
     names = sorted({s for d in dated.SPELLS.values() for s in d.loc[d["end"] > START, "current_symbol"]})
-    dfs = mm.make_prod_bt(mm.CFG, START, mm.CFG.charges).load_universe_data(PRICES, symbols=names)
+    dfs = mm.load_prices(PRICES, names)
     assert len(dfs) > 0.97 * len(names), f"prices for {len(dfs)} of {len(names)} companies, see the top of this file"
     dated.use_prices(dfs)
     days = mm.index_prices().loc[START:end].index

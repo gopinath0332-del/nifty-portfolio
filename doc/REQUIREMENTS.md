@@ -1,3 +1,5 @@
+> The first request for this project, kept as history. The strategy it describes was removed on 2027-01-01; the live rules are in [MONTHLY_MOMENTUM_RULES.md](MONTHLY_MOMENTUM_RULES.md).
+
 i want to trade in Nifty 500 stocks on daily timeframe. Conditions for entry is the stock-donchain.pine file. I am using zerodha broker for trading. Default settings for the the indicatore in pine available in the screenshot.
 
 quantity of stock to buy is worth of 20000. idea is to create a portfolio of amount 2,00,000. Maximum stocks to be in portfolio is 10.

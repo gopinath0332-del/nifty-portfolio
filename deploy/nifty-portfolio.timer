@@ -1,5 +1,5 @@
 [Unit]
-Description=Timer for Nifty 500 Donchian Daily Scanner (Mon-Fri 16:05 IST)
+Description=Timer for Nifty Portfolio Daily Scanner (Mon-Fri 16:05 IST)
 
 [Timer]
 # Runs at 16:05 IST Monday through Friday (after NSE publishes official closing prices)

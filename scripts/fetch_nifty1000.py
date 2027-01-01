@@ -83,7 +83,7 @@ def main() -> None:
         except Exception as e:
             return f"{name}: {e}"
 
-    jobs = [("Nifty 500 index", cfg.market_regime.index_token, INDEX)]
+    jobs = [("Nifty 500 index", cfg.momentum.index_token, INDEX)]
     for s in symbols:
         token = next((tokens[s + x] for x in SUFFIXES if s + x in tokens), "NSE")
         jobs.append((s, token, OUT / f"{s}_{token}.csv"))

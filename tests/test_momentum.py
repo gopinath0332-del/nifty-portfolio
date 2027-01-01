@@ -94,7 +94,7 @@ def test_first_list_may_add_a_little_to_a_stock_it_keeps():
 
 def test_build_tells_about_places_left_empty():
     data, day = candles()
-    cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28", min_purchase=5_000.0))
+    cfg = AppConfig(momentum=MomentumConfig(start_date="2026-12-28", min_purchase=5_000.0))
     held = {s: 50 for s in names(19)}
     plan = momentum.build_rebalance(cfg, data, day, 60, held, ["2026-12-28"], 600.0, {}, date(2027, 1, 20))
     assert not plan.buys and plan.empty == 1 and plan.min_purchase == 5_000
@@ -119,7 +119,7 @@ def candles(count=60, last="2027-01-19"):
 
 
 def build(data, day, held=None, entry=(), prices=None, count=60, today=date(2027, 1, 20)):
-    cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28"))
+    cfg = AppConfig(momentum=MomentumConfig(start_date="2026-12-28"))
     return momentum.build_rebalance(cfg, data, day, count, held or {}, list(entry), 200_000.0, prices or {}, today)
 
 
@@ -137,7 +137,7 @@ def test_thinly_traded_stocks_are_not_bought_and_a_holding_is_sold():
     for s in ("S02", "S05"):
         data[s] = data[s].assign(volume=[1e6] * 200 + [10.0] * 100)  # traded well until 100 days ago
     data["S03"] = data["S03"].assign(volume=[10.0] * 230 + [1e6] * 70)  # busy, but only lately
-    cfg = AppConfig(momentum=MomentumConfig(enabled=True, start_date="2026-12-28", min_turnover_crore=1.0))
+    cfg = AppConfig(momentum=MomentumConfig(start_date="2026-12-28", min_turnover_crore=1.0))
     plan = momentum.build_rebalance(cfg, data, day, 60, {"S05": 7}, ["2026-12-28"], 200_000.0, {}, date(2027, 1, 20))
     assert plan.thin == ["S02", "S05"] and plan.ranked == 58
     assert [(t.symbol, t.quantity, t.rank) for t in plan.sells] == [("S05", 7, None)]
@@ -177,7 +177,7 @@ def test_live_lists_are_the_650_stocks_and_map_delivery_only_names(tmp_path):
     assert 640 <= len(symbols) == len(set(symbols)) <= 655 and not any(s.startswith("DUMMY") for s in symbols)
     with patch.object(manager, "get_instrument_tokens", return_value={symbols[0]: 1, f"{symbols[1]}-BE": 2}):
         assert [(s.symbol, s.instrument_token) for s in manager.get_stocks_with_tokens()] == [(symbols[0], 1), (symbols[1], 2)]
-    cfg.momentum.enabled = False
+    cfg.momentum.universe_csvs = []
     assert UniverseManager(cfg).csvs == ["data/nifty500.csv"]
 
 
@@ -201,7 +201,7 @@ def lists(tmp_path):
     from unittest.mock import Mock
     from src import universe
     nse_list().to_csv(tmp_path / "niftymicrocap250.csv", index=False)
-    cfg = AppConfig(momentum=MomentumConfig(enabled=True, universe_csvs=[str(tmp_path / "niftymicrocap250.csv")]))
+    cfg = AppConfig(momentum=MomentumConfig(universe_csvs=[str(tmp_path / "niftymicrocap250.csv")]))
     cfg.files.cache_dir = str(tmp_path / "cache")
     manager = universe.UniverseManager(cfg)
 

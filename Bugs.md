@@ -1,3 +1,5 @@
+> The breakout strategy was removed on 2027-01-01. Findings 5, 6, 8, 9 and 12, and every line about `src/strategy.py`, `src/indicators.py` or `scripts/backtest.py`, are about code that no longer exists.
+
 Still auditing: I've read the daily scan, strategy, indicators and market data. Now reading the rest of the portfolio code, then the backtest and the money modules.
 
 Still going: core paths are read. Checking unused config options, then the money modules and the tests.
@@ -66,9 +68,9 @@ The 49 tests all pass.
    - **If we skip it:** A missed stop-loss alert looks exactly like "no exit today".
 
 10. **Config options that do nothing** (`src/config.py`, `src/portfolio.py:518-572`)
-    - **What this is:** These are read but never used: `profit_lock_ema_len` (the code always uses the 20 EMA, so changing it does nothing), `dynamic_compounding`, `enable_atr_stop`, `atr_mult`, `schedule_time` and `product_type`. Also dead: `partial_close_position()` (nothing calls it) and `last_scan_date` (never set).
+    - **What this is:** The settings that did nothing were removed on 2027-01-01. Still dead: `last_scan_date` (never set).
     - **Problem:** A reader, or you, will change one of these expecting an effect.
-    - **Fix:** Delete them, or make `profit_lock_ema_len` actually pick the EMA.
+    - **Fix:** Delete it.
     - **If we skip it:** Wasted research runs on settings that have no effect.
 
 11. **`manage_portfolio.py sync` is a weaker copy of `sync_with_exchange`** (`scripts/manage_portfolio.py:150-176`)

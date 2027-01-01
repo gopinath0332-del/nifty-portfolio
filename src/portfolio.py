@@ -27,10 +27,8 @@ class Position:
     entry_price: float
     quantity: int
     invested_amount: float
-    stop_exit_level: float = 0.0
     notes: str = ""
     industry: str = ""
-    partial_taken: bool = False
 
 
 @dataclass
@@ -57,8 +55,7 @@ class PortfolioManager:
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
 
         self.total_capital: float = float(config.capital.total_capital)
-        self.max_positions: int = int(config.momentum.slots if config.momentum.enabled else config.capital.max_positions)
-        self.position_size: float = float(config.capital.position_size or (self.total_capital / max(1, self.max_positions)))
+        self.max_positions: int = config.momentum.slots
         self.cash_balance: float = self.total_capital
         self.positions: Dict[str, Position] = {}
         self.trade_history: List[TradeRecord] = []
@@ -102,8 +99,7 @@ class PortfolioManager:
 
         # Always enforce baseline configuration from settings.yaml
         self.total_capital = float(self.config.capital.total_capital)
-        self.max_positions = int(self.config.momentum.slots if self.config.momentum.enabled else self.config.capital.max_positions)
-        self.position_size = float(self.config.capital.position_size or (self.total_capital / max(1, self.max_positions)))
+        self.max_positions = self.config.momentum.slots
 
         try:
             with open(self.state_file, "r", encoding="utf-8") as f:
@@ -120,10 +116,8 @@ class PortfolioManager:
                     entry_price=float(pos_data["entry_price"]),
                     quantity=int(pos_data["quantity"]),
                     invested_amount=float(pos_data["invested_amount"]),
-                    stop_exit_level=float(pos_data.get("stop_exit_level", 0.0)),
                     notes=pos_data.get("notes", ""),
                     industry=ind,
-                    partial_taken=bool(pos_data.get("partial_taken", False)),
                 )
 
             self.trade_history = []
@@ -326,10 +320,9 @@ class PortfolioManager:
                                     exit_amount=exit_amt,
                                     pnl=pnl,
                                     pnl_pct=pnl_pct,
-                                    exit_reason="Partial Profit-Take / External Trim",
+                                    exit_reason="Partly sold on Zerodha",
                                 )
                             )
-                            pos.partial_taken = True
 
                         pos.quantity = new_qty
                         if ex_data["average_price"] > 0:
@@ -364,7 +357,6 @@ class PortfolioManager:
         """Save portfolio state to JSON file."""
         data = {
             "total_capital": self.total_capital,
-            "position_size": self.position_size,
             "max_positions": self.max_positions,
             "cash_balance": round(self.cash_balance, 2),
             "positions": {sym: asdict(pos) for sym, pos in self.positions.items()},
@@ -378,7 +370,7 @@ class PortfolioManager:
 
     @property
     def open_slots(self) -> int:
-        """Number of open stock slots remaining (out of 10)."""
+        """Number of open stock slots remaining."""
         return max(0, self.max_positions - len(self.positions))
 
     def get_total_equity(self, current_prices: Optional[Dict[str, float]] = None) -> float:
@@ -392,58 +384,9 @@ class PortfolioManager:
         invested = sum(pos.invested_amount for pos in self.positions.values())
         return round(self.cash_balance + invested, 2)
 
-    def calculate_quantity(
-        self,
-        price: float,
-        stop_price: Optional[float] = None,
-        current_equity: Optional[float] = None,
-        available_cash: Optional[float] = None,
-    ) -> int:
-        """
-        Calculate quantity of shares.
-        If sizing_mode == 'risk_pct':
-            Risk Amount = Equity * (risk_per_trade_pct / 100)
-            Risk Per Share = max(price - stop_price, price * 0.02)
-            Quantity = floor(Risk Amount / Risk Per Share)
-            Capped by max_position_size_pct and available cash balance.
-        Otherwise:
-            Quantity = floor(position_size / price)
-        """
-        if price <= 0:
-            return 0
-
-        eq = current_equity if current_equity is not None else self.get_total_equity()
-        cash_cap = self.cash_balance if available_cash is None else available_cash
-
-        if getattr(self.config.capital, "sizing_mode", "fixed") == "risk_pct":
-            risk_pct = getattr(self.config.capital, "risk_per_trade_pct", 1.25)
-            max_alloc_pct = getattr(self.config.capital, "max_position_size_pct", 15.0)
-
-            # Determine stop distance (capped at max 8% stop)
-            effective_stop = stop_price if stop_price is not None and stop_price > 0 else (price * 0.92)
-            risk_per_share = max(price - effective_stop, price * 0.02)
-
-            risk_budget = eq * (risk_pct / 100.0)
-            qty = int(risk_budget // risk_per_share)
-
-            # Cap by max position allocation (e.g. 15% of equity = ₹30,000 on ₹2,00,000)
-            max_pos_budget = eq * (max_alloc_pct / 100.0)
-            qty = min(qty, int(max_pos_budget // price))
-
-            # Cap by available cash in strategy portfolio
-            qty = min(qty, int(cash_cap // price))
-            return max(0, qty)
-        else:
-            alloc = min(self.position_size, cash_cap)
-            return max(0, int(alloc // price))
-
-    def get_sector_counts(self) -> Dict[str, int]:
-        """Return the count of active positions in each industry/sector."""
-        counts: Dict[str, int] = {}
-        for p in self.positions.values():
-            sec = p.industry or "Unknown"
-            counts[sec] = counts.get(sec, 0) + 1
-        return counts
+    def calculate_quantity(self, price: float) -> int:
+        """Shares of a normal purchase: 1/slots of the portfolio (stocks at cost), or the cash left."""
+        return int(min(self.get_total_equity() / self.max_positions, self.cash_balance) // price) if price > 0 else 0
 
     def add_position(
         self,
@@ -451,7 +394,6 @@ class PortfolioManager:
         entry_price: float,
         quantity: Optional[int] = None,
         entry_date: Optional[str] = None,
-        stop_exit_level: float = 0.0,
         notes: str = "",
         industry: str = "",
     ) -> Optional[Position]:
@@ -468,7 +410,7 @@ class PortfolioManager:
             quantity = self.calculate_quantity(entry_price)
 
         if quantity <= 0:
-            logger.warning("Calculated quantity for %s at ₹%.2f is 0. Share price exceeds position size.", symbol, entry_price)
+            logger.warning("Calculated quantity for %s at ₹%.2f is 0. One share costs more than a normal purchase or the cash left.", symbol, entry_price)
             return None
 
         invested = round(entry_price * quantity, 2)
@@ -480,7 +422,6 @@ class PortfolioManager:
             entry_price=entry_price,
             quantity=quantity,
             invested_amount=invested,
-            stop_exit_level=stop_exit_level,
             notes=notes,
             industry=industry,
         )
@@ -495,7 +436,7 @@ class PortfolioManager:
         symbol: str,
         exit_price: float,
         exit_date: Optional[str] = None,
-        exit_reason: str = "20-Day Low Channel Breakdown",
+        exit_reason: str = "Sold",
     ) -> Optional[TradeRecord]:
         """Close an active position and record trade history."""
         if symbol not in self.positions:
@@ -525,62 +466,6 @@ class PortfolioManager:
         self._reconcile_cash()
         self.save_state()
         logger.info("Closed position: %s @ ₹%.2f (PnL: ₹%.2f / %.2f%%) - Reason: %s", symbol, exit_price, pnl, pnl_pct, exit_reason)
-        return trade
-
-    def partial_close_position(
-        self,
-        symbol: str,
-        exit_price: float,
-        fraction: float = 0.5,
-        exit_date: Optional[str] = None,
-        exit_reason: str = "Partial Profit-Take (50% @ +30%)",
-    ) -> Optional[TradeRecord]:
-        """Partially close an active position (e.g. book 50% profits at +30%) and recycle cash."""
-        if symbol not in self.positions:
-            logger.warning("Cannot partial-exit %s: stock not found in active portfolio.", symbol)
-            return None
-
-        pos = self.positions[symbol]
-        trim_qty = int(pos.quantity * fraction)
-        if trim_qty <= 0 or trim_qty >= pos.quantity:
-            logger.warning("Cannot partial-exit %s (qty=%d, fraction=%.2f): invalid trim quantity %d.", symbol, pos.quantity, fraction, trim_qty)
-            return None
-
-        today_str = exit_date or datetime.now().strftime("%Y-%m-%d")
-        trim_cost = round(pos.entry_price * trim_qty, 2)
-        exit_amount = round(exit_price * trim_qty, 2)
-        pnl = round(exit_amount - trim_cost, 2)
-        pnl_pct = round((pnl / trim_cost) * 100.0, 2) if trim_cost > 0 else 0.0
-
-        pos.quantity -= trim_qty
-        pos.invested_amount = round(pos.entry_price * pos.quantity, 2)
-        pos.partial_taken = True
-
-        trade = TradeRecord(
-            symbol=symbol,
-            entry_date=pos.entry_date,
-            exit_date=today_str,
-            entry_price=pos.entry_price,
-            exit_price=exit_price,
-            quantity=trim_qty,
-            invested_amount=trim_cost,
-            exit_amount=exit_amount,
-            pnl=pnl,
-            pnl_pct=pnl_pct,
-            exit_reason=exit_reason,
-        )
-        self.trade_history.append(trade)
-        self._reconcile_cash()
-        self.save_state()
-        logger.info(
-            "Partial exit: %s x%d @ ₹%.2f (Remaining: %d | PnL: ₹%.2f / %.2f%%)",
-            symbol,
-            trim_qty,
-            exit_price,
-            pos.quantity,
-            pnl,
-            pnl_pct,
-        )
         return trade
 
     def get_portfolio_summary(
@@ -628,7 +513,6 @@ class PortfolioManager:
                 "pnl_pct": unrealized_pnl_pct,
                 "day_pnl": pos_day_pnl,
                 "day_pnl_pct": pos_day_pnl_pct,
-                "stop_exit_level": pos.stop_exit_level,
             })
 
         total_value = round(self.cash_balance + current_market_value, 2)

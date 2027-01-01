@@ -1,13 +1,13 @@
 """
 tests/test_tax.py
 =================
-Unit tests for Indian capital-gains tax (src/tax.py) and its use in the backtester.
+Unit tests for Indian capital-gains tax (src/tax.py).
 """
 
 import pandas as pd
 import pytest
 
-from src.config import ChargesConfig, TaxConfig, load_config
+from src.config import TaxConfig, load_config
 from src.tax import CapitalGainsTaxBook, fy_label, fy_of, is_long_term, regime_for
 
 CESS = 1.04
@@ -102,25 +102,3 @@ def test_settings_yaml_loads_tax():
     assert cfg.tax.cess_pct == 4.0
     assert len(cfg.tax.regimes) == 2
     assert cfg.tax.regimes[-1]["ltcg_pct"] == 12.5
-
-
-def test_backtest_pays_tax():
-    from scripts.backtest import PortfolioBacktester
-    from tests.test_charges import _trending_stock
-
-    def run(tax):
-        bt = PortfolioBacktester(
-            initial_capital=200000.0, max_positions=5, use_market_regime=False,
-            start_date="2024-06-01", partial_tp_enabled=False,
-            charges_cfg=ChargesConfig(), tax_cfg=tax,
-        )
-        return bt.run({f"SYN{i}": _trending_stock(i) for i in range(4)})
-
-    pre = run(None)
-    post = run(TaxConfig())
-    assert pre["total_tax"] == 0.0 and not pre["tax_enabled"]
-    assert post["tax_enabled"]
-    assert post["total_tax"] == pytest.approx(sum(r.tax for r in post["tax_by_fy"]))
-    assert post["yearly_df"]["tax"].sum() == pytest.approx(post["total_tax"])
-    if post["total_tax"] > 0:
-        assert post["ending_equity"] < pre["ending_equity"]

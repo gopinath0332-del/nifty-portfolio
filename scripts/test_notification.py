@@ -3,7 +3,7 @@ scripts/test_notification.py
 ============================
 Quick test script to verify Discord webhook connectivity and embed formatting.
 Supports:
-  - Default: Sends a realistic mock of Exit Signals, Buy Signals, and Portfolio Summary.
+  - Default: Sends a realistic mock of the monthly sell and buy lists, and the portfolio summary.
   - Quick connectivity ping.
 """
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.config import load_config
 from src.discord_notifier import DiscordNotifier
-from src.strategy import EntryCandidate, ExitSignal, ScanResult
+from src.momentum import Rebalance, RebalanceTrade
 
 
 def main() -> None:
@@ -37,7 +37,7 @@ def main() -> None:
 
     if args.ping_only:
         success = notifier.send_embed(
-            title="🔔 TEST PING: Nifty 500 Donchian Portfolio Engine",
+            title="🔔 TEST PING: Nifty Portfolio Engine",
             description="Discord webhook connectivity test passed.",
             color=0x10B981,
         )
@@ -47,95 +47,12 @@ def main() -> None:
             print("❌ Failed to deliver ping.")
         return
 
-    # Simulate realistic scan results matching your exact Discord setup
-    mock_scan_result = ScanResult(
-        scan_date="2026-11-13",
-        open_slots_before=4,
-        open_slots_after=4,
-        exits=[
-            ExitSignal(
-                symbol="IPCALAB",
-                company_name="Ipca Laboratories Ltd",
-                close_price=1905.00,
-                entry_price=1962.90,
-                quantity=5,
-                low_20_level=1797.00,
-                exit_reason="20-Day Low Breakdown",
-                pnl=-289.50,
-                pnl_pct=-2.95,
-            )
-        ],
-        recommended_entries=[
-            EntryCandidate(
-                symbol="GABRIEL",
-                company_name="Gabriel India Ltd",
-                industry="Auto Components",
-                close_price=1620.00,
-                suggested_qty=16,
-                investment_amount=25920.00,
-                high_20_level=1557.80,
-                breakout_pct=3.99,
-                rvol=11.78,
-                high_52w=1690.00,
-                dist_52w_pct=-4.14,
-                composite_score=47.04,
-                rank=1,
-            ),
-            EntryCandidate(
-                symbol="CUPID",
-                company_name="Cupid Ltd",
-                industry="Healthcare",
-                close_price=385.90,
-                suggested_qty=71,
-                investment_amount=27398.90,
-                high_20_level=368.95,
-                breakout_pct=4.59,
-                rvol=3.56,
-                high_52w=389.00,
-                dist_52w_pct=-0.80,
-                composite_score=16.36,
-                rank=2,
-            ),
-            EntryCandidate(
-                symbol="KALYANKJIL",
-                company_name="Kalyan Jewellers",
-                industry="Consumer Discretionary",
-                close_price=713.90,
-                suggested_qty=38,
-                investment_amount=27128.20,
-                high_20_level=689.00,
-                breakout_pct=3.61,
-                rvol=4.51,
-                high_52w=717.00,
-                dist_52w_pct=-0.43,
-                composite_score=16.31,
-                rank=3,
-            ),
-            EntryCandidate(
-                symbol="PAYTM",
-                company_name="One 97 Communications",
-                industry="Fintech",
-                close_price=1922.00,
-                suggested_qty=14,
-                investment_amount=26908.00,
-                high_20_level=1855.50,
-                breakout_pct=3.58,
-                rvol=3.18,
-                high_52w=1922.00,
-                dist_52w_pct=0.00,
-                composite_score=11.39,
-                rank=4,
-            ),
-        ],
-        runner_ups=[
-            EntryCandidate(symbol="NAVINFLUOR", company_name="", industry="", close_price=3400.0, suggested_qty=5, investment_amount=17000.0, high_20_level=3300.0, breakout_pct=3.0, rvol=2.5, high_52w=3500.0, dist_52w_pct=-2.8, composite_score=6.8, rank=5),
-            EntryCandidate(symbol="MOTILALOFS", company_name="", industry="", close_price=650.0, suggested_qty=30, investment_amount=19500.0, high_20_level=630.0, breakout_pct=3.1, rvol=2.1, high_52w=660.0, dist_52w_pct=-1.5, composite_score=6.7, rank=6),
-            EntryCandidate(symbol="PRESTIGE", company_name="", industry="", close_price=1750.0, suggested_qty=11, investment_amount=19250.0, high_20_level=1700.0, breakout_pct=2.9, rvol=2.2, high_52w=1780.0, dist_52w_pct=-1.6, composite_score=6.5, rank=7),
-            EntryCandidate(symbol="PHOENIXLTD", company_name="", industry="", close_price=1620.0, suggested_qty=12, investment_amount=19440.0, high_20_level=1580.0, breakout_pct=2.5, rvol=1.9, high_52w=1650.0, dist_52w_pct=-1.8, composite_score=4.7, rank=8),
-            EntryCandidate(symbol="ABCAPITAL", company_name="", industry="", close_price=220.0, suggested_qty=90, investment_amount=19800.0, high_20_level=215.0, breakout_pct=2.3, rvol=1.7, high_52w=225.0, dist_52w_pct=-2.2, composite_score=4.0, rank=9),
-        ],
-        total_scanned=500,
-        total_breakouts_found=21,
+    trades = lambda *rows: [RebalanceTrade(s, q, p, r) for s, q, p, r in rows]
+    plan = Rebalance(
+        trade_date="2026-11-23", price_date="2026-11-20", ranked=640,
+        sells=trades(("IPCALAB", 5, 1905.00, 140)),
+        buys=trades(("GABRIEL", 6, 1620.00, 3), ("CUPID", 25, 385.90, 8), ("PAYTM", 5, 1922.00, 11)),
+        kept={"PNB": 85, "PETRONET": 35}, no_price=[],
     )
 
     mock_summary = {
@@ -160,9 +77,10 @@ def main() -> None:
         ],
     }
 
-    print("Dispatching upgraded high-readability Discord alert embeds...")
-    notifier.notify_scan_results(mock_scan_result, mock_summary)
-    print("✅ All 3 upgraded embeds sent! Check your Discord channel.")
+    print("Sending sample Discord messages...")
+    notifier.notify_rebalance(plan)
+    notifier.notify_portfolio_summary(mock_summary)
+    print("✅ Sample messages sent! Check your Discord channel.")
 
 
 if __name__ == "__main__":

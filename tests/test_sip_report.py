@@ -5,7 +5,6 @@ import pytest
 
 from scripts import sip_report as sip
 from scripts import test_monthly_momentum as mm
-from scripts.backtest import PortfolioBacktester
 from src.config import ChargesConfig, TaxConfig
 
 FREE = ChargesConfig(enabled=False)
@@ -72,7 +71,7 @@ def test_candles_stamped_during_the_day_share_the_day_with_the_others(tmp_path):
     for name, time in (("AAA", "00:00:00"), ("BBB", "09:15:00")):
         pd.DataFrame({"date": [f"{d:%Y-%m-%d} {time}+05:30" for d in days], **dict.fromkeys(("open", "high", "low", "close"), 100.0), "volume": 1_000}
                      ).to_csv(tmp_path / f"{name}_1.csv", index=False)
-    data = PortfolioBacktester(universe_csv=None).load_universe_data(str(tmp_path), ["AAA", "BBB"])
+    data = mm.load_prices(str(tmp_path), ["AAA", "BBB"])
     assert list(data["AAA"]["dt"]) == list(data["BBB"]["dt"]) == list(days)
 
 

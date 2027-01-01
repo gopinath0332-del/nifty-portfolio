@@ -8,15 +8,12 @@ Workflow:
   1. Loads configuration (.env and settings.yaml).
   2. Resolves Kite Connect credentials (via KITE_ENV_PATH if provided).
   3. Loads the stock lists and maps instrument tokens.
-  4. momentum.enabled = true (live): builds the monthly sell/buy list on the two weekdays before
+  4. Builds the monthly sell/buy list on the two weekdays before
      momentum.rebalance_day (the 21st), and nothing on other days. See src/momentum.py.
-     momentum.enabled = false: Donchian breakout scan, exits on active positions, Top N by Breakout% * RVOL.
   5. Dispatches the lists and the portfolio summary to Discord. Orders are placed by hand.
 
 CLI Flags:
   --limit N     : Limit scan to first N stocks (for fast testing).
-  --use-cache   : Use cached daily candles if available (default True).
-  --no-cache    : Force re-fetching of all historical candles from Zerodha.
   --rebalance   : Make the monthly momentum list now, whatever the date.
   --no-discord  : Disable sending Discord notifications (console output only).
 """
@@ -41,16 +38,14 @@ from src.logger import register_error_notifier, setup_logger
 from src.market_data import MarketDataFetcher
 from src.momentum import build_rebalance, list_is_due, load_candles
 from src.portfolio import PortfolioManager
-from src.strategy import StrategyEngine
 from src.universe import UniverseManager
 
 logger = setup_logger("daily_scan")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Daily portfolio scan (monthly momentum, or the breakout strategy)")
+    parser = argparse.ArgumentParser(description="Daily portfolio scan (monthly momentum)")
     parser.add_argument("--limit", type=int, default=None, help="Limit scan to first N stocks")
-    parser.add_argument("--no-cache", action="store_true", help="Force fresh data from Kite API")
     parser.add_argument("--no-discord", action="store_true", help="Suppress Discord alerts")
     parser.add_argument("--rebalance", action="store_true", help="Make the monthly momentum list now")
     args = parser.parse_args()
@@ -85,7 +80,7 @@ def main() -> None:
         # 3. Initialize Universe & Market Data
         universe_mgr = UniverseManager(config, kite=kite)
         now = datetime.now()
-        list_due = config.momentum.enabled and (args.rebalance or list_is_due(now.date(), config.momentum.rebalance_day))
+        list_due = args.rebalance or list_is_due(now.date(), config.momentum.rebalance_day)
         list_warnings = universe_mgr.refresh_lists() if list_due else []
         stocks = universe_mgr.get_stocks_with_tokens(refresh_cache=list_due)  # new listings and changed series
         if not stocks:
@@ -112,15 +107,9 @@ def main() -> None:
         else:
             logger.info("🛡️ LIVE_ORDER_PLACEMENT is DISABLED: Order execution is in Safety Mode. Generating actionable Discord alerts for manual execution.")
 
-        # 4. Run Strategy Scan
-        result = plan = None
-        if not config.momentum.enabled:
-            result = StrategyEngine(config, portfolio=portfolio, fetcher=fetcher).run_daily_scan(
-                universe=stocks,
-                use_cache=not args.no_cache,
-                max_stocks_to_scan=args.limit,
-            )
-        elif list_due:
+        # 4. Monthly list, if it is due
+        plan = None
+        if list_due:
             if not sync_res.get("holdings_ok") or sync_res.get("error"):
                 raise RuntimeError("Zerodha holdings could not be read. No momentum list was made.")
             chosen = [s for s in stocks if s.instrument_token][: args.limit]
@@ -181,12 +170,7 @@ def main() -> None:
 
         # 6. Console Output
         print("\n" + "=" * 60)
-        if result:
-            print(f"SCAN RESULTS — {result.scan_date}")
-            print(f"Total Scanned: {result.total_scanned} | Breakouts Found: {result.total_breakouts_found}")
-            print(f"Exits: {len(result.exits)} | Recommended Buys: {len(result.recommended_entries)}")
-        else:
-            print(f"MONTHLY MOMENTUM — {now.date()}" + ("" if plan else " | no list is due today"))
+        print(f"MONTHLY MOMENTUM — {now.date()}" + ("" if plan else " | no list is due today"))
         print("=" * 60)
 
         if plan:
@@ -194,7 +178,7 @@ def main() -> None:
             for w in plan.warnings:
                 print(f"⚠️ {w}")
             if plan.start_over:
-                print("First list: it also clears the breakout stocks.")
+                print("First list: it also clears the stocks of the earlier strategy.")
             for title, trades in (("🔴 SELL FIRST", plan.sells), ("🟢 THEN BUY", plan.buys)):
                 print(f"\n{title} ({len(trades)}) {rs(sum(t.quantity * t.price for t in trades))}:")
                 for t in trades:
@@ -213,22 +197,6 @@ def main() -> None:
             if plan.gapped:
                 print(f"Left out, opening gap above 20% in 12 months: {', '.join(plan.gapped)}")
 
-        if result and result.exits:
-            print("\n🔴 EXITS TO CLOSE (Sell on Kite):")
-            for ex in result.exits:
-                tag = "[PARTIAL] " if ex.is_partial else ""
-                print(f"  • {tag}{ex.symbol:<10} | Qty: {ex.quantity:<4} | Close: ₹{ex.close_price:.2f} | PnL: {rs(ex.pnl, 2, sign=True)} ({ex.pnl_pct:+.2f}%) | {ex.exit_reason}")
-
-        if result and result.recommended_entries:
-            print(f"\n🟢 RECOMMENDED BUYS (Strategy Budget: {rs(portfolio.total_capital)} | Base Slot: {rs(portfolio.position_size)}):")
-            for cand in result.recommended_entries:
-                print(f"  #{cand.rank:<2} {cand.symbol:<10} | Close: ₹{cand.close_price:>8.2f} | Qty: {cand.suggested_qty:<3} (₹{cand.investment_amount:>8.2f}) | 20D High: ₹{cand.high_20_level:.2f} (+{cand.breakout_pct:.1f}%) | 52W Dist: {cand.dist_52w_pct:+.1f}% | RVOL: {cand.rvol:.1f}x | Score: {cand.composite_score:.1f}")
-
-        if result and result.runner_ups:
-            print(f"\n📋 RUNNER-UP BREAKOUTS ({len(result.runner_ups)}):")
-            for cand in result.runner_ups[:10]:
-                print(f"  #{cand.rank:<2} {cand.symbol:<10} | Close: ₹{cand.close_price:>8.2f} | Score: {cand.composite_score:.1f} | RVOL: {cand.rvol:.1f}x")
-
         print("\n📊 PORTFOLIO SUMMARY:")
         print(f"  • Portfolio Value: {rs(summary['total_portfolio_value'], 2)}")
         print(f"  • Cash Balance:    {rs(summary['cash_balance'], 2)}")
@@ -241,12 +209,9 @@ def main() -> None:
         # 7. Send Discord Notification
         if not args.no_discord and config.discord_webhook_url:
             notifier = DiscordNotifier(config.discord_webhook_url)
-            if result:
-                notifier.notify_scan_results(result, summary)
-            else:
-                if plan:
-                    notifier.notify_rebalance(plan)
-                notifier.notify_portfolio_summary(summary)
+            if plan:
+                notifier.notify_rebalance(plan)
+            notifier.notify_portfolio_summary(summary)
             logger.info("Dispatched scan notifications to Discord.")
 
     except Exception as e:

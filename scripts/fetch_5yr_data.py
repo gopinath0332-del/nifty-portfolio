@@ -81,7 +81,7 @@ def fetch_universe(start: str) -> None:
     Path("../backtest-data/index-india").mkdir(parents=True, exist_ok=True)
 
     # 1. Nifty 500 Index (market regime filter)
-    idx_token = cfg.market_regime.index_token
+    idx_token = cfg.momentum.index_token
     idx_file = Path("../backtest-data/index-india/NIFTY500_INDEX.csv")
     print(f"Fetching Nifty 500 Index (token {idx_token}) from {start}...")
     try:

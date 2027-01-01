@@ -51,11 +51,6 @@ def momentum_run(version: str, capital: float, dp: float) -> dict:
                        slots=mm.SLOTS[version], sell_below=mm.SELL_BELOW[version])
 
 
-@lru_cache(None)
-def production_curve(capital: float, dp: float) -> pd.DataFrame:
-    return mm.run_production(capital, mm.costs(True, dp))["equity_df"]
-
-
 def random_curves(version: str, capital: float) -> pd.DataFrame:
     """Daily value of the same random portfolios as the benchmark."""
     out = {}
@@ -131,9 +126,8 @@ def money_section(version: str, df: pd.DataFrame, capital: float, n: int) -> tup
     lines = {name: curve["equity"]}
     if version != "A":
         lines["Version A"] = momentum_run("A", capital, median_dp(costed, "Version A"))["curve"]["equity"]
-    lines["Production"] = production_curve(capital, median_dp(costed, "Production"))["equity"]
     lines["Nifty 500"] = index.reindex(curve.index).ffill()
-    colours = {name: ORANGE if version != "A" else BLUE, "Version A": BLUE, "Production": AQUA, "Nifty 500": LIGHT}
+    colours = {name: ORANGE if version != "A" else BLUE, "Version A": BLUE, "Nifty 500": LIGHT}
     rand = random_curves(version, capital)
     assert np.isclose(rand.iloc[-1].median(), costed.loc[costed["how"] == "Random", "end"].median())
     med = costed.groupby("how").median(numeric_only=True)
@@ -160,8 +154,8 @@ def money_section(version: str, df: pd.DataFrame, capital: float, n: int) -> tup
         "yearly": [{"name": k, "color": colours[k], "value": r1(med.loc[k, years])} for k in lines if k != "Nifty 500"]
         + [{"name": "Random (median)", "color": GREY, "value": r1(med.loc["Random", years])},
            {"name": "Nifty 500", "color": LIGHT, "value": r1([index_row[y] for y in years])}],
-        "hist": histogram({k: costed.loc[costed["how"] == k, "end"] for k in ("Random", "Production", name)}),
-        "histColors": [GREY, AQUA, colours[name]],
+        "hist": histogram({k: costed.loc[costed["how"] == k, "end"] for k in ("Random", name)}),
+        "histColors": [GREY, colours[name]],
         "cash": r1(curve["cash"] / curve["equity"] * 100),
         "refresh": [d.strftime("%Y-%m-%d") for d in held], "held": list(held.values()),
         "stocks": list(shown.index), "gains": [round(float(v)) for v in shown], "color": colours[name],
@@ -218,7 +212,7 @@ the 100 random portfolios. {name} beat {random_beaten} of 100 at the end.</p><di
 <div class="chart"><canvas id="years-{n}"></canvas></div></section>
 <section><h3>{name}: return by month</h3><p class="note">The last month includes that year's tax bill. January 2020 is mostly cash:
 the first refresh is on 27 January.</p>{heatmap(monthly_returns(curve["equity"], capital), {y: own[y] for y in years})}</section>
-<section><h3>Where the runs ended</h3><p class="note">Number of runs by ending value: 100 random, 7 production, 7 {name}.</p>
+<section><h3>Where the runs ended</h3><p class="note">Number of runs by ending value: 100 random, 7 {name}.</p>
 <div class="chart"><canvas id="hist-{n}"></canvas></div></section>
 <section><h3>Which stocks made the money</h3><p class="note">Best 12 and worst 8 of {len(gains)} stocks, after charges and slippage, before
 tax. Includes stocks still held. The top 10 made {gains.head(10).sum() / gains.sum():.0%} of the total gain; {escape(gains.index[0])} alone
@@ -341,21 +335,19 @@ def build(version: str, left_out: List[str]) -> Path:
     if not csv.exists():
         sys.exit(f"Missing {csv}: run scripts/test_monthly_momentum.py --version {version} first.")
     df, name = pd.read_csv(csv), f"Version {version}"
+    df = df[df["how"] != "Production"]  # files from before 2027-01-01 also hold the removed breakout strategy
     capitals = sorted(df["capital"].unique())
     parts = [money_section(version, df[df["capital"] == c], c, n) for n, c in enumerate(capitals)]
     judged = df[(df["capital"] == capitals[0]) & df["slippage"]]
     index_end = mm.index_row(capitals[0])["end"]
     checks = mm.verdict(judged, index_end, name)
-    checks = {k: ok for k, ok in checks.items() if not k.startswith("worst fall")}  # the user dropped this limit on 2026-12-22
     years = [str(y) for y in range(int(mm.START[:4]), int(mm.END[:4]) + 1)]
     med = judged.groupby("how")[["end", "dd", "t", *years]].median()
     passed, t = all(checks.values()), med.loc[name, "t"]
-    behind = [y for y in years if med.loc["Production", y] > med.loc[name, y]]
     items = "".join(f'<li><span class="tag {"pass" if ok else "fail"}">{"PASS" if ok else "FAIL"}</span>{escape(k[0].upper() + k[1:])}</li>'
-                    for k, ok in checks.items()) + '<li><span class="tag skip">NOT JUDGED</span>Worst fall compared with production</li>'
+                    for k, ok in checks.items())
     links = "".join(f"<span>Version {v}</span>" if v == version else f'<a href="monthly_momentum_{v}.html">Version {v}</a>' for v in RULES)
     jumps = "".join(f'<a href="#m{n}">Starting with {rs(c)}</a>' for n, c in enumerate(capitals)) if len(capitals) > 1 else ""
-    gap = med.loc["Production", "dd"] - med.loc[name, "dd"]
     html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Monthly momentum, version {version}</title>
@@ -364,13 +356,9 @@ def build(version: str, left_out: List[str]) -> Path:
 <p class="note">{long_date(mm.START)} to {long_date(mm.END)} in one run. {len(mm.DFS)} Nifty 500 stocks,
 {len(mm.ORDERS[version])} monthly refreshes.</p><nav>{links}</nav><nav>{jumps}</nav>
 <p class="offline">The charts need an internet connection to load Chart.js. The tables work without it.</p></header>
-<section><h3>{"Passes" if passed else "Fails"} the pass mark, with the worst fall not judged</h3>
-<p>Ended at {rs(med.loc[name, "end"])} from {rs(capitals[0])}, against {rs(med.loc["Production", "end"])} for production and {rs(index_end)}
-for the Nifty 500. Its worst fall was {pct(med.loc[name, "dd"])} against {pct(med.loc["Production", "dd"])} for production:
-{gap:.1f} points deeper.</p><ul class="checks">{items}</ul>
-<p>Production did better in {" and ".join(filter(None, [", ".join(behind[:-1]), *behind[-1:]])) or "no year"}.</p>
-<p class="note">The first pass mark also allowed a worst fall at most {mm.MAX_DD_EXTRA:g} points deeper than production. That limit was dropped after the
-results were seen; {"this version fails with it" if gap > mm.MAX_DD_EXTRA else "this version meets it too"}.</p>
+<section><h3>{"Passes" if passed else "Fails"} the pass mark</h3>
+<p>Ended at {rs(med.loc[name, "end"])} from {rs(capitals[0])}, against {rs(index_end)}
+for the Nifty 500. Its worst fall was {pct(med.loc[name, "dd"])}.</p><ul class="checks">{items}</ul>
 <p class="note">Judged on medians with {rs(capitals[0])}, after all costs. The t score is {t:.2f} against {mm.T_NEEDED}, a high bar because dozens of
 ideas were tried on this data: {"it clears the bar" + (", but only just" if t < mm.T_NEEDED + 0.1 else "") if t >= mm.T_NEEDED else "could be luck"}.</p></section>
 <section class="warn"><h3>These results look better than reality</h3><ul>

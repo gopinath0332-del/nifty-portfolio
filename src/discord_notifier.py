@@ -14,7 +14,6 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from src.strategy import EntryCandidate, ExitSignal, ScanResult
 from src.formatting import inr, rs
 from src.momentum import Rebalance, RebalanceTrade
 
@@ -120,105 +119,6 @@ class DiscordNotifier:
             logger.error("Failed to send Discord alert: %s", e)
             return False
 
-    def notify_scan_results(self, result: ScanResult, portfolio_summary: Dict[str, Any]) -> None:
-        """
-        Send comprehensive daily scan results in retro receipt style:
-        1. Exit receipt (if any positions need closing).
-        2. Buy receipt (if open slots exist and breakouts found).
-        3. Portfolio summary receipt.
-        """
-        today_str = result.scan_date
-
-        # ------------------------------------------------------------------
-        # 1. Exit Signals
-        # ------------------------------------------------------------------
-        if result.exits:
-            exit_desc = self._build_exit_receipt(result.exits)
-            self.send_embed(
-                title=f"🔴 EXIT SIGNALS — {len(result.exits)} to Close [{today_str}]",
-                description=exit_desc,
-                color=COLOR_EXIT,
-            )
-
-        # ------------------------------------------------------------------
-        # 2. Buy Signals (Top Recommended Entries)
-        # ------------------------------------------------------------------
-        if result.recommended_entries:
-            buy_desc = self._build_buy_receipt(result.recommended_entries, result.runner_ups)
-            self.send_embed(
-                title=f"🟢 BUY SIGNALS — {len(result.recommended_entries)} Orders [{today_str}]",
-                description=buy_desc,
-                color=COLOR_BUY,
-            )
-        elif result.open_slots_before > 0:
-            self.send_embed(
-                title=f"⚪ NO BREAKOUT SIGNALS TODAY [{today_str}]",
-                description=(
-                    f"Scanned {result.total_scanned} Nifty 500 stocks. No stocks passed 50-Day Breakout + 52-Week High filter.\n"
-                    f"**Open Slots available:** {result.open_slots_after}/10"
-                ),
-                color=COLOR_SUMMARY,
-            )
-
-        # ------------------------------------------------------------------
-        # 3. Daily Portfolio Summary
-        # ------------------------------------------------------------------
-        self.notify_portfolio_summary(portfolio_summary, scan_date=today_str)
-
-    def _build_exit_receipt(self, exits: List[ExitSignal]) -> str:
-        """Build narrow 27-char exit receipt box + concise trigger notes."""
-        rows = [
-            f"{ex.symbol[:9]:<9} {ex.quantity:>4} {ex.pnl_pct:>+7.1f}%"
-            for ex in exits
-        ]
-        box = _build_receipt_box(
-            title=f"SELL ORDERS ({len(exits)})",
-            col_header=f"{'TICKER':<9} {'QTY':>4} {'P&L %':>8}",
-            rows=rows,
-            footer="ACTION: SELL CNC (KITE)",
-        )
-
-        detail_lines = []
-        for ex in exits:
-            pnl_symbol = "🟢" if ex.pnl >= 0 else "🔴"
-            reason = ex.exit_reason or "Stage 2 Breakdown"
-            detail_lines.append(
-                f"• `{ex.symbol}`: Close {rs(ex.close_price, 1)} | P&L: {pnl_symbol} {rs(ex.pnl, sign=True)} ({reason})"
-            )
-
-        return f"```text\n{box}\n```\n" + "\n".join(detail_lines)
-
-    def _build_buy_receipt(
-        self,
-        recommended: List[EntryCandidate],
-        runner_ups: List[EntryCandidate],
-    ) -> str:
-        """Build narrow 27-char buy order receipt box + compact setup bullet list."""
-        rows = [
-            f"{c.symbol[:9]:<9} {c.suggested_qty:>4} {c.close_price:>8.1f}"
-            for c in recommended
-        ]
-        total_est = sum(c.investment_amount for c in recommended)
-        box = _build_receipt_box(
-            title=f"BUY ORDERS ({len(recommended)} SLOTS)",
-            col_header=f"{'TICKER':<9} {'QTY':>4} {'CLOSE':>8}",
-            rows=rows,
-            footer=_buy_total_footer(total_est),
-        )
-
-        setup_lines = []
-        for c in recommended:
-            setup_lines.append(
-                f"• `{c.symbol}`: +{c.breakout_pct:.1f}% BO ({rs(c.high_20_level)}) | RVOL {c.rvol:.1f}x | Sc {c.composite_score:.1f}"
-            )
-
-        desc = f"```text\n{box}\n```\n" + "\n".join(setup_lines)
-        if runner_ups:
-            ru_text = ", ".join(f"**{c.symbol}**" for c in runner_ups[:5])
-            desc += f"\n\n-# 📋 Watchlist: {ru_text}"
-
-        return desc
-
     def notify_rebalance(self, plan: Rebalance) -> None:
         """Send the monthly momentum sell and buy lists."""
         when = datetime.strptime(plan.trade_date, "%Y-%m-%d").strftime("%d %b")
@@ -233,7 +133,7 @@ class DiscordNotifier:
             return f"```text\n{box}\n```\n{prices}"
 
         if plan.sells:
-            first = "**First list: this also clears the breakout stocks.**\n" if plan.start_over else ""
+            first = "**First list: this also clears the stocks of the earlier strategy.**\n" if plan.start_over else ""
             total = sum(t.quantity * t.price for t in plan.sells)
             self.send_embed(f"🔴 MOMENTUM: SELL {len(plan.sells)} FIRST [{when}]",
                             f"{first}{intro}{early}\n" + receipt("SELL ORDERS", plan.sells, f"TOT: Rs {inr(total)}"), COLOR_EXIT)
