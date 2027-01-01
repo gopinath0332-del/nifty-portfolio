@@ -31,7 +31,7 @@ import sys
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Tuple
+from typing import Dict, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

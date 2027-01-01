@@ -22,3 +22,13 @@ def test_spans_and_holding_periods():
     value = pd.Series([100.0] * 12 + [200.0] * 12 + [400.0, 50.0], index=days)
     assert rep.held_for(value, 1).round(6).tolist() == [100.0] * 13 + [-75.0]
     assert rep.held_for(value, 2).round(6).tolist() == [100.0, pytest.approx(-29.289322)]
+
+
+def test_only_the_ten_year_report_uses_the_live_minimum_purchase(monkeypatch):
+    from src.config import load_config
+    assert rep.d650.MIN_BUY == {}
+    monkeypatch.setattr(rep.d650, "MIN_BUY", {})
+    monkeypatch.setattr(rep.mm, "CFG", load_config(env_path="no-such.env"))
+    monkeypatch.setattr(rep, "init_10yr", lambda: None)
+    rep.init_report()
+    assert rep.d650.MIN_BUY == {"650": 5_000.0}  # not the older Nifty 500 list
